@@ -344,6 +344,10 @@ export interface ProductReadModel {
   differenceQtyMilli: BookQtyMilli | null;
   retailPriceCents: MoneyCents | null;
   costPriceCents: MoneyCents | null;
+  goodsType?: string | null;
+  attribute?: string | null;
+  memberPriceCents?: MoneyCents | null;
+  note?: string | null;
   coverageState: CoverageState;
   reviewState: 'none' | 'pending' | 'approved' | 'rejected' | 'invalidated';
   reviewFingerprint: string;
@@ -395,6 +399,19 @@ export interface InventorySummary {
   retailDifferenceCents: MoneyCents | null;
   costDifferenceCents: MoneyCents | null;
   amountState: 'known' | 'partial' | 'pending';
+  sourceRoundId?: EntityId | null;
+  sourceRoundName?: string | null;
+  sourceRoundDate?: string | null;
+  sourceSyncedAt?: string | null;
+  inventorySkuCount?: number;
+  inventoryUnits?: number;
+  retailValueCents?: MoneyCents | null;
+  costValueCents?: MoneyCents | null;
+  grossProfitCents?: MoneyCents | null;
+  grossMarginPercent?: number | null;
+  missingRetailPriceSkuCount?: number;
+  missingCostPriceSkuCount?: number;
+  valuationState?: 'empty' | 'partial' | 'complete';
 }
 export interface ReadModelData extends ReadModelCore {
   availableScopes: ScopeReadModel[];
@@ -408,6 +425,9 @@ export interface ReadModelData extends ReadModelCore {
   noteEvents?: RoundArchiveEvent[];
   frozenRows?: Array<Record<string, unknown> & { productId: EntityId }>;
   availableArchives?: Array<{ roundId: EntityId; name: string; frozenRevision: Revision; frozenAt: string; summary: Record<string, unknown> }>;
+  permission?: { unlocked: boolean; hasPassword: boolean };
+  movements?: Array<Record<string, unknown>>;
+  inventoryBatches?: Array<{ roundId: EntityId; name: string; frozenRevision: Revision; frozenAt: string; finishedAt?: string | null; summary?: Record<string, unknown> }>;
   [key: string]: unknown;
 }
 
