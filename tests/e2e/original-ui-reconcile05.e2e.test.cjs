@@ -208,7 +208,7 @@ test('默认原六页 05 差异对账：17 列、筛选、明细汇总、漏扫/
       `桌面表格不应默认横向滚动：${JSON.stringify(tableMetrics)}`);
     assert.ok(tableMetrics.docScroll <= tableMetrics.innerWidth + 2, 'iframe 文档不应横向溢出');
     assert.deepEqual(tableMetrics.thOverflow, [], '17 列表头文字不应被裁切溢出');
-    assert.match(tableMetrics.upstreamText, /03 扫码流水已接通|一致|未接入|未接通/, '上游连接状态必须明示');
+    assert.match(tableMetrics.upstreamText, /尚未接入|未合并|未接通/, '上游未接通必须明示');
 
     // 未解锁权限提示、扫码中阶段显隐
     assert.match(await frame.locator('#reconcile-permission-btn').innerText(), /仅查看/);

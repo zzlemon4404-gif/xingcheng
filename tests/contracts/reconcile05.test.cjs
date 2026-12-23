@@ -198,7 +198,7 @@ test('05 实时差异六状态、两级品类、缺价与真 0 区分、服务�
   assert.equal(by('SKU-C').categoryLevel1, '服装');
   assert.ok(by('SKU-A').categoryLevel1Id && by('SKU-A').categoryLevel2Id);
   assert.ok(m.categoryTree.some(c => c.categoryId === by('SKU-A').categoryLevel1Id));
-  assert.equal(m.upstreamStatus.upstream03Connected, true, '03 扫码流水已合并，应显示已接通');
+  assert.equal(m.upstreamStatus.upstream03Connected, false, '03 未合并不得声称已接通');
 
   // 服务端 categoryId 过滤
   const filtered = (await api.call('readModel', {
