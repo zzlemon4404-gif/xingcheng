@@ -1584,3 +1584,9 @@ body > .bar .nav button.nav-clear:hover,#desktop > header nav button.nav-clear:h
 .empty-guide button { margin-left: auto; height: 34px; padding: 0 14px; border-radius: 6px; }
 
 .cat-row .cat-label{flex:0 0 auto;white-space:nowrap}
+
+/* 分类 chips 右侧直接删除 */
+.cat-chip{display:inline-flex;align-items:center}
+.cat-chip .cat-btn{border-radius:6px 0 0 6px}
+.cat-chip .cat-x{height:28px;padding:0 7px;border:1px solid #d8d8d8;border-left:none;border-radius:0 6px 6px 0;background:#fff;color:#999;font-size:12px;line-height:1;cursor:pointer}
+.cat-chip .cat-x:hover{color:#c0392b;border-color:#c0392b}

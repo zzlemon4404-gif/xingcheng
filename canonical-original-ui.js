@@ -603,7 +603,7 @@
     const invL1 = catList.filter(item => !item.parentId);
     const invL2 = catList.filter(item => item.parentId && (!inventoryCatL1 || item.parentId === inventoryCatL1));
     const invCount = id => allProducts.filter(product => product.categoryId && chainOfInv(product.categoryId).includes(id)).length;
-    const invBtn = (key, label, count, level) => { const active = level === 'l1' ? inventoryCatL1 === key : inventoryCategoryFilter === key && Boolean(key); return `<button type="button" class="cat-btn${active ? ' active' : ''}" data-action="stock-cat-filter" data-id="${esc(key)}" data-level="${level}" aria-pressed="${active}">${esc(label)} <b>${int(count)}</b></button>`; };
+    const invBtn = (key, label, count, level) => { const active = level === 'l1' ? inventoryCatL1 === key : inventoryCategoryFilter === key && Boolean(key); const _b = `<button type="button" class="cat-btn${active ? ' active' : ''}" data-action="stock-cat-filter" data-id="${esc(key)}" data-level="${level}" aria-pressed="${active}">${esc(label)} <b>${int(count)}</b></button>`; return (key && level === 'l1') ? `<span class="cat-chip">${_b}<button type="button" class="cat-x" data-action="cat-quick-delete" data-id="${esc(key)}" data-name="${esc(label)}" title="删除该分类">×</button></span>` : _b; };
     const inventoryCatRow1 = `<div class="cat-row cat-buttons" role="group" aria-label="一级分类筛选"><span class="cat-label">一级</span>${invBtn('', '全部一级', allProducts.length, 'l1')}${invL1.map(item => invBtn(item.categoryId, item.name, invCount(item.categoryId), 'l1')).join('')}<button type="button" class="quiet cat-manage-inline" data-action="cat-manage-open">管理分类</button></div>`;
     const inventoryCatRow2 = `<div class="cat-row cat-buttons" role="group" aria-label="二级分类筛选"><span class="cat-label">二级</span>${invBtn('', '全部二级', inventoryCatL1 ? invCount(inventoryCatL1) : allProducts.length, 'l2')}${invL2.map(item => invBtn(item.categoryId, item.name, invCount(item.categoryId), 'l2')).join('')}</div>`;
     const locationOptions = locations.map(location => `<option value="${esc(location.locationId)}" ${inventoryLocationFilter === location.locationId ? 'selected' : ''}>${esc(location.name)}</option>`).join('');
@@ -890,7 +890,7 @@
     const roundLabel = model?.round ? `当前轮次：${esc(model.round.name || '未命名盘点')} · ${esc(({open:'扫码中',paused:'已扫完',completed:'已结束',void:'已作废'})[model.round.state] || model.round.state)}` : '当前没有活动盘点轮次';
     const importLocked = busy || Boolean(pendingCommit);
     const viewTab = (key, label) => `<button type="button" data-action="ledger-view" data-id="${key}" aria-pressed="${ledgerView === key}">${label}</button>`;
-    const catButton = (id, label, count, extra = '') => `<button type="button" class="cat-btn" data-action="ledger-cat" data-id="${esc(id)}" data-level="${extra}" aria-pressed="${(extra === 'l1' ? ledgerCatL1 : ledgerCatL2) === id}">${esc(label)} <span>${int(count)}</span></button>`;
+    const catButton = (id, label, count, extra = '') => { const _b = `<button type="button" class="cat-btn" data-action="ledger-cat" data-id="${esc(id)}" data-level="${extra}" aria-pressed="${(extra === 'l1' ? ledgerCatL1 : ledgerCatL2) === id}">${esc(label)} <span>${int(count)}</span></button>`; return (id && extra === 'l1') ? `<span class="cat-chip">${_b}<button type="button" class="cat-x" data-action="cat-quick-delete" data-id="${esc(id)}" data-name="${esc(label)}" title="删除该分类">×</button></span>` : _b; };
     let bodyHtml = '';
     if (ledgerView === 'detail') {
       const logs = model?.editLogs || [];
@@ -2172,6 +2172,19 @@
       return;
     }
     if (action === 'stock-category-filter') { inventoryCategoryFilter = button.dataset.id || ''; inventoryPage = 1; renderInventory(); return; }
+    if (action === 'cat-quick-delete') {
+      const deleteId = button.dataset.id || '';
+      const deleteName = button.dataset.name || '';
+      if (!deleteId) return;
+      const tree = models.inventory?.categoryTree || models.ledger?.categoryTree || [];
+      const children = tree.filter(c => c.parentId === deleteId).length;
+      const seen = new Set(); let goods = 0;
+      for (const p of [...(models.ledger?.products || []), ...(models.inventory?.products || [])]) { if (p.categoryId === deleteId && !seen.has(p.productId)) { seen.add(p.productId); goods++; } }
+      if (children || goods) return feedback(`「${deleteName || '该分类'}」下还有 ${children} 个子分类、${goods} 个商品，请到「管理分类」里迁移/合并后再删。`, true);
+      if (!window.confirm(`删除空分类「${deleteName}」？`)) return;
+      void mutate('updateCategory', { action: 'delete', categoryId: deleteId, migrateToCategoryId: null }, '分类已删除。');
+      return;
+    }
     if (action === 'stock-cat-filter') {
       const id = button.dataset.id || '';
       if (button.dataset.level === 'l1') { inventoryCatL1 = id; inventoryCategoryFilter = id; }
