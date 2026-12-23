@@ -657,6 +657,8 @@ function createDomainServices({ databaseManager, permissionService }) {
     return { ...batch, snapshotId: snapshot.snapshotId, summary, rows };
   }
   function decorateLedgerModel(result, database, round, filters = {}) {
+    // D-002: 04 账面只列有账面行的商品，排除扫码产生的陌生商品行
+    result.products = (result.products || []).filter(product => Boolean(round.ledgerItems[product.productId]));
     const metaById = new Map(database.prepare('SELECT product_id, metadata_json FROM product').all()
       .map(row => [row.product_id, parseJson(row.metadata_json, {})]));
     const categoryTree = database.prepare(`SELECT category_id AS categoryId, name, parent_id AS parentId,

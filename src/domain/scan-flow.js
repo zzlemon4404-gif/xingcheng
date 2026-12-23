@@ -108,11 +108,13 @@ function buildScanFlow(database, round, helpers) {
     };
   });
   const effective = entries.filter(entry => !entry.deletedAt);
-  const scannedSkus = new Set(effective.filter(entry => entry.quantity > 0).map(entry => entry.productId)).size;
+  // D-001: 未确认陌生商品不计入已扫 SKU 与实盘件数（仅账面商品与已确认新补录计入）
+  const countable = effective.filter(entry => entry.hasLedger || entry.status === '新补录');
+  const scannedSkus = new Set(countable.filter(entry => entry.quantity > 0 && entry.hasLedger).map(entry => entry.productId)).size;
   const ledgerSkus = Object.keys(round.ledgerItems || {}).length;
   const summary = {
     scannedSkus, ledgerSkus, remainingSkus: Math.max(0, ledgerSkus - scannedSkus),
-    scanCount: effective.length, physicalUnits: effective.reduce((sum, entry) => sum + entry.quantity, 0),
+    scanCount: effective.length, physicalUnits: countable.reduce((sum, entry) => sum + entry.quantity, 0),
     deletedCount: entries.length - effective.length
   };
   void helpers;
