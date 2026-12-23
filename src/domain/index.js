@@ -4,6 +4,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const Inventory = require('./inventory');
+const Jd = require('../main/ledger-jd');
 const { previewLedgerFile, previewLedgerRows, commitLedgerPreview } = require('../import-export/ledger');
 const { buildReport, createExcelBuffer, reportToCsv } = require('../import-export/report');
 const Decimal = require('./decimal');
@@ -650,9 +651,9 @@ function createDomainServices({ databaseManager }) {
       preview = previewLedgerRows(sourceRows, { mapping: payload.mapping || {}, catalog });
       preview = { ...preview, sourceName: payload.fileName, exportedAt: new Date().toISOString() };
     } else {
-      preview = await previewLedgerFile(bytes, { fileName: payload.fileName, mapping: payload.mapping || {}, catalog });
+      preview = (await Jd.previewJd(bytes, payload.fileName)) ?? await previewLedgerFile(bytes, { fileName: payload.fileName, mapping: payload.mapping || {}, catalog });
     }
-    previews.set(preview.previewToken, { preview, fileName: payload.fileName, createdAt: Date.now() });
+    previews.set(preview.previewToken, { preview, fileName: payload.fileName, bytes, createdAt: Date.now() });
     while (previews.size > PREVIEW_LIMIT) previews.delete(previews.keys().next().value);
     return Object.fromEntries(['previewToken', 'sourceName', 'exportedAt', 'totalRows', 'acceptedRows', 'pendingRows', 'duplicateRows', 'invalidRows', 'unknownProducts', 'rowIssues'].map(key => [key, preview[key]]));
   }
@@ -662,6 +663,12 @@ function createDomainServices({ databaseManager }) {
     const database = db();
     if (database.prepare("SELECT 1 FROM inventory_round WHERE status IN ('open','paused')").get()) {
       throw new CommandError('CONFLICT', '当前有未结束的盘点轮次；请先完成或作废后再提交新账簿。', { retryable: false });
+    }
+    if (entry.preview.format === 'jd') {
+      const result = Jd.commitJd(database, entry, payload, context, persistRoundState);
+      const consume = () => previews.delete(payload.previewToken);
+      if (context.onCommit) context.onCommit(consume); else consume();
+      return result;
     }
     const categories = database.prepare('SELECT category_id AS categoryId, name, sort_order AS sortOrder FROM category WHERE is_active=1 ORDER BY sort_order, name').all();
     const locations = database.prepare("SELECT location_id AS locationId, name, location_type AS locationType, scene_ref AS sceneRef FROM location WHERE is_active=1 AND location_type!='unassigned' ORDER BY name").all();
