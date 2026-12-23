@@ -687,8 +687,9 @@
     const bodyHtml = viewMode === 'movements'
       ? `${viewTabs}${historyNotice}${historyErrorNotice}${movementToolbar}${movementTable}`
       : `${viewTabs}${historyNotice}${historyErrorNotice}${stockToolbar}${inventoryCatRow1}${inventoryCatRow2}${stockTable}${adjustSection}${inventoryTransferForm(productOptions, transferLocationOptions)}${permissionDialog}`;
-    byId('inventory').innerHTML = `${tools}${summaryHtml}<div class="inventory-dashboard"><div class="inventory-main">${bodyHtml}</div></div>`;
-    byId('inventory').insertAdjacentHTML('beforeend', pendingFeatures(['导入、备份、恢复、货位档案维护仍待接 canonical；导入请到账面库存页。', '金额基于服务端定点计算；缺失价格单独计数，不当零处理。', '手工调整实际库存需先授权并填写原因，变动记录只读留痕。']));
+    const emptyGuideHtml = (!isHistory && !allProducts.length) ? '<div class="empty-guide" role="status"><strong>还没有库存数据</strong><span>先到「账面库存」导入京东账簿并创建轮次；结束盘点后这里会显示实际库存。</span><button type="button" class="primary" data-action="ledger">去导入账簿</button></div>' : '';
+    byId('inventory').innerHTML = `${tools}${emptyGuideHtml}${summaryHtml}<div class="inventory-dashboard"><div class="inventory-main">${bodyHtml}</div></div>`;
+    // 适配状态/开发说明已移除（用户要求删除无用的说明文字）
   }
   function renderScan() {
     const model = models.scan;
