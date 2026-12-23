@@ -500,7 +500,7 @@ test('冻结快照与 readRound 保留审核、转位、备注和 actual 同步�
     '报告必须从有效 version 1 envelope 导出冻结扫码流水');
   assert.deepEqual(report.events.business, read.data.archiveSnapshot.events.businessEvents);
   assert.deepEqual(report.events.service, read.data.archiveSnapshot.events.serviceEvents);
-  assert.deepEqual(report.events.unmatched, read.data.archiveSnapshot.pageSnapshots.scan.unknownScanEvents);
+  assert.deepEqual(report.events.unmatched, read.data.archiveSnapshot.events.unknownScanEvents);
   assert.deepEqual(report.events.review.map(event => event.eventId),
     read.data.archiveSnapshot.events.reviewEvents.map(event => event.eventId ?? event.reviewId ?? event.event_id ?? event.review_id));
   assert.deepEqual(report.events.locationTransfer, read.data.archiveSnapshot.events.locationTransferEvents);
