@@ -23,6 +23,13 @@
   let models = {};
   let filterQuery = '';
   let ledgerQuery = '';
+  let ledgerView = 'book';
+  let ledgerCompareBatchId = '';
+  let ledgerCatL1 = '';
+  let ledgerCatL2 = '';
+  let ledgerPage = 1;
+  let ledgerPageSize = 50;
+  let ledgerEditProductId = '';
   let preview = null;
   let ledgerPreviewSerial = 0;
   let unresolvedLedgerCommit = null;
@@ -241,7 +248,10 @@
   }
   async function read(view, extra = {}) {
     const query = view === 'ledger' ? ledgerQuery : filterQuery;
-    const response = await window.shishu.readModel({ view, ...(query && ['inventory','ledger','reconcile','workbench'].includes(view) ? {filters:{query}} : {}), ...extra });
+    const filters = {};
+    if (query && ['inventory','ledger','reconcile','workbench'].includes(view)) filters.query = query;
+    if (view === 'ledger' && ledgerCompareBatchId && ledgerView === 'imports') filters.batchId = ledgerCompareBatchId;
+    const response = await window.shishu.readModel({ view, ...(Object.keys(filters).length ? {filters} : {}), ...extra });
     if (Number.isSafeInteger(response?.revision)) revision = Math.max(revision, response.revision);
     if (!response?.ok) throw new Error(response?.error?.message || `读取 ${view} 数据失败。`);
     return response.data;
@@ -539,21 +549,117 @@
     if (!dialog.open) dialog.showModal();
     byId('hold-product-input')?.focus({preventScroll:true});
   }
+  function ledgerCanEdit() { return Boolean(models.ledger?.permission?.unlocked); }
+  function ledgerQtyText(milli) { return milli == null ? '待核' : (Number(milli) / 1000).toLocaleString('zh-CN', { maximumFractionDigits: 3 }); }
+  function ledgerMoneyText(cents) { return cents == null ? '待补' : money(cents); }
+  function ledgerCategoryTree() { return models.ledger?.categoryTree || []; }
+  function ledgerLevel1() { return ledgerCategoryTree().filter(item => !item.parentId); }
+  function ledgerLevel2(parentId) { return ledgerCategoryTree().filter(item => item.parentId && (!parentId || item.parentId === parentId)); }
+  function ledgerCategoryOptionList(includeBlank = true, selected = '') {
+    return `${includeBlank ? '<option value="">不指定</option>' : ''}${ledgerCategoryTree().map(item =>
+      `<option value="${esc(item.categoryId)}" ${item.categoryId === selected ? 'selected' : ''}>${esc(item.path || item.name)}${item.confirmed ? '' : ' · 推荐'}</option>`).join('')}`;
+  }
+  function ledgerChainOf(categoryId) {
+    const byId = new Map(ledgerCategoryTree().map(item => [item.categoryId, item]));
+    const chain = [];
+    let cursor = byId.get(categoryId);
+    const seen = new Set();
+    while (cursor && !seen.has(cursor.categoryId)) {
+      seen.add(cursor.categoryId);
+      chain.unshift(cursor.categoryId);
+      cursor = cursor.parentId ? byId.get(cursor.parentId) : null;
+    }
+    return chain;
+  }
+  function ledgerFilteredProducts() {
+    const query = ledgerQuery.toLocaleLowerCase();
+    return (models.ledger?.products || []).filter(product => {
+      const chain = ledgerChainOf(product.categoryId);
+      const path = product.categoryPath || product.categoryName || '';
+      if (ledgerCatL1 && !chain.includes(ledgerCatL1)) return false;
+      if (ledgerCatL2 && !chain.includes(ledgerCatL2)) return false;
+      if (query && !`${product.barcode || ''} ${product.skuCode || ''} ${product.productName || ''} ${path}`.toLocaleLowerCase().includes(query)) return false;
+      return true;
+    });
+  }
+  function ledgerPagerHtml(total, first, last) {
+    const pages = Math.max(1, Math.ceil(total / ledgerPageSize));
+    if (pages <= 1) return `<span class="row-stats">显示 ${int(first)}–${int(last)} / ${int(total)} 行</span>`;
+    return `<span class="row-stats">显示 ${int(first)}–${int(last)} / ${int(total)} 行</span><button type="button" class="quiet" data-action="ledger-page" data-id="${ledgerPage - 1}" ${ledgerPage <= 1 ? 'disabled' : ''}>上一页</button><span class="row-stats">第 ${ledgerPage} / ${pages} 页</span><button type="button" class="quiet" data-action="ledger-page" data-id="${ledgerPage + 1}" ${ledgerPage >= pages ? 'disabled' : ''}>下一页</button>`;
+  }
+  function ledgerPermissionDialogHtml() {
+    const perm = models.ledger?.permission || { unlocked: false, hasPassword: false };
+    return `<dialog id="ledger-permission-dialog"><form id="ledger-permission-form" class="ledger-edit-form"><div class="dialog-head"><h2>授权编辑 · 管理密码</h2><button type="button" data-action="ledger-dialog-close" data-id="ledger-permission-dialog">关闭</button></div><p class="muted">默认「仅查看」；解锁后跨页共享，手动锁定或重启软件恢复锁定。密码以摘要保存，不存明文。</p><input type="hidden" name="action" value="${perm.unlocked ? 'lock' : 'unlock'}"><label>管理密码<input name="password" type="password" minlength="4" ${perm.hasPassword ? 'required' : ''} placeholder="${perm.hasPassword ? '请输入管理密码' : '首次使用，请设置至少 4 位管理密码'}"></label><label class="ledger-change-password" hidden>新管理密码<input name="newPassword" type="password" minlength="4"></label><div class="actions"><button type="submit" class="primary">${perm.unlocked ? '锁定为仅查看' : perm.hasPassword ? '解锁为可修改' : '设置密码并解锁'}</button>${perm.hasPassword ? '<button type="button" data-action="ledger-change-password">修改密码</button>' : ''}</div></form></dialog>`;
+  }
+  function ledgerEditDialogHtml() {
+    const product = (models.ledger?.products || []).find(item => item.productId === ledgerEditProductId);
+    if (!product) return '';
+    const l1 = ledgerLevel1();
+    const l2 = ledgerLevel2();
+    const currentChain = ledgerChainOf(product.categoryId);
+    const cat1Id = currentChain[0] || '';
+    const cat2Id = currentChain[1] || '';
+    return `<dialog id="ledger-edit-dialog"><form id="ledger-edit-form" class="ledger-edit-form"><div class="dialog-head"><h2>授权修改 · ${esc(product.productName || '商品')}</h2><button type="button" data-action="ledger-dialog-close" data-id="ledger-edit-dialog">取消</button></div><p class="muted">条码 ${esc(product.barcode || '—')}；修改商品信息、价格与账面数量需先解锁，改动写入字段级留痕并实时联动 03/05。原始导入行保持不变。</p><input type="hidden" name="productId" value="${esc(product.productId)}"><div class="ledger-edit-grid"><label>款号<input name="skuCode" value="${esc(product.skuCode || '')}"></label><label>品名<input name="productName" value="${esc(product.productName || '')}" required></label><label>一级品类<select id="ledger-edit-cat1" name="categoryL1"><option value="">不指定</option>${l1.map(item => `<option value="${esc(item.categoryId)}" ${item.categoryId === cat1Id ? 'selected' : ''}>${esc(item.name)}</option>`).join('')}</select></label><label>二级品类<select id="ledger-edit-cat2" name="categoryId"><option value="">不指定</option>${l2.filter(item => !cat1Id || item.parentId === cat1Id).map(item => `<option value="${esc(item.categoryId)}" ${item.categoryId === cat2Id ? 'selected' : ''}>${esc(item.name)}</option>`).join('')}</select></label><label>商品类型<select name="goodsType"><option value="">保留原值（${esc(product.goodsType || '未标注')}）</option><option value="标品">标品</option><option value="非标品">非标品</option></select></label><label>属性<select name="attribute"><option value="">保留原值（${esc(product.attribute || '未标注')}）</option><option value="实物">实物</option><option value="服务">服务</option><option value="课程">课程</option><option value="其他">其他</option></select></label><label>账面数量（件）<input name="bookQty" type="number" min="0" step="0.001" value="${esc(ledgerQtyText(product.ledgerQtyMilli))}" required></label><label>零售价（元）<input name="retailPrice" type="number" min="0" step="0.01" value="${product.retailPriceCents == null ? '' : (product.retailPriceCents / 100).toFixed(2)}"></label><label>会员价（元）<input name="memberPrice" type="number" min="0" step="0.01" value="${product.memberPriceCents == null ? '' : (product.memberPriceCents / 100).toFixed(2)}"></label><label>进货价（元）<input name="costPrice" type="number" min="0" step="0.01" value="${product.costPriceCents == null ? '' : (product.costPriceCents / 100).toFixed(2)}"></label><label>备注<input name="note" value="${esc(product.note || '')}"></label><label class="ledger-edit-reason">修改原因（数量/价格变动必填）<input name="reason" maxlength="2000" placeholder="例如：实盘核对、商品调价"></label></div><div class="actions"><button type="submit" class="primary">保存修改</button><button type="button" data-action="ledger-dialog-close" data-id="ledger-edit-dialog">取消</button></div></form></dialog>`;
+  }
+  function ledgerCategoryDialogHtml() {
+    const catNameOf = id => ledgerCategoryTree().find(item => item.categoryId === id)?.name || id;
+    const rows = ledgerCategoryTree().map(item => `<tr><td>${esc(item.path || item.name)}</td><td>${esc(item.keywords || '—')}</td><td>${item.confirmed ? '已确认' : '推荐待确认'}</td><td>${esc(item.sourceName || '手工')}</td><td>${item.autoMatchedTo ? (String(item.autoMatchedTo).startsWith('CONFLICT:') ? `冲突待处理：${esc(String(item.autoMatchedTo).slice(9).split(',').map(catNameOf).join(' / '))}` : `自动匹配：${esc(catNameOf(item.autoMatchedTo))}`) : '—'}</td></tr>`).join('');
+    return `<dialog id="ledger-category-dialog"><div class="dialog-head"><h2>两级分类管理</h2><button type="button" data-action="ledger-dialog-close" data-id="ledger-category-dialog">关闭</button></div><p class="muted">第一排一级，第二排对应二级；在一级设置名称/款号关键词（逗号分隔），保存后自动匹配未确认的 JD 二级分类，人工确认优先、多匹配标冲突待处理；删除分类前先迁移商品与下级，不删商品、不改历史快照。</p><div class="table-wrap"><table><thead><tr><th>分类层级</th><th>关键词</th><th>状态</th><th>来源</th><th>自动匹配</th></tr></thead><tbody>${rows || '<tr><td colspan="5" class="empty">暂无分类</td></tr>'}</tbody></table></div><form id="ledger-category-create-form" class="entry"><strong>新增分类</strong><label>上一级<select name="parentId"><option value="">无（一级分类）</option>${ledgerLevel1().map(item => `<option value="${esc(item.categoryId)}">${esc(item.name)}</option>`).join('')}</select></label><label>名称<input name="name" maxlength="200" required></label><label>名称/款号关键词<input name="keywords" maxlength="1000"></label><button type="submit">新增</button></form><form id="ledger-category-update-form" class="entry"><strong>改名 / 关键词 / 确认</strong><label>分类<select name="categoryId">${ledgerCategoryOptionList(false)}</select></label><label>名称<input name="name" maxlength="200"></label><label>名称/款号关键词<input name="keywords" maxlength="1000"></label><label>上一级<select name="parentId">${ledgerCategoryOptionList(true)}</select></label><label><input type="checkbox" name="confirmed" value="1"> 人工确认</label><button type="submit">保存分类</button></form><form id="ledger-category-delete-form" class="entry"><strong>删除分类</strong><label>分类<select name="categoryId">${ledgerCategoryOptionList(false)}</select></label><label>迁移至<select name="migrateToCategoryId">${ledgerCategoryOptionList(true)}</select></label><button type="submit">删除并迁移</button></form></dialog>`;
+  }
   function renderLedger() {
     const model = models.ledger;
-    const products = model?.products || [];
+    const allProducts = model?.products || [];
+    const products = ledgerFilteredProducts();
+    const canEdit = ledgerCanEdit();
+    const perm = model?.permission || { unlocked: false, hasPassword: false };
     const issues = Array.isArray(preview?.data?.rowIssues) ? preview.data.rowIssues : null;
     const activeRound = ['open','paused'].includes(model?.round?.state);
-    const productRows = products.map(product => `<tr><td class="barcode-cell">${esc(product.barcode || '—')}</td><td class="code">${esc(product.skuCode || product.productId || '—')}</td><td>${esc(product.productName || '未命名商品')}</td><td>${esc(product.categoryName || product.categoryPath || '未填品类')}</td><td class="num">${milli(product.ledgerQtyMilli)}</td><td class="num">${money(product.retailPriceCents)} / ${money(product.costPriceCents)}</td><td><button type="button" class="quiet small-btn" disabled title="商品资料修改命令未接入">改信息 · 待接</button></td></tr>`).join('');
+    const first = (ledgerPage - 1) * ledgerPageSize;
+    const visible = products.slice(first, first + ledgerPageSize);
+    const l1 = ledgerLevel1();
+    const l2 = ledgerLevel2(ledgerCatL1);
+    const catCount = id => allProducts.filter(product => ledgerChainOf(product.categoryId).includes(id)).length;
+    const subCount = id => allProducts.filter(product => {
+      const chain = ledgerChainOf(product.categoryId);
+      return chain.includes(id) && (!ledgerCatL1 || chain.includes(ledgerCatL1));
+    }).length;
+    const columns = ['序号','条码','款号','品名','品类','商品类型','属性','账面数量','零售价','会员价','进货价','备注'];
+    const rowHtml = visible.map((product, index) => {
+      const compareCells = ledgerView === 'compare'
+        ? `<td class="num">${int(product.countedPhysicalUnits)}</td><td class="num">${milli(product.differenceQtyMilli)}</td><td>${esc(statusLabel(product))}</td>`
+        : '';
+      return `<tr data-ledger-product="${esc(product.productId)}" title="${canEdit ? '双击授权修改' : '当前仅查看，点右上角解锁'}"><td class="stock-check">${int(first + index + 1)}</td><td class="code barcode-cell">${esc(product.barcode || '—')}</td><td class="code">${esc(product.skuCode || '—')}</td><td class="stock-name">${esc(product.productName || '未命名商品')}</td><td title="${esc(product.categoryPath || '')}">${esc(product.categoryPath || product.categoryName || '未填品类')}</td><td>${esc(product.goodsType || '—')}</td><td>${esc(product.attribute || '—')}</td><td class="num">${ledgerQtyText(product.ledgerQtyMilli)}</td><td class="num">${ledgerMoneyText(product.retailPriceCents)}</td><td class="num">${ledgerMoneyText(product.memberPriceCents)}</td><td class="num">${ledgerMoneyText(product.costPriceCents)}</td><td>${esc(product.note || '')}</td>${compareCells}</tr>`;
+    }).join('');
+    const compareExtra = ledgerView === 'compare' ? ['本次数量','当前差异','状态'] : [];
+    const colSpan = columns.length + compareExtra.length;
     const issueRows = issues?.map(issue => `<li>第 ${int(issue.rowNumber)} 行 · ${esc(issue.code)} · ${esc(issue.message)}</li>`).join('') || '';
     const pendingCommit = unresolvedLedgerCommit;
     const pendingCommitHtml = pendingCommit ? `<p class="callout" role="status">${esc(pendingCommit.message || '账簿提交状态待确认。')}${pendingCommit.status === 'submitting' ? '' : ` <button type="button" data-action="retry-ledger-commit" class="primary" ${busy ? 'disabled' : ''}>重放原提交请求</button>`}</p>` : '';
     const previewHtml = preview?.data ? `<section class="ledger-review"><h2>导入预览 · ${esc(preview.data.sourceName || 'SaaS 账簿')}</h2><p>共 ${int(preview.data.totalRows)} 行 · 可接收 ${int(preview.data.acceptedRows)} · 待核 ${int(preview.data.pendingRows)} · 重复 ${int(preview.data.duplicateRows)} · 无效 ${int(preview.data.invalidRows)} · 未匹配商品 ${int(preview.data.unknownProducts)}</p><p class="muted">核对项来自 canonical 预览原值。确认后由 commitLedger 按领域规则处理；待核行会一并提交，重复与无效行按服务端结果排除。</p>${issues === null ? '<p class="warn">canonical 预览未返回 rowIssues，核对项字段待核。</p>' : issues.length ? `<details class="import-errors"><summary>查看 ${int(issues.length)} 条核对项</summary><ul>${issueRows}</ul></details>` : '<p class="muted">canonical 预览未返回核对项。</p>'}${activeRound ? `<p class="callout" role="status">当前第 ${esc(model.round.roundId)} 轮处于 ${esc(model.round.state)} 状态；主进程要求先处理该轮次，才能提交新账簿。</p>` : ''}${pendingCommitHtml}<div class="actions"><button type="button" data-action="commit-ledger" class="primary" ${activeRound || busy || pendingCommit ? `disabled title="${activeRound ? '请先处理当前轮次' : pendingCommit ? '上一笔提交状态待确认' : '正在提交'}"` : ''}>${pendingCommit ? (pendingCommit.status === 'submitting' ? '提交状态确认中…' : '提交状态待确认') : busy ? '正在提交…' : '确认提交并创建轮次'}</button><button type="button" data-action="discard-ledger-preview" ${busy || pendingCommit ? 'disabled' : ''}>放弃预览</button></div></section>` : '';
     const roundLabel = model?.round ? `当前轮次：${model.round.roundId} · ${model.round.name} · ${model.round.state}` : '当前没有活动盘点轮次';
     const importLocked = busy || Boolean(pendingCommit);
-    byId('ledger').innerHTML = `<div class="ledger-head screen-head"><h1 id="ledger-title" tabindex="-1">账面库存</h1><p class="muted">导入日常 SaaS 账簿；先预览 canonical 核对结果，再确认创建冻结账面与新轮次。</p></div><div class="filter-bar ledger-toolbar"><form id="ledger-search-form" class="page-search" role="search"><input id="ledger-search-text" name="query" type="search" aria-label="搜索账面库存" value="${esc(ledgerQuery)}" placeholder="品名、款号或条码"><button type="submit">搜索</button>${ledgerQuery ? '<button type="button" class="quiet" data-action="ledger-clear">清除</button>' : ''}</form><span class="row-stats">${esc(roundLabel)} · 当前结果 ${int(products.length)} 行</span></div><div class="ledger-tabs tab-row" role="group" aria-label="账面库存视图"><button type="button" aria-pressed="true">账面库存</button><button type="button" disabled aria-pressed="false" title="扫码比对 readModel 尚未映射">账面库存 / 扫码录入比对 · 待接</button><button type="button" disabled aria-pressed="false" title="原明细编辑流程未接入">明细 · 待接</button><button type="button" disabled aria-pressed="false" title="导入批次历史没有 canonical readModel 契约">导入记录 · 待接</button></div><div class="ledger-controls"><form id="ledger-form" class="entry"><label class="file-label">导入京东 SaaS 账簿（.xlsx）<input id="ledger-file" name="file" type="file" accept=".xlsx" ${lastLedgerFile ? '' : 'required'} ${importLocked ? 'disabled' : ''}>${lastLedgerFile ? `<small class="meta">上次选择：${esc(lastLedgerFile.name)}；未另选文件时可继续重预览。</small>` : ''}</label><label>盘点轮次名称<input name="roundName" maxlength="120" placeholder="可选，默认使用文件名" value="${esc(lastLedgerRoundName)}" ${importLocked ? 'disabled' : ''}></label><button type="submit" ${importLocked ? 'disabled' : ''}>预览账簿</button></form></div>${previewHtml}<div class="table-wrap stock-table ledger-table"><table><thead><tr><th>条码</th><th>款号</th><th>品名</th><th>品类</th><th class="num">冻结账面数量</th><th class="num">零售价 / 成本价</th><th>操作</th></tr></thead><tbody>${productRows || '<tr><td colspan="7" class="empty">readModel 暂无账面商品行；可选择 SaaS .xlsx 文件生成预览。</td></tr>'}</tbody></table></div><details class="more-settings"><summary aria-label="账面库存更多操作">更多 / 设置</summary><div class="more-settings-panel"><button type="button" disabled title="批次比较 readModel 尚未提供">导入批次比较 · 待接</button><button type="button" disabled title="账面行编辑命令尚未接入">商品 / 品类编辑 · 待接</button><button type="button" disabled title="账面导出命令尚未映射">导出账面库存 · 待接</button><button type="button" disabled title="URL 导入不属于当前 canonical 文件契约">粘贴链接导入 · 待接</button><button type="button" disabled title="总结功能未接入 canonical 操作">生成总结 · 待接</button></div></details>`;
-    byId('ledger').insertAdjacentHTML('beforeend', pendingFeatures(['canonical preview 只返回汇总和 rowIssues，不返回预览行/rawRow/normalized 字段；逐行商品预览待契约补齐，页面不伪造。', 'Electron canonical 导入当前只支持 .xlsx；CSV/TSV 解析器和列映射 UI 未接入。', '原账面页的批次对比、行内编辑、商品/品类维护和历史版本操作尚未迁移；未使用 localStorage 作为业务源。']));
+    const viewTab = (key, label) => `<button type="button" data-action="ledger-view" data-id="${key}" aria-pressed="${ledgerView === key}">${label}</button>`;
+    const catButton = (id, label, count, extra = '') => `<button type="button" class="cat-btn" data-action="ledger-cat" data-id="${esc(id)}" data-level="${extra}" aria-pressed="${(extra === 'l1' ? ledgerCatL1 : ledgerCatL2) === id}">${esc(label)} <span>${int(count)}</span></button>`;
+    let bodyHtml = '';
+    if (ledgerView === 'detail') {
+      const logs = model?.editLogs || [];
+      const importIssues = model?.importIssues || [];
+      const nameOf = id => allProducts.find(p => p.productId === id)?.productName || id || '—';
+      bodyHtml = `<section class="ledger-review"><h2>字段修改留痕</h2><p class="muted">按时间倒序展示授权修改的时间、字段、前后值与原因；原始导入行不可改写。</p><div class="table-wrap"><table><thead><tr><th>时间</th><th>商品</th><th>字段</th><th>修改前</th><th>修改后</th><th>原因</th></tr></thead><tbody>${logs.map(log => `<tr><td>${esc(time(log.createdAt))}</td><td>${esc(nameOf(log.productId))}</td><td>${esc(log.field)}</td><td>${esc(log.beforeValue ?? '空')}</td><td>${esc(log.afterValue ?? '空')}</td><td>${esc(log.reason || '—')}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">暂无授权修改记录。</td></tr>'}</tbody></table></div></section><section class="ledger-review"><h2>原始导入异常行明细</h2><p class="muted">异常行已隔离，不会写入账面；确认跳过仅记录操作员决定，不改写原始行。</p><div class="table-wrap"><table><thead><tr><th>批次来源</th><th>行号</th><th>条码</th><th>行状态</th><th>核对项</th><th>跳过确认</th><th>操作</th></tr></thead><tbody>${importIssues.map(issue => `<tr><td>${esc(issue.sourceName || issue.batchId || '—')}</td><td>${int(issue.rowNumber)}</td><td class="code">${esc(issue.barcode || '—')}</td><td>${esc(issue.rowStatus)}</td><td>${esc((issue.issues || []).map(item => item.message).join('；'))}</td><td>${issue.skipConfirmedAt ? `${esc(time(issue.skipConfirmedAt))} · ${esc(issue.skipReason || '确认跳过')}` : '待确认'}</td><td>${issue.rowStatus === 'accepted' || issue.skipConfirmedAt ? '—' : `<button type="button" data-action="ledger-skip-issue" data-batch-id="${esc(issue.batchId)}" data-row-number="${int(issue.rowNumber)}" ${busy ? 'disabled' : ''}>明确跳过</button>`}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">当前账簿没有异常行。</td></tr>'}</tbody></table></div></section>`;
+    } else if (ledgerView === 'imports') {
+      const batches = model?.importBatches || [];
+      const cmp = model?.batchComparison;
+      if (ledgerCompareBatchId && !cmp) ledgerCompareBatchId = '';
+      const cmpStatus = { added: '新增', removed: '移除', quantity: '数量变动', price: '价格变动', 'quantity-and-price': '数量与价格变动' };
+      const batchOptions = batches.map(batch => `<option value="${esc(batch.batchId)}" ${batch.batchId === ledgerCompareBatchId ? 'selected' : ''}>${esc(time(batch.importedAt))} · ${esc(batch.sourceName)}</option>`).join('');
+      const cmpHtml = cmp ? `<section class="ledger-review"><h2>批次对比 · ${esc(cmp.sourceName)}</h2><p class="muted">以该批次冻结快照为基准，与当前账面（含授权修正）逐商品对比；新增 ${int(cmp.summary.added)} · 移除 ${int(cmp.summary.removed)} · 数量变动 ${int(cmp.summary.quantityChanged)} · 价格变动 ${int(cmp.summary.priceChanged)} · 无变化 ${int(cmp.summary.unchanged)}。</p><div class="table-wrap"><table><thead><tr><th>条码</th><th>品名</th><th>变动类型</th><th>账面数量（原→现）</th><th>零售价（原→现）</th><th>进货价（原→现）</th></tr></thead><tbody>${cmp.rows.map(row => `<tr><td class="code">${esc(row.barcode || '—')}</td><td>${esc(row.productName || '—')}</td><td>${esc(cmpStatus[row.status] || row.status)}</td><td class="num">${ledgerQtyText(row.beforeQtyMilli)} → ${ledgerQtyText(row.afterQtyMilli)}</td><td class="num">${ledgerMoneyText(row.beforeRetailCents)} → ${ledgerMoneyText(row.afterRetailCents)}</td><td class="num">${ledgerMoneyText(row.beforeCostCents)} → ${ledgerMoneyText(row.afterCostCents)}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">该批次快照与当前账面完全一致。</td></tr>'}</tbody></table></div></section>` : '';
+      bodyHtml = `<section class="ledger-review"><h2>导入批次记录</h2><p class="muted">来源文件、时间、行数与异常排除均取自 SQLite 导入批次；原始行留痕不随账面修正改变。</p><div class="table-wrap"><table><thead><tr><th>导入时间</th><th>来源文件</th><th>总行数</th><th>接收行数</th><th>待核 / 排除</th><th>异常行</th><th>已跳过 / 待确认</th><th>状态</th></tr></thead><tbody>${batches.map(batch => `<tr><td>${esc(time(batch.importedAt))}</td><td>${esc(batch.sourceName)}</td><td class="num">${int(batch.rowCount)}</td><td class="num">${int(batch.acceptedRowCount)}</td><td class="num">${int(batch.pendingRowCount)} / ${int(batch.excludedRows)}</td><td class="num">${int(batch.issueRows)}</td><td class="num">${int(batch.skippedRows)} / ${int(batch.unskippedRows)}</td><td>${esc(batch.status)}</td></tr>`).join('') || '<tr><td colspan="8" class="empty">暂无导入批次。</td></tr>'}</tbody></table></div></section>${batches.length ? `<form id="ledger-compare-form" class="entry"><label>选择导入批次与当前账面对比<select id="ledger-compare-batch" name="batchId" required><option value="">请选择批次</option>${batchOptions}</select></label><button type="submit" ${busy ? 'disabled' : ''}>对比当前账面</button>${ledgerCompareBatchId ? '<button type="button" data-action="ledger-compare-clear" class="quiet">清除对比</button>' : ''}</form>${cmpHtml}` : ''}`;
+    } else {
+      bodyHtml = `<div class="cat-row cat-buttons" role="group" aria-label="一级分类"><span class="cat-label">一级</span>${catButton('', '全部一级', allProducts.length, 'l1')}${l1.map(item => catButton(item.categoryId, item.name, catCount(item.categoryId), 'l1')).join('')}</div><div class="cat-row cat-buttons" role="group" aria-label="二级分类"><span class="cat-label">二级</span>${catButton('', '全部二级', allProducts.length, 'l2')}${l2.map(item => catButton(item.categoryId, item.name, subCount(item.categoryId), 'l2')).join('')}</div><div class="table-wrap stock-table ledger-table"><table><thead><tr>${columns.concat(compareExtra).map(col => `<th${['账面数量','零售价','会员价','进货价','本次数量','当前差异'].includes(col) ? ' class="num"' : ''}>${col}</th>`).join('')}</tr></thead><tbody>${rowHtml || `<tr><td colspan="${colSpan}" class="empty">${allProducts.length ? '当前筛选下没有商品' : '暂无账面商品行；可选择京东 SaaS .xlsx 文件生成预览。'}</td></tr>`}</tbody></table></div><div class="ledger-pager">${ledgerPagerHtml(products.length, products.length ? first + 1 : 0, Math.min(first + ledgerPageSize, products.length))}</div>`;
+    }
+    byId('ledger').innerHTML = `<div class="ledger-head screen-head"><div><h1 id="ledger-title" tabindex="-1">账面库存</h1><p class="muted">京东 SaaS 账簿为唯一日常账面输入；12 列、四视图、两级分类，授权修改实时联动 03/05 并留痕。</p></div><div class="ledger-auth"><button type="button" class="primary" data-action="ledger-auth" aria-pressed="${canEdit}">${canEdit ? '可修改 · 点击锁定' : '仅查看 · 点击解锁'}</button>${perm.hasPassword ? '<button type="button" class="quiet" data-action="ledger-change-password">修改密码</button>' : ''}</div></div><div class="filter-bar ledger-toolbar"><form id="ledger-search-form" class="page-search" role="search"><input id="ledger-search-text" name="query" type="search" aria-label="搜索账面库存" value="${esc(ledgerQuery)}" placeholder="品名、款号或条码"><button type="submit">搜索</button>${ledgerQuery ? '<button type="button" class="quiet" data-action="ledger-clear">清除</button>' : ''}</form><span class="row-stats">${esc(roundLabel)} · 当前结果 ${int(products.length)} 行</span><button type="button" class="quiet" data-action="ledger-category-manage">管理两级分类</button></div><div class="ledger-tabs tab-row" role="group" aria-label="账面库存视图">${viewTab('book','账面库存')}${viewTab('compare','账面/扫码比对')}${viewTab('detail','明细')}${viewTab('imports','导入记录')}</div><div class="ledger-controls"><form id="ledger-form" class="entry"><label class="file-label">导入京东 SaaS 账簿（.xlsx）<input id="ledger-file" name="file" type="file" accept=".xlsx" ${lastLedgerFile ? '' : 'required'} ${importLocked ? 'disabled' : ''}>${lastLedgerFile ? `<small class="meta">上次选择：${esc(lastLedgerFile.name)}；未另选文件时可继续重预览。</small>` : ''}</label><label>盘点轮次名称<input name="roundName" maxlength="120" placeholder="可选，默认使用文件名" value="${esc(lastLedgerRoundName)}" ${importLocked ? 'disabled' : ''}></label><button type="submit" ${importLocked ? 'disabled' : ''}>预览账簿</button></form></div>${previewHtml}${bodyHtml}${ledgerPermissionDialogHtml()}${ledgerEditDialogHtml()}${ledgerCategoryDialogHtml()}`;
   }
+
   function archiveEventRows(data) {
     const events = data?.archiveSnapshot?.events;
     if (!events || typeof events !== 'object') return [];
@@ -987,6 +1093,129 @@
       }
     }
   }
+  function ledgerOpenDialog(id) { const dialog = byId(id); if (dialog && !dialog.open) dialog.showModal(); }
+  function ledgerCloseDialog(id) { byId(id)?.close(); }
+  function ledgerYuanToCents(value) {
+    if (String(value ?? '').trim() === '') return null;
+    const num = Number(value);
+    if (!Number.isFinite(num) || num < 0) return NaN;
+    return Math.round(num * 100);
+  }
+  function ledgerQtyToMilli(value) {
+    const num = Number(value);
+    if (!Number.isFinite(num) || num < 0) return NaN;
+    return Math.round(num * 1000);
+  }
+  function ledgerOpenEdit(productId) {
+    if (!ledgerCanEdit()) return feedback('当前是「仅查看」，请先点右上角用管理密码解锁。', true);
+    ledgerEditProductId = productId;
+    renderLedger();
+    ledgerOpenDialog('ledger-edit-dialog');
+  }
+  async function submitLedgerPermission(event) {
+    event.preventDefault();
+    const form = event.target;
+    const data = new FormData(form);
+    const action = String(data.get('action') || 'unlock');
+    const payload = { action };
+    if (action !== 'lock') payload.password = String(data.get('password') || '');
+    if (action === 'change') payload.newPassword = String(data.get('newPassword') || '');
+    const result = await mutate('editPermission', payload, action === 'lock' ? '已锁定为「仅查看」。' : action === 'change' ? '管理密码已修改。' : '已解锁为「可修改」，跨页共享。');
+    if (result) { ledgerCloseDialog('ledger-permission-dialog'); renderLedger(); }
+  }
+  async function submitLedgerEdit(event) {
+    event.preventDefault();
+    if (!ledgerCanEdit()) return feedback('当前是「仅查看」，请先解锁。', true);
+    const form = event.target;
+    const data = new FormData(form);
+    const productId = String(data.get('productId') || '');
+    const product = (models.ledger?.products || []).find(item => item.productId === productId);
+    if (!product) return feedback('商品不存在，请刷新后重试。', true);
+    const patch = {};
+    const text = (key, current, max = 300) => {
+      const value = String(data.get(key) ?? '').trim();
+      if (value !== String(current ?? '')) patch[key] = value.slice(0, max);
+    };
+    text('skuCode', product.skuCode, 200);
+    text('productName', product.productName, 300);
+    const goodsType = String(data.get('goodsType') || '');
+    if (goodsType && goodsType !== (product.goodsType || '')) patch.goodsType = goodsType;
+    const attribute = String(data.get('attribute') || '');
+    if (attribute && attribute !== (product.attribute || '')) patch.attribute = attribute;
+    const cat2 = String(data.get('categoryId') || '');
+    const cat1 = String(data.get('categoryL1') || '');
+    const catId = cat2 || cat1 || null;
+    if (catId !== (product.categoryId || null)) patch.categoryId = catId;
+    const milli = ledgerQtyToMilli(data.get('bookQty'));
+    if (!Number.isSafeInteger(milli)) return feedback('账面数量须为非负数字（最多三位小数）。', true);
+    if (milli !== product.ledgerQtyMilli) patch.bookQtyMilli = milli;
+    for (const [field, current] of [['retailPrice', product.retailPriceCents], ['memberPrice', product.memberPriceCents], ['costPrice', product.costPriceCents]]) {
+      const cents = ledgerYuanToCents(data.get(field));
+      if (!Number.isSafeInteger(cents) && cents !== null) return feedback('价格须为非负金额（最多两位小数），留空表示待补。', true);
+      const target = field === 'retailPrice' ? 'retailPriceCents' : field === 'memberPrice' ? 'memberPriceCents' : 'costPriceCents';
+      if (cents !== current) patch[target] = cents;
+    }
+    const note = String(data.get('note') || '').trim();
+    if (note !== String(product.note || '')) patch.note = note;
+    const reason = String(data.get('reason') || '').trim();
+    if (!Object.keys(patch).length) { ledgerCloseDialog('ledger-edit-dialog'); return feedback('没有需要保存的改动。'); }
+    if (('bookQtyMilli' in patch || 'retailPriceCents' in patch || 'costPriceCents' in patch || 'memberPriceCents' in patch) && !reason) {
+      return feedback('修改账面数量或价格时请填写修改原因。', true);
+    }
+    const result = await mutate('editLedger', { productId, patch, ...(reason ? { reason } : {}) }, '授权修改已保存并写入字段留痕。');
+    if (result) { ledgerEditProductId = ''; ledgerCloseDialog('ledger-edit-dialog'); renderLedger(); }
+  }
+  async function submitLedgerCategoryCreate(event) {
+    event.preventDefault();
+    const data = new FormData(event.target);
+    const payload = { action: 'create', name: String(data.get('name') || '').trim(),
+      parentId: String(data.get('parentId') || '') || null, keywords: String(data.get('keywords') || '').trim() };
+    const result = await mutate('updateCategory', payload, '分类已新增。');
+    if (result) renderLedger();
+  }
+  async function submitLedgerCategoryUpdate(event) {
+    event.preventDefault();
+    const data = new FormData(event.target);
+    const patch = {
+      keywords: String(data.get('keywords') || '').trim(),
+      parentId: String(data.get('parentId') || '') || null
+    };
+    if (data.get('confirmed') === '1') patch.confirmed = true;
+    const newName = String(data.get('name') || '').trim();
+    if (newName) patch.name = newName;
+    const payload = { categoryId: String(data.get('categoryId') || ''), patch };
+    const result = await mutate('updateCategory', payload, '分类已更新。');
+    if (result) renderLedger();
+  }
+  async function submitLedgerCategoryDelete(event) {
+    event.preventDefault();
+    const data = new FormData(event.target);
+    const categoryId = String(data.get('categoryId') || '');
+    const migrateToCategoryId = String(data.get('migrateToCategoryId') || '') || null;
+    if (categoryId === migrateToCategoryId) return feedback('迁移目标不能是待删除分类本身。', true);
+    if (!window.confirm('确认删除该分类并将商品/下级迁移至所选分类？商品不会被删除，历史快照保持不变。')) return;
+    const result = await mutate('updateCategory', { action: 'delete', categoryId, migrateToCategoryId }, '分类已删除并完成迁移。');
+    if (result) renderLedger();
+  }
+
+  function ledgerOpenPermissionDialog(mode = 'auto') {
+    renderLedger();
+    const form = byId('ledger-permission-form');
+    if (!form) return;
+    const perm = models.ledger?.permission || { unlocked: false, hasPassword: false };
+    const action = mode === 'change' ? 'change' : perm.unlocked ? 'lock' : 'unlock';
+    form.querySelector('[name="action"]').value = action;
+    const passwordField = form.querySelector('[name="password"]');
+    if (passwordField) {
+      passwordField.required = action !== 'lock';
+      passwordField.closest('label').hidden = action === 'lock';
+    }
+    const changeBox = form.querySelector('.ledger-change-password');
+    if (changeBox) changeBox.hidden = action !== 'change';
+    const submit = form.querySelector('button[type="submit"]');
+    if (submit) submit.textContent = action === 'lock' ? '锁定为仅查看' : action === 'change' ? '确认修改密码' : perm.hasPassword ? '解锁为可修改' : '设置密码并解锁';
+    ledgerOpenDialog('ledger-permission-dialog');
+  }
   function onClick(event) {
     const button = event.target.closest('button[data-action]');
     if (!button) return;
@@ -1013,6 +1242,26 @@
     if (action === 'hold-cancel') { void resolveHold(button.dataset.holdId, 'cancel'); return; }
     if (action === 'retry-ledger-commit') { void retryPendingLedgerCommit(unresolvedLedgerCommit); return; }
     if (action === 'commit-ledger') { void commitLedger(); return; }
+    if (action === 'ledger-view') { ledgerView = button.dataset.id || 'book'; ledgerPage = 1; renderLedger(); return; }
+    if (action === 'ledger-skip-issue') {
+      void mutate('skipLedgerIssue', { batchId: button.dataset.batchId, rowNumber: Number(button.dataset.rowNumber), reason: '操作员确认跳过' }, '异常行已标记为明确跳过，原始行未改写。');
+      return;
+    }
+    if (action === 'ledger-compare-clear') {
+      ledgerCompareBatchId = '';
+      void readAll().then(renderCurrent).catch(error => feedback(`批次对比清除失败：${error.message}`, true));
+      return;
+    }
+    if (action === 'ledger-cat') {
+      if (button.dataset.level === 'l1') { ledgerCatL1 = button.dataset.id || ''; ledgerCatL2 = ''; }
+      else ledgerCatL2 = button.dataset.id || '';
+      ledgerPage = 1; renderLedger(); return;
+    }
+    if (action === 'ledger-page') { const target = Number(button.dataset.id); if (Number.isSafeInteger(target) && target > 0) { ledgerPage = target; renderLedger(); } return; }
+    if (action === 'ledger-auth') { ledgerOpenPermissionDialog('auto'); return; }
+    if (action === 'ledger-change-password') { ledgerOpenPermissionDialog('change'); return; }
+    if (action === 'ledger-category-manage') { if (!ledgerCanEdit()) return feedback('分类管理需先解锁为「可修改」。', true); ledgerOpenDialog('ledger-category-dialog'); return; }
+    if (action === 'ledger-dialog-close') { ledgerCloseDialog(button.dataset.id || ''); return; }
     if (action === 'ledger-clear') { ledgerQuery=''; void readAll().then(renderCurrent).catch(error=>feedback(`SQLite 搜索失败：${error.message}`,true)); return; }
     if (action === 'discard-ledger-preview') { if (blockNewLedgerImport()) return; ledgerPreviewSerial++; preview=null; lastLedgerFile=null; lastLedgerRoundName=''; renderLedger(); feedback('已放弃账簿预览；未写入。'); return; }
     if (action === 'reset-operational') { void resetOperationalData(); return; }
@@ -1029,6 +1278,12 @@
       void navigateAndRefresh('inventory');
       return;
     }
+    if (form.id === 'ledger-compare-form') {
+      event.preventDefault();
+      ledgerCompareBatchId = String(new FormData(form).get('batchId') || '');
+      void readAll().then(renderCurrent).catch(error => feedback(`批次对比失败：${error.message}`, true));
+      return;
+    }
     if (form.id === 'ledger-search-form') {
       event.preventDefault();
       ledgerQuery = String(new FormData(form).get('query') || '').trim();
@@ -1039,6 +1294,11 @@
     if (form.id === 'scan-count-form') { void submitKnownCount(event); return; }
     if (form.id === 'hold-create') { void submitHold(event); return; }
     if (form.id === 'ledger-form') { void submitLedger(event); return; }
+    if (form.id === 'ledger-permission-form') { void submitLedgerPermission(event); return; }
+    if (form.id === 'ledger-edit-form') { void submitLedgerEdit(event); return; }
+    if (form.id === 'ledger-category-create-form') { void submitLedgerCategoryCreate(event); return; }
+    if (form.id === 'ledger-category-update-form') { void submitLedgerCategoryUpdate(event); return; }
+    if (form.id === 'ledger-category-delete-form') { void submitLedgerCategoryDelete(event); return; }
     if (form.id === 'inventory-export-form') { void exportStock(event); return; }
     if (form.id === 'inventory-transfer-form') { void transferInventory(event); return; }
     if (form.id === 'inventory-adjust-form') { void adjustInventory(event); return; }
@@ -1066,6 +1326,11 @@
     else if (target.id === 'stock-location') { inventoryLocationFilter = target.value || '__all__'; inventoryPage = 1; renderInventory(); }
     else if (target.id === 'stock-page-size') { const size = Number(target.value); if ([20,50,100].includes(size)) { inventoryPageSize = size; inventoryPage = 1; renderInventory(); } }
     else if (target.id === 'stock-sort' && ['default','category'].includes(target.value)) { inventorySortMode = target.value; inventoryPage = 1; renderInventory(); }
+    else if (target.id === 'ledger-edit-cat1') {
+      const cat2 = byId('ledger-edit-cat2');
+      if (cat2) cat2.innerHTML = `<option value="">不指定</option>${ledgerLevel2(target.value).map(item =>
+        `<option value="${esc(item.categoryId)}">${esc(item.name)}</option>`).join('')}`;
+    }
   }
   function onKeydown(event) {
     if (event.key === 'F2') { event.preventDefault(); void navigateAndRefresh('scan'); }
@@ -1092,6 +1357,10 @@
     renderScene();
     setupLedgerDrop();
     document.addEventListener('click', onClick);
+    document.addEventListener('dblclick', event => {
+      const row = event.target.closest('tr[data-ledger-product]');
+      if (row && currentPage === 'ledger' && !event.target.closest('button,input,select')) ledgerOpenEdit(row.dataset.ledgerProduct);
+    });
     document.addEventListener('submit', onSubmit);
     document.addEventListener('change', onChange);
     window.addEventListener('message', bridgeMessage);

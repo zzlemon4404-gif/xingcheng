@@ -35,6 +35,29 @@ function parseJson(value, fallback = null) {
   try { return value == null ? fallback : JSON.parse(value); } catch { return fallback; }
 }
 function isoNow(context) { return context.now(); }
+// PRD §3：一级分类关键词自动匹配未确认的 JD 二级分类；人工确认优先，多匹配记为冲突待处理。
+function applyCategoryKeywordRules(db, now) {
+  const rules = db.prepare(`SELECT category_id AS categoryId, keywords FROM category
+    WHERE is_active=1 AND parent_id IS NULL AND confirmed=1 AND TRIM(keywords)!=''`).all()
+    .map(item => ({ categoryId: item.categoryId, words: String(item.keywords).split(/[,，、;；|]/).map(word => word.trim()).filter(Boolean) }))
+    .filter(item => item.words.length);
+  const candidates = db.prepare(`SELECT category_id AS categoryId, name, parent_id AS parentId FROM category
+    WHERE is_active=1 AND parent_id IS NOT NULL AND confirmed=0`).all();
+  const update = db.prepare('UPDATE category SET parent_id=?,auto_matched_to=?,updated_at=? WHERE category_id=?');
+  let matched = 0, conflicts = 0;
+  for (const item of candidates) {
+    const hits = rules.filter(rule => rule.words.some(word => item.name.includes(word) || word.includes(item.name)));
+    const ids = Array.from(new Set(hits.map(rule => rule.categoryId)));
+    if (ids.length === 1) {
+      update.run(ids[0], ids[0], now, item.categoryId);
+      if (item.parentId !== ids[0]) matched += 1;
+    } else if (ids.length > 1) {
+      update.run(item.parentId, `CONFLICT:${ids.join(',')}`, now, item.categoryId);
+      conflicts += 1;
+    } else update.run(item.parentId, null, now, item.categoryId);
+  }
+  return { matched, conflicts };
+}
 function emptyReadModel(db, view, filters = {}) {
   return {
     view, round: null, summary: { ...EMPTY_SUMMARY }, products: [],
@@ -554,14 +577,102 @@ async function stockExcelBuffer(rows, selectedLocationName) {
   return Buffer.from(await workbook.xlsx.writeBuffer());
 }
 
-function createDomainServices({ databaseManager }) {
+function createDomainServices({ databaseManager, permissionService }) {
   const previews = new Map();
   const archive = createArchiveService();
   const reset = createTestResetService();
   const locations = createLocationService();
   const db = () => databaseManager.db;
+  const assertWrite = command => { if (permissionService) permissionService.assert(command); };
 
   function getCurrentRound(roundId) { return loadRound(db(), roundId); }
+  function buildBatchComparison(database, currentProducts, batchId) {
+    const batch = database.prepare('SELECT batch_id AS batchId, source_name AS sourceName, imported_at AS importedAt FROM ledger_import_batch WHERE batch_id=?').get(batchId);
+    if (!batch) return null;
+    const snapshot = database.prepare('SELECT snapshot_id AS snapshotId FROM ledger_snapshot WHERE batch_id=? ORDER BY created_at DESC, rowid DESC LIMIT 1').get(batchId);
+    if (!snapshot) return { ...batch, snapshotId: null, rows: [], summary: { added: 0, removed: 0, quantityChanged: 0, priceChanged: 0, unchanged: 0 } };
+    const before = new Map(database.prepare(`SELECT product_id AS productId, quantity_milli AS qtyMilli,
+      retail_price_cents AS retailCents, cost_price_cents AS costCents, product_fields_json AS fieldsJson
+      FROM ledger_snapshot_item WHERE snapshot_id=?`).all(snapshot.snapshotId).map(row => [row.productId, row]));
+    const after = new Map(currentProducts.map(product => [product.productId, product]));
+    const rows = [];
+    const summary = { added: 0, removed: 0, quantityChanged: 0, priceChanged: 0, unchanged: 0 };
+    for (const id of new Set([...before.keys(), ...after.keys()])) {
+      const b = before.get(id), a = after.get(id);
+      let status = 'unchanged';
+      if (!b) { status = 'added'; summary.added += 1; }
+      else if (!a) { status = 'removed'; summary.removed += 1; }
+      else {
+        const qtyChanged = (b.qtyMilli ?? 0) !== (a.ledgerQtyMilli ?? 0);
+        const priceChanged = (b.retailCents ?? null) !== (a.retailPriceCents ?? null) || (b.costCents ?? null) !== (a.costPriceCents ?? null);
+        if (qtyChanged && priceChanged) { status = 'quantity-and-price'; summary.quantityChanged += 1; summary.priceChanged += 1; }
+        else if (qtyChanged) { status = 'quantity'; summary.quantityChanged += 1; }
+        else if (priceChanged) { status = 'price'; summary.priceChanged += 1; }
+        else summary.unchanged += 1;
+      }
+      if (status !== 'unchanged') {
+        const fields = b ? parseJson(b.fieldsJson, {}) : {};
+        rows.push({ productId: id, barcode: a?.barcode ?? fields.barcode ?? null,
+          productName: a?.productName ?? fields.productName ?? null,
+          beforeQtyMilli: b?.qtyMilli ?? null, afterQtyMilli: a?.ledgerQtyMilli ?? null,
+          beforeRetailCents: b?.retailCents ?? null, afterRetailCents: a?.retailPriceCents ?? null,
+          beforeCostCents: b?.costCents ?? null, afterCostCents: a?.costPriceCents ?? null, status });
+      }
+    }
+    return { ...batch, snapshotId: snapshot.snapshotId, summary, rows };
+  }
+  function decorateLedgerModel(result, database, round, filters = {}) {
+    const metaById = new Map(database.prepare('SELECT product_id, metadata_json FROM product').all()
+      .map(row => [row.product_id, parseJson(row.metadata_json, {})]));
+    const categoryTree = database.prepare(`SELECT category_id AS categoryId, name, parent_id AS parentId,
+      keywords, confirmed, source_name AS sourceName, sort_order AS sortOrder, auto_matched_to AS autoMatchedTo
+      FROM category WHERE is_active = 1 ORDER BY sort_order, name`).all();
+    const catById = new Map(categoryTree.map(item => [item.categoryId, item]));
+    const pathOf = id => {
+      const names = [];
+      let cursor = catById.get(id);
+      const seen = new Set();
+      while (cursor && !seen.has(cursor.categoryId)) {
+        seen.add(cursor.categoryId);
+        names.unshift(cursor.name);
+        cursor = cursor.parentId ? catById.get(cursor.parentId) : null;
+      }
+      return names.length ? names.join('/') : null;
+    };
+    result.categoryTree = categoryTree.map(item => ({ ...item, path: pathOf(item.categoryId) }));
+    result.products = result.products.map(product => {
+      const meta = metaById.get(product.productId) || {};
+      return {
+        ...product,
+        goodsType: meta.goodsType ?? null,
+        attribute: meta.attribute ?? (product.productKind === 'service' ? '服务' : product.productKind === 'unknown' ? '其他' : '实物'),
+        memberPriceCents: meta.memberPriceDecimal != null ? Decimal.quantityPriceCents(1000, meta.memberPriceDecimal) : null,
+        note: meta.note ?? null,
+        categoryPath: pathOf(product.categoryId) ?? product.categoryName ?? null,
+        manual: meta.manual ?? {}
+      };
+    });
+    result.permission = permissionService ? permissionService.status() : { unlocked: true, hasPassword: false };
+    result.importBatches = database.prepare(`SELECT b.batch_id AS batchId, b.source_name AS sourceName,
+      b.imported_at AS importedAt, b.committed_at AS committedAt, b.row_count AS rowCount,
+      b.accepted_row_count AS acceptedRowCount, b.pending_row_count AS pendingRowCount, b.status,
+      (SELECT COUNT(*) FROM ledger_import_row r WHERE r.batch_id = b.batch_id AND r.row_status IN ('invalid','duplicate')) AS excludedRows,
+      (SELECT COUNT(*) FROM ledger_import_row r WHERE r.batch_id = b.batch_id AND r.issue_json != '[]') AS issueRows,
+      (SELECT COUNT(*) FROM ledger_import_row r WHERE r.batch_id = b.batch_id AND r.row_status IN ('invalid','duplicate') AND r.skip_confirmed_at IS NOT NULL) AS skippedRows,
+      (SELECT COUNT(*) FROM ledger_import_row r WHERE r.batch_id = b.batch_id AND r.row_status IN ('invalid','duplicate') AND r.skip_confirmed_at IS NULL) AS unskippedRows,
+      (SELECT s.snapshot_id FROM ledger_snapshot s WHERE s.batch_id = b.batch_id ORDER BY s.created_at DESC LIMIT 1) AS snapshotId
+      FROM ledger_import_batch b ORDER BY b.imported_at DESC, b.rowid DESC`).all();
+    result.importIssues = database.prepare(`SELECT r.batch_id AS batchId, b.source_name AS sourceName,
+      r.row_number AS rowNumber, r.row_status AS rowStatus, r.raw_barcode AS barcode, r.issue_json AS issueJson,
+      r.skip_confirmed_at AS skipConfirmedAt, r.skip_reason AS skipReason
+      FROM ledger_import_row r LEFT JOIN ledger_import_batch b ON b.batch_id = r.batch_id
+      WHERE r.issue_json != '[]' ORDER BY r.row_number LIMIT 200`).all()
+      .map(item => ({ ...item, issues: parseJson(item.issueJson, []) }));
+    result.editLogs = database.prepare(`SELECT sequence, request_id AS requestId, round_id AS roundId,
+      product_id AS productId, field, before_value AS beforeValue, after_value AS afterValue,
+      reason, created_at AS createdAt FROM ledger_edit_log ORDER BY sequence DESC LIMIT 500`).all();
+    if (filters.batchId) result.batchComparison = buildBatchComparison(database, result.products, filters.batchId);
+  }
   function readModel(payload) {
     const database = db();
     const row = payload.roundId ? roundRow(database, payload.roundId) : payload.view === 'records'
@@ -594,6 +705,7 @@ function createDomainServices({ databaseManager }) {
     if (result?.ok === false) return result;
     if (payload.view !== 'records') result.locations = database.prepare("SELECT location_id AS locationId, name, location_type AS locationType, scene_ref AS sceneRef FROM location WHERE is_active = 1 AND location_type != 'unassigned' ORDER BY name").all();
     result.products = result.products.map(product => ({ ...product, reviewFingerprint: Inventory.basisFingerprint(round, product.productId) }));
+    if (payload.view === 'ledger' && round.state !== 'completed') decorateLedgerModel(result, database, round, filters);
     if (payload.view === 'scan') {
       const events = databaseRoundEventCollections(database, round);
       result.events = {
@@ -727,18 +839,9 @@ function createDomainServices({ databaseManager }) {
         .run(snapshotId, productId, rowId, ledger.bookQtyMilli ?? 0, priceCents(ledger.retailPriceDecimal), priceCents(ledger.costPriceDecimal),
           ledger.retailPriceDecimal, ledger.costPriceDecimal, ledger.currencyCode || 'CNY', ledger.categoryPath,
           json({ ...product, ledgerQtyMilli: ledger.bookQtyMilli }));
-      if (!database.prepare('SELECT 1 FROM inventory_balance WHERE product_id=?').get(productId)) {
-        database.prepare(`INSERT INTO inventory_balance(product_id,quantity_units,state,source_round_id,source_snapshot_id,confirmed_at,updated_at,pending_reason)
-          VALUES (?,?,'import-reference',NULL,?,?,?,?)`)
-          .run(productId, Math.floor((ledger.bookQtyMilli ?? 0) / 1000), snapshotId, null, isoNow(context), ledger.bookQtyMilli == null ? 'LEDGER_QUANTITY_UNKNOWN' : null);
-      }
     }
+    // PRD §4/§8：账簿导入只建立本轮账面，不写 02 实际库存，也不产生库存 posting。
     persistRoundState(database, round, context);
-    for (const productId of round.productIds) {
-      database.prepare('INSERT OR IGNORE INTO inventory_balance_event(balance_event_id,product_id,round_id,previous_quantity_units,new_quantity_units,event_type,request_id,created_at,details_json) VALUES (?,?,?,?,?,\'initial-import-reference\',?,?,?)')
-        .run(context.createId(), productId, null, null, Math.floor((round.ledgerItems[productId].bookQtyMilli ?? 0) / 1000),
-          payload.requestId, isoNow(context), json({ snapshotId }));
-    }
     const consumePreview = () => previews.delete(payload.previewToken);
     if (typeof context.onCommit === 'function') context.onCommit(consumePreview);
     else consumePreview();
@@ -770,6 +873,7 @@ function createDomainServices({ databaseManager }) {
     };
   }
   function adjustInventoryBalance(payload, context) {
+    assertWrite('adjustInventoryBalance');
     const database = db();
     const product = database.prepare('SELECT product_id, product_kind, is_active FROM product WHERE product_id=?').get(payload.productId);
     if (!product) throw new CommandError('NOT_FOUND', '商品不存在。', { field: 'productId', retryable: false });
@@ -799,6 +903,7 @@ function createDomainServices({ databaseManager }) {
     return { balanceEventId: eventId, productId: payload.productId, locationId: payload.locationId ?? null, physicalQtyUnits: total };
   }
   function updateProduct(payload, context) {
+    assertWrite('updateProduct');
     const database = db();
     const current = database.prepare('SELECT * FROM product WHERE product_id=?').get(payload.productId);
     if (!current) throw new CommandError('NOT_FOUND', '商品档案不存在。', { field: 'productId', retryable: false });
@@ -840,20 +945,165 @@ function createDomainServices({ databaseManager }) {
     return { productId: payload.productId, updated: Object.keys(patch) };
   }
   function updateCategory(payload, context) {
+    assertWrite('updateCategory');
     const database = db();
+    const now = isoNow(context);
+    if (payload.action === 'create') {
+      if (payload.parentId && !database.prepare('SELECT 1 FROM category WHERE category_id=? AND is_active=1').get(payload.parentId)) {
+        throw new CommandError('NOT_FOUND', '上级分类不存在。', { field: 'parentId', retryable: false });
+      }
+      const dup = database.prepare('SELECT 1 FROM category WHERE name=? AND COALESCE(parent_id,\'\')=? AND is_active=1').get(payload.name, payload.parentId ?? '');
+      if (dup) throw new CommandError('CONFLICT', '同级分类名称已存在。', { field: 'name', retryable: false });
+      const categoryId = `CAT-${context.createId()}`;
+      database.prepare(`INSERT INTO category(category_id,name,parent_id,sort_order,is_active,source_name,keywords,confirmed,created_at,updated_at)
+        VALUES (?,?,?,0,1,'manual',?,?,?,?)`).run(categoryId, payload.name, payload.parentId ?? null,
+        payload.keywords ?? '', payload.confirmed === false ? 0 : 1, now, now);
+      return { categoryId, name: payload.name, parentId: payload.parentId ?? null };
+    }
     const current = database.prepare('SELECT * FROM category WHERE category_id=?').get(payload.categoryId);
     if (!current) throw new CommandError('NOT_FOUND', '分类不存在。', { field: 'categoryId', retryable: false });
-    const next = { name: current.name, parentId: current.parent_id, sortOrder: current.sort_order, isActive: Boolean(current.is_active), ...payload.patch };
-    database.prepare('UPDATE category SET name=?,parent_id=?,sort_order=?,is_active=?,updated_at=? WHERE category_id=?')
-      .run(next.name, next.parentId, next.sortOrder, next.isActive ? 1 : 0, isoNow(context), payload.categoryId);
+    if (payload.action === 'delete') {
+      const target = payload.migrateToCategoryId ?? null;
+      if (target && (target === payload.categoryId || !database.prepare('SELECT 1 FROM category WHERE category_id=? AND is_active=1').get(target))) {
+        throw new CommandError('VALIDATION', '迁移目标分类无效。', { field: 'migrateToCategoryId', retryable: false });
+      }
+      database.prepare('UPDATE product SET category_id=? WHERE category_id=?').run(target, payload.categoryId);
+      database.prepare('UPDATE category SET parent_id=?, is_active=0, updated_at=? WHERE parent_id=?')
+        .run(current.parent_id, now, payload.categoryId);
+      database.prepare('UPDATE category SET is_active=0, merged_into=?, updated_at=? WHERE category_id=?')
+        .run(target, now, payload.categoryId);
+      const round = loadRound(database);
+      if (round && ['open', 'paused'].includes(round.state)) {
+        for (const product of Object.values(round.products || {})) if (product.categoryId === payload.categoryId) product.categoryId = target;
+        round.categories = round.categories.filter(item => item.categoryId !== payload.categoryId);
+        round.revision = context.revision + 1;
+        persistRoundState(database, round, context);
+      }
+      return { categoryId: payload.categoryId, deleted: true, migratedTo: target };
+    }
+    const patch = payload.patch || {};
+    const next = { name: patch.name ?? current.name, parentId: patch.parentId ?? current.parent_id,
+      sortOrder: patch.sortOrder ?? current.sort_order, isActive: patch.isActive ?? Boolean(current.is_active),
+      keywords: patch.keywords ?? current.keywords ?? '', confirmed: patch.confirmed ?? current.confirmed ?? 1 };
+    if (next.parentId === payload.categoryId) throw new CommandError('VALIDATION', '分类不能以上级为自己。', { field: 'patch.parentId', retryable: false });
+    let cursor = next.parentId ? database.prepare('SELECT parent_id FROM category WHERE category_id=?').get(next.parentId) : null;
+    const seen = new Set([payload.categoryId]);
+    while (cursor) {
+      if (seen.has(cursor.parent_id)) throw new CommandError('VALIDATION', '分类上级不能形成循环。', { field: 'patch.parentId', retryable: false });
+      seen.add(cursor.parent_id);
+      cursor = cursor.parent_id ? database.prepare('SELECT parent_id FROM category WHERE category_id=?').get(cursor.parent_id) : null;
+    }
+    database.prepare(`UPDATE category SET name=?,parent_id=?,sort_order=?,is_active=?,keywords=?,confirmed=?,updated_at=? WHERE category_id=?`)
+      .run(next.name, next.parentId, next.sortOrder, next.isActive ? 1 : 0, next.keywords, next.confirmed ? 1 : 0, now, payload.categoryId);
+    const autoMatch = (!next.parentId || patch.keywords !== undefined || patch.confirmed !== undefined)
+      ? applyCategoryKeywordRules(database, now) : { matched: 0, conflicts: 0 };
     const round = loadRound(database);
     if (round && ['open', 'paused'].includes(round.state)) {
       const category = round.categories.find(item => item.categoryId === payload.categoryId);
       if (category) Object.assign(category, { name: next.name, sortOrder: next.sortOrder });
+      for (const item of round.categories) {
+        const fresh = database.prepare('SELECT parent_id, name FROM category WHERE category_id=?').get(item.categoryId);
+        if (fresh) { item.parentId = fresh.parent_id; item.name = fresh.name; }
+      }
       round.revision = context.revision + 1;
       persistRoundState(database, round, context);
     }
-    return { categoryId: payload.categoryId, name: next.name };
+    return { categoryId: payload.categoryId, name: next.name, autoMatch };
+  }
+  function editLedger(payload, context) {
+    assertWrite('editLedger');
+    const database = db();
+    const current = database.prepare('SELECT * FROM product WHERE product_id=?').get(payload.productId);
+    if (!current) throw new CommandError('NOT_FOUND', '商品档案不存在。', { field: 'productId', retryable: false });
+    const round = loadRound(database);
+    if (!round || !['open', 'paused'].includes(round.state)) {
+      throw new CommandError('CONFLICT', '当前没有可修改账面数量的活动盘点轮次。', { retryable: false });
+    }
+    const ledgerItem = round.ledgerItems?.[payload.productId];
+    if (!ledgerItem) throw new CommandError('NOT_FOUND', '该商品不在当前账面中。', { field: 'productId', retryable: false });
+    const patch = payload.patch || {};
+    if (patch.categoryId && !database.prepare('SELECT 1 FROM category WHERE category_id=? AND is_active=1').get(patch.categoryId)) {
+      throw new CommandError('NOT_FOUND', '指定品类不存在。', { field: 'patch.categoryId', retryable: false });
+    }
+    const meta = parseJson(current.metadata_json, {});
+    const manual = { ...(meta.manual || {}) };
+    const now = isoNow(context);
+    const log = (field, before, after) => {
+      const b = before == null ? null : String(before);
+      const a = after == null ? null : String(after);
+      if (b === a) return;
+      database.prepare(`INSERT INTO ledger_edit_log(request_id,round_id,product_id,field,before_value,after_value,reason,created_at)
+        VALUES (?,?,?,?,?,?,?,?)`).run(payload.requestId, round.roundId, payload.productId, field, b, a, payload.reason || null, now);
+    };
+    const productPatch = {};
+    const nextMeta = { ...meta, manual };
+    if (patch.productName !== undefined) { productPatch.product_name = patch.productName; manual.productName = true; log('品名', current.product_name, patch.productName); }
+    if (patch.skuCode !== undefined) { productPatch.sku_code = patch.skuCode || null; manual.skuCode = true; log('款号', current.sku_code, patch.skuCode); }
+    if (patch.categoryId !== undefined) {
+      productPatch.category_id = patch.categoryId || null; manual.categoryId = true;
+      log('品类', current.category_id, patch.categoryId);
+      if (round.products[payload.productId]) round.products[payload.productId].categoryId = patch.categoryId || null;
+    }
+    if (patch.goodsType !== undefined) { nextMeta.goodsType = patch.goodsType; manual.goodsType = true; log('商品类型', meta.goodsType, patch.goodsType); }
+    if (patch.attribute !== undefined) {
+      const kind = patch.attribute === '实物' ? 'physical' : ['服务', '课程'].includes(patch.attribute) ? 'service' : 'unknown';
+      productPatch.product_kind = kind;
+      productPatch.is_service = kind === 'service' ? 1 : 0;
+      if (round.products[payload.productId]) round.products[payload.productId].productKind = kind;
+      nextMeta.attribute = patch.attribute;
+      nextMeta.identityStatus = kind === 'unknown' ? 'unverified' : 'verified';
+      manual.attribute = true;
+      log('属性', meta.attribute, patch.attribute);
+    }
+    if (patch.retailPriceCents !== undefined) {
+      const text = patch.retailPriceCents == null ? null : centsToString(patch.retailPriceCents);
+      productPatch.retail_price_cents = patch.retailPriceCents;
+      productPatch.retail_price_decimal = text;
+      ledgerItem.retailPriceDecimal = text;
+      manual.retail = true;
+      log('零售价', current.retail_price_decimal, text);
+    }
+    if (patch.costPriceCents !== undefined) {
+      const text = patch.costPriceCents == null ? null : centsToString(patch.costPriceCents);
+      productPatch.cost_price_cents = patch.costPriceCents;
+      productPatch.cost_price_decimal = text;
+      ledgerItem.costPriceDecimal = text;
+      manual.cost = true;
+      log('进货价', current.cost_price_decimal, text);
+    }
+    if (patch.memberPriceCents !== undefined) {
+      const text = patch.memberPriceCents == null ? null : centsToString(patch.memberPriceCents);
+      nextMeta.memberPriceDecimal = text;
+      manual.member = true;
+      log('会员价', meta.memberPriceDecimal, text);
+    }
+    if (patch.note !== undefined) { nextMeta.note = patch.note || null; manual.note = true; log('备注', meta.note, patch.note); }
+    if (patch.bookQtyMilli !== undefined) {
+      database.prepare(`INSERT INTO ledger_current_item(round_id,product_id,quantity_milli,updated_at) VALUES (?,?,?,?)
+        ON CONFLICT(round_id,product_id) DO UPDATE SET quantity_milli=excluded.quantity_milli, updated_at=excluded.updated_at`)
+        .run(round.roundId, payload.productId, patch.bookQtyMilli, now);
+      log('账面数量', ledgerItem.bookQtyMilli, patch.bookQtyMilli);
+      ledgerItem.bookQtyMilli = patch.bookQtyMilli;
+    }
+    productPatch.metadata_json = JSON.stringify(nextMeta);
+    productPatch.updated_at = now;
+    const assignments = Object.keys(productPatch).map(key => `${key}=?`).join(',');
+    database.prepare(`UPDATE product SET ${assignments} WHERE product_id=?`).run(...Object.values(productPatch), payload.productId);
+    round.revision = context.revision + 1;
+    persistRoundState(database, round, context);
+    return { productId: payload.productId, updated: Object.keys(patch) };
+  }
+  function skipLedgerIssue(payload, context) {
+    const database = db();
+    const row = database.prepare(`SELECT row_id, batch_id, row_number, row_status, issue_json, skip_confirmed_at
+      FROM ledger_import_row WHERE batch_id=? AND row_number=?`).get(payload.batchId, payload.rowNumber);
+    if (!row) throw new CommandError('NOT_FOUND', '导入异常行不存在。', { field: 'rowNumber', retryable: false });
+    if (!['invalid', 'duplicate'].includes(row.row_status)) throw new CommandError('CONFLICT', '该行不是被排除的异常行，无需跳过确认。', { retryable: false });
+    const now = isoNow(context);
+    database.prepare('UPDATE ledger_import_row SET skip_confirmed_at=?, skip_reason=? WHERE row_id=?')
+      .run(now, payload.reason || '操作员确认跳过', row.row_id);
+    return { batchId: payload.batchId, rowNumber: payload.rowNumber, rowStatus: row.row_status, skipConfirmedAt: now,
+      issues: parseJson(row.issue_json, []) };
   }
   function updateNote(payload, context) {
     const database = db();
@@ -915,7 +1165,7 @@ function createDomainServices({ databaseManager }) {
     recordMovement: roundCommand('recordMovement'), recordServiceCount: roundCommand('recordServiceCount'),
     createHold: roundCommand('createHold'), resolveHold: roundCommand('resolveHold'),
     reviewItem: roundCommand('reviewItem'), resolveUnmatched: roundCommand('resolveUnmatched'),
-    finishRound: roundCommand('finishRound'), adjustInventoryBalance, updateProduct, updateCategory, updateNote,
+    finishRound: roundCommand('finishRound'), adjustInventoryBalance, updateProduct, updateCategory, updateNote, editLedger, skipLedgerIssue,
     exportReport, deleteArchive: archive.deleteArchive, resetOperationalData: reset.resetOperationalData
   });
 }

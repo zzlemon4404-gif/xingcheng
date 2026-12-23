@@ -25,6 +25,7 @@ function createPermissionService({ databaseManager }) {
   const status = () => ({ unlocked, hasPassword: stored() !== null });
 
   return {
+    status,
     isUnlocked: () => unlocked,
     assert(command) {
       if (PROTECTED_COMMANDS.has(command) && !unlocked) {

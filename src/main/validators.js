@@ -24,7 +24,10 @@ const FIELDS = Object.freeze({
   transferLocation: [...MUTATION_FIELDS, 'productId', 'fromLocationId', 'toLocationId', 'physicalQtyUnits', 'roundId', 'scopeId'],
   recordMovement: [...MUTATION_FIELDS, 'roundId', 'scopeId', 'locationId', 'sourceLocationId', 'targetLocationId', 'productId', 'barcodeRaw', 'movementType', 'quantity', 'originalEventId', 'physicalAt', 'ledgerAt', 'sourceDocumentKey', 'isInCountProjection', 'evidenceNote'],
   updateProduct: [...MUTATION_FIELDS, 'productId', 'patch'],
-  updateCategory: [...MUTATION_FIELDS, 'categoryId', 'patch'],
+  updateCategory: [...MUTATION_FIELDS, 'categoryId', 'patch', 'action', 'name', 'parentId', 'keywords', 'confirmed', 'migrateToCategoryId'],
+  editLedger: [...MUTATION_FIELDS, 'productId', 'patch', 'reason'],
+  editPermission: [...MUTATION_FIELDS, 'action', 'password', 'newPassword'],
+  skipLedgerIssue: [...MUTATION_FIELDS, 'batchId', 'rowNumber', 'reason'],
   updateNote: [...MUTATION_FIELDS, 'scopeType', 'scopeId', 'noteText', 'supersedesNoteId'],
   recordServiceCount: [...MUTATION_FIELDS, 'roundId', 'productId', 'barcodeRaw', 'quantity', 'note'],
   createHold: [...MUTATION_FIELDS, 'roundId', 'scopeId', 'productId', 'quantity', 'note', 'locationId'],
@@ -170,11 +173,46 @@ function validateCommandPayload(command, payload) {
       for (const key of ['retailPriceCents', 'costPriceCents']) if (payload.patch[key] !== undefined && payload.patch[key] !== null) integer(payload.patch[key], `patch.${key}`);
       break;
     case 'updateCategory':
-      requiredString(payload.categoryId, 'categoryId', { max: 200 });
-      validatePatch(payload.patch, new Set(['name', 'parentId', 'sortOrder', 'isActive']), 'patch');
-      if (payload.patch.name !== undefined) requiredString(payload.patch.name, 'patch.name', { max: 200 });
-      if (payload.patch.sortOrder !== undefined) integer(payload.patch.sortOrder, 'patch.sortOrder');
-      if (payload.patch.isActive !== undefined && typeof payload.patch.isActive !== 'boolean') fail('字段「patch.isActive」必须为布尔值。', 'patch.isActive');
+      if (payload.action === 'create') {
+        requiredString(payload.name, 'name', { max: 200 });
+        nullableId(payload.parentId, 'parentId', false);
+        optionalString(payload.keywords, 'keywords', { max: 1000 });
+        if (payload.confirmed !== undefined && typeof payload.confirmed !== 'boolean') fail('字段「confirmed」必须为布尔值。', 'confirmed');
+      } else if (payload.action === 'delete') {
+        requiredString(payload.categoryId, 'categoryId', { max: 200 });
+        nullableId(payload.migrateToCategoryId, 'migrateToCategoryId', false);
+      } else {
+        requiredString(payload.categoryId, 'categoryId', { max: 200 });
+        if (payload.patch !== undefined) {
+          validatePatch(payload.patch, new Set(['name', 'parentId', 'sortOrder', 'isActive', 'keywords', 'confirmed', 'mergedInto']), 'patch');
+          if (payload.patch.name !== undefined) requiredString(payload.patch.name, 'patch.name', { max: 200 });
+          if (payload.patch.sortOrder !== undefined) integer(payload.patch.sortOrder, 'patch.sortOrder');
+          if (payload.patch.isActive !== undefined && typeof payload.patch.isActive !== 'boolean') fail('字段「patch.isActive」必须为布尔值。', 'patch.isActive');
+          if (payload.patch.confirmed !== undefined && typeof payload.patch.confirmed !== 'boolean') fail('字段「patch.confirmed」必须为布尔值。', 'patch.confirmed');
+          optionalString(payload.patch.keywords, 'patch.keywords', { max: 1000 });
+        }
+      }
+      break;
+    case 'editLedger':
+      requiredString(payload.productId, 'productId', { max: 200 });
+      optionalString(payload.reason, 'reason', { max: 2000 });
+      validatePatch(payload.patch, new Set(['productName', 'skuCode', 'categoryId', 'productKind', 'attribute', 'goodsType', 'bookQtyMilli', 'retailPriceCents', 'memberPriceCents', 'costPriceCents', 'note']), 'patch');
+      if (payload.patch.productName !== undefined) requiredString(payload.patch.productName, 'patch.productName', { max: 300 });
+      if (payload.patch.productKind !== undefined) enumValue(payload.patch.productKind, KINDS, 'patch.productKind');
+      if (payload.patch.attribute !== undefined) enumValue(payload.patch.attribute, new Set(['实物', '服务', '课程', '其他']), 'patch.attribute');
+      if (payload.patch.goodsType !== undefined) enumValue(payload.patch.goodsType, new Set(['标品', '非标品']), 'patch.goodsType');
+      if (payload.patch.bookQtyMilli !== undefined) integer(payload.patch.bookQtyMilli, 'patch.bookQtyMilli');
+      for (const key of ['retailPriceCents', 'memberPriceCents', 'costPriceCents']) if (payload.patch[key] !== undefined && payload.patch[key] !== null) integer(payload.patch[key], `patch.${key}`);
+      break;
+    case 'skipLedgerIssue':
+      requiredString(payload.batchId, 'batchId', { max: 200 });
+      integer(payload.rowNumber, 'rowNumber', { min: 2 });
+      optionalString(payload.reason, 'reason', { max: 2000 });
+      break;
+    case 'editPermission':
+      enumValue(payload.action, new Set(['lock', 'unlock', 'change']), 'action');
+      if (payload.action !== 'lock') requiredString(payload.password, 'password', { min: 4, max: 200 });
+      if (payload.action === 'change') requiredString(payload.newPassword, 'newPassword', { min: 4, max: 200 });
       break;
     case 'updateNote':
       enumValue(payload.scopeType, new Set(['product', 'round', 'business-event', 'coverage', 'category']), 'scopeType');

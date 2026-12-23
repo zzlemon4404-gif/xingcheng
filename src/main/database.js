@@ -6,7 +6,9 @@ const BetterSqlite3 = require('better-sqlite3');
 const initialSchema = require('./migrations/001-initial-schema');
 const archiveTombstoneSchema = require('./migrations/002-archive-tombstone');
 const integerQuantityGuards = require('./migrations/003-integer-quantity-guards-and-finish-posting-index');
-const MIGRATIONS = [initialSchema, archiveTombstoneSchema, integerQuantityGuards];
+const ledgerPage = require('./migrations/004-ledger-page');
+const ledgerIssueMatch = require('./migrations/005-ledger-issue-and-category-match');
+const MIGRATIONS = [initialSchema, archiveTombstoneSchema, integerQuantityGuards, ledgerPage, ledgerIssueMatch];
 const APPLICATION_ID = 0x53484953; // ASCII "SHIS"
 
 function ensureDirectory(filePath) {

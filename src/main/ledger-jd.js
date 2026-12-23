@@ -42,15 +42,25 @@ async function previewJd(fileData, fileName) {
     rowIssues: rows.flatMap(row => row.issues.map(issue => ({ rowNumber: row.rowNumber, ...issue }))), rows
   };
 }
-function category(db, now, name, parentId, source) {
+function category(db, now, name, parentId, source, confirmed = 1, autoMatchedTo = null) {
   const found = source
     ? db.prepare('SELECT category_id FROM category WHERE source_name=? AND is_active=1').get(source)
     : db.prepare("SELECT category_id FROM category WHERE name=? AND parent_id IS NULL AND is_active=1").get(name);
   if (found) return found.category_id;
   const id = `CAT-${X.randomUUID()}`;
-  db.prepare('INSERT INTO category(category_id,name,parent_id,sort_order,is_active,source_name,created_at,updated_at) VALUES (?,?,?,0,1,?,?,?)')
-    .run(id, name, parentId, source, now, now);
+  db.prepare('INSERT INTO category(category_id,name,parent_id,sort_order,is_active,source_name,confirmed,auto_matched_to,created_at,updated_at) VALUES (?,?,?,0,1,?,?,?,?,?)')
+    .run(id, name, parentId, source, confirmed, autoMatchedTo, now, now);
   return id;
+}
+// PRD §3：人工确认的关键词规则优先于默认推荐表；多匹配保留待处理冲突，不擅自覆盖。
+function keywordParent(db, name) {
+  const rules = db.prepare(`SELECT category_id AS categoryId, keywords FROM category
+    WHERE is_active=1 AND parent_id IS NULL AND confirmed=1 AND TRIM(keywords)!=''`).all()
+    .map(item => ({ categoryId: item.categoryId, words: String(item.keywords).split(/[,，、;；|]/).map(w => w.trim()).filter(Boolean) }));
+  const hits = rules.filter(rule => rule.words.some(word => name.includes(word) || word.includes(name)))
+    .map(rule => rule.categoryId);
+  const unique = Array.from(new Set(hits));
+  return { parentId: unique.length === 1 ? unique[0] : null, conflict: unique.length > 1 ? `CONFLICT:${unique.join(',')}` : null };
 }
 const cents = v => (v == null ? null : Decimal.quantityPriceCents(1000, v));
 function buildImportItems(db, now, preview) {
@@ -60,9 +70,14 @@ function buildImportItems(db, now, preview) {
     const old = db.prepare('SELECT product.* FROM barcode_alias JOIN product USING(product_id) WHERE barcode_alias.barcode=?').get(d.barcode);
     const meta = old ? JSON.parse(old.metadata_json || '{}') : {};
     const manual = meta.manual || {};
-    const top = Object.keys(L1).find(k => L1[k].includes(d.categoryPath)) || '其他';
+    const keyword = d.categoryPath ? keywordParent(db, d.categoryPath) : { parentId: null, conflict: null };
+    const matchedL1 = keyword.parentId ? db.prepare('SELECT name FROM category WHERE category_id=?').get(keyword.parentId)?.name : null;
+    const top = matchedL1 || Object.keys(L1).find(k => L1[k].includes(d.categoryPath)) || '其他';
     let categoryId = old?.category_id ?? null;
-    if (!manual.categoryId && d.categoryPath) categoryId = category(db, now, d.categoryPath, category(db, now, top, null, null), d.categoryPath);
+    if (!manual.categoryId && d.categoryPath) {
+      const parentId = category(db, now, top, null, null);
+      categoryId = category(db, now, d.categoryPath, parentId, d.categoryPath, 0, keyword.conflict || (keyword.parentId || null));
+    }
     const path = categoryId ? db.prepare("SELECT CASE WHEN p.name IS NULL THEN c.name ELSE p.name||'/'||c.name END AS path FROM category c LEFT JOIN category p ON p.category_id=c.parent_id WHERE c.category_id=?").get(categoryId)?.path ?? null : null;
     // 标品算实物；非标品(服务/护管等)待人工确认
     const kind = old && old.product_kind !== 'unknown' ? old.product_kind : d.goodsType === '标品' ? 'physical' : 'unknown';
@@ -71,7 +86,7 @@ function buildImportItems(db, now, preview) {
     const retail = manual.retail ? old.retail_price_decimal : d.retailPriceDecimal;
     const cost = manual.cost ? old.cost_price_decimal : d.costPriceDecimal;
     const identityStatus = kind === 'unknown' ? 'unverified' : 'verified';
-    const nextMeta = JSON.stringify({ ...meta, barcode: d.barcode, goodsType: d.goodsType, identityStatus, categoryPath: path,
+    const nextMeta = JSON.stringify({ ...meta, barcode: d.barcode, goodsType: manual.goodsType ? meta.goodsType : d.goodsType, identityStatus, categoryPath: path,
       memberPriceDecimal: manual.member ? meta.memberPriceDecimal : d.memberPriceDecimal });
     const productId = old?.product_id ?? `P-${X.randomUUID()}`;
     if (!old) {

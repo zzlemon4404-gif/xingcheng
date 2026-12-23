@@ -21,6 +21,13 @@ module.exports = {
         created_at TEXT NOT NULL
       );
       CREATE INDEX idx_ledger_edit_log_product ON ledger_edit_log(product_id, sequence);
+      CREATE TABLE ledger_current_item (
+        round_id TEXT NOT NULL REFERENCES inventory_round(round_id) ON DELETE RESTRICT,
+        product_id TEXT NOT NULL REFERENCES product(product_id) ON DELETE RESTRICT,
+        quantity_milli INTEGER NOT NULL CHECK (quantity_milli >= 0),
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY(round_id, product_id)
+      );
     `);
   }
 };

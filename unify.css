@@ -1252,3 +1252,32 @@ table tbody tr.scan-flash,table tbody tr.scan-flash:nth-child(even),table tbody 
 body > .bar .nav button.nav-clear,#desktop > header nav button.nav-clear{flex:0 0 auto!important;min-width:58px!important;height:34px;align-self:center;margin-left:auto;padding:0 12px!important;border:1px solid #555!important;border-radius:6px!important;background:#242424!important;color:#d8d8d8!important;font-size:14px!important;font-weight:600;line-height:1;white-space:nowrap;box-shadow:none!important}
 body > .bar .nav button.nav-clear:hover,#desktop > header nav button.nav-clear:hover{background:#3a3a3a!important;color:#fff!important}
 @media (max-width:1000px){body > .bar .nav button.nav-clear,#desktop > header nav button.nav-clear{margin-left:4px;min-width:52px!important}}
+
+/* 04 账面库存 12 列定版布局（仅作用于本页新增结构） */
+#ledger .ledger-head{order:0!important;display:flex!important;justify-content:space-between;align-items:center;gap:12px;min-height:0!important;height:auto!important;padding:8px 14px!important;margin:0 0 10px!important;background:#fff;border:1px solid var(--line);border-radius:var(--radius)}
+#ledger .ledger-head h1{margin:0!important;font-size:18px!important}
+#ledger .ledger-head p{margin:2px 0 0!important}
+#ledger .ledger-auth{display:flex;align-items:center;gap:8px;flex-shrink:0}
+#ledger .ledger-toolbar{order:1!important}
+#ledger .ledger-tabs{order:2!important}
+#ledger .ledger-controls{order:3!important;height:auto!important;min-height:0!important;flex-wrap:wrap}
+#ledger .cat-row{order:4!important}
+#ledger .ledger-table{order:5!important}
+#ledger .ledger-pager{order:6!important;display:flex;align-items:center;gap:8px;padding:8px 10px}
+#ledger .ledger-table table{min-width:0!important;width:100%!important;table-layout:fixed!important}
+#ledger .ledger-table th:nth-child(1){width:52px!important}
+#ledger .ledger-table th:nth-child(2){width:128px!important}
+#ledger .ledger-table th:nth-child(3){width:86px!important}
+#ledger .ledger-table th:nth-child(4){width:auto!important;min-width:150px!important}
+#ledger .ledger-table th:nth-child(5){width:112px!important}
+#ledger .ledger-table th:nth-child(6){width:70px!important}
+#ledger .ledger-table th:nth-child(7){width:62px!important}
+#ledger .ledger-table th:nth-child(8){width:80px!important}
+#ledger .ledger-table th:nth-child(9){width:88px!important}
+#ledger .ledger-table th:nth-child(10){width:88px!important}
+#ledger .ledger-table th:nth-child(11){width:88px!important}
+#ledger .ledger-table th:nth-child(12){width:110px!important}
+#ledger .ledger-table td:nth-child(4),#ledger .ledger-table td:nth-child(12){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ledger .ledger-edit-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#ledger .ledger-edit-reason{grid-column:1/-1}
+#ledger dialog{max-width:min(920px,92vw);max-height:88vh;overflow:auto}

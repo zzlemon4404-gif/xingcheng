@@ -11,6 +11,7 @@ const { createIpcHandlers } = require('../src/main/ipc');
 const { createLocationService } = require('../src/main/location-service');
 const { createArchiveService } = require('../src/main/archive-service');
 const { createTestResetService } = require('../src/main/test-reset-service');
+const { createPermissionService } = require('../src/main/permission-service');
 
 const appRoot = path.resolve(__dirname, '..');
 let mainWindow = null;
@@ -64,8 +65,10 @@ app.whenReady().then(() => {
   const locationService = createLocationService();
   const archiveService = createArchiveService();
   const testResetService = createTestResetService();
-  const domain = createDomainRegistry({ databaseManager, userDataPath });
-  const systemHandlers = { ...backupService, ...locationService, ...archiveService, ...testResetService };
+  const permissionService = createPermissionService({ databaseManager });
+  const domain = createDomainRegistry({ databaseManager, userDataPath, permissionService });
+  const systemHandlers = { ...backupService, ...locationService, ...archiveService, ...testResetService,
+    editPermission: payload => permissionService.editPermission(payload) };
   let commandBus;
   commandBus = new CommandBus({
     databaseManager,
