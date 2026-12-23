@@ -6,6 +6,8 @@ window.CANONICAL_UI_MODE = true;
   const NUMERIC_COLS = new Set([5, 6, 7, 8, 9, 10, 11]);
   const SUMMARY_HEADERS = ['品类', 'SKU数', '账面件数', '实盘件数', '差异件数', '差异金额（零售）', '差异成本（进货）'];
   const STATUSES = ['相符', '盘盈', '盘亏', '漏扫', '陌生', '未处理'];
+  // 用户口径：盘点阶段叫「实盘未扫」，扫完第二遍才叫「漏扫」；这里仅改显示文案
+  const statusLabel = value => (value === '漏扫' ? '实盘未扫' : value);
   const MARK_OPTIONS = ['特别标注', '疑似卖出', '回架核对', '少货待查', '多货待查', '待确认'];
 
   const $ = (selector, root = document) => root.querySelector(selector);
@@ -325,7 +327,7 @@ window.CANONICAL_UI_MODE = true;
         <td class="r05-num">${cellMoney(row.differenceQtyMilli, row.retailDifferenceCents)}</td>
         <td class="r05-num">${costText}</td>
         <td class="r05-num">${cellMoney(row.differenceQtyMilli, row.costDifferenceCents)}</td>
-        <td><span class="flag">${esc(row.status)}</span></td>
+        <td><span class="flag">${esc(statusLabel(row.status))}</span></td>
         <td class="r05-hint">${esc(row.processingHint || '')}</td>
         <td>${markCell}</td>
         <td>${noteCell}</td>
@@ -441,7 +443,7 @@ window.CANONICAL_UI_MODE = true;
       if (!markChoices.some(([v]) => v === markFilter)) markFilter = 'all';
       filters.innerHTML = [
         `<button type="button" data-status="all" class="${statusFilter === 'all' ? 'active' : ''}">全部<em>${products.length}</em></button>`,
-        ...STATUSES.map(st => `<button type="button" data-status="${st}" class="${statusFilter === st ? 'active' : ''}">${st}<em>${statusCounts[st]}</em></button>`),
+        ...STATUSES.map(st => `<button type="button" data-status="${st}" class="${statusFilter === st ? 'active' : ''}">${statusLabel(st)}<em>${statusCounts[st]}</em></button>`),
         `<select id="r05-review-filter" aria-label="按核对状态筛选"><option value="all">全部核对状态</option><option value="pending">待核对异常</option><option value="reviewed">已核对</option><option value="invalidated">核对已失效</option></select>`,
         `<select id="r05-mark-filter" aria-label="按异常标注筛选">${markChoices.map(([v, l]) => `<option value="${esc(v)}"${markFilter === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`
       ].join('');
@@ -537,7 +539,7 @@ window.CANONICAL_UI_MODE = true;
   }
 
   function openMissingDialog(row) {
-    openModal(`${modalHead(`漏扫核实 · ${row.productName}`)}
+    openModal(`${modalHead(`实盘未扫核实 · ${row.productName}`)}
       <p>账面数量：<b>${esc(fmtQtyMilli(row.bookQtyMilli))}</b> 件；本轮尚未扫到，实盘当前为「未核实」，不会提前计入确认亏损。</p>
       <p class="r05-muted">按定版规则：确认仓库确实无货，才把实盘确认为 0；若仓库有货，请去补扫或使用授权修正。</p>
       <label class="r05-check-line"><input type="checkbox" id="r05-missing-zero-check"> <span>我已检查货架无此商品，确认将实盘记为 0（记 0 后状态为盘亏并计入差异）</span></label>

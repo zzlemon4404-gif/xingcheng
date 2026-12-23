@@ -1590,3 +1590,7 @@ body > .bar .nav button.nav-clear:hover,#desktop > header nav button.nav-clear:h
 .cat-chip .cat-btn{border-radius:6px 0 0 6px}
 .cat-chip .cat-x{height:28px;padding:0 7px;border:1px solid #d8d8d8;border-left:none;border-radius:0 6px 6px 0;background:#fff;color:#999;font-size:12px;line-height:1;cursor:pointer}
 .cat-chip .cat-x:hover{color:#c0392b;border-color:#c0392b}
+
+/* 表格文字垂直居中，避免各行高低错落 */
+.table-wrap td, .table-wrap th, #scanner table td, #scanner table th { vertical-align: middle !important; }
+#scanner table td, #scanner table th { font-size: 12.5px; line-height: 1.4; }
