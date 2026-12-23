@@ -434,7 +434,7 @@ function decorateReconcileModel(result, { database, round, permission = { unlock
       ? '当前分支使用已提交的 canonical 覆盖与 count_event 数据；03 新扫码流水表（未合并）尚未接入本分支，联动以合并后联调为准。'
       : divergentRows.length
         ? `03 流水与门店对账实盘有 ${divergentRows.length} 项合计差异（如 05 授权修正或 03 补录未回填）。05 明细与汇总以门店对账实盘为准；03 跨页自动回填接口尚未接通。`
-        : '03 流水表已存在且当前合计一致；03 新扫码流水联动尚未完整接通，仍待合并后跨页联调验收，不标记为已接通。'
+        : '03 流水表已存在且当前合计一致；03 新扫码流水跨页联动尚未接通（待合并后联调验收，不标记为已接通）。'
   };
   result.permission = permission;
   // 兼容旧 readModel summary 位置：只保留必要汇总字段，05 汇总完整字段见 reconcileSummary。
