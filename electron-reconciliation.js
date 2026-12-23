@@ -1,296 +1,951 @@
 'use strict';
 window.CANONICAL_UI_MODE = true;
 (() => {
+  const COLUMNS = ['序号', '条码', '款号', '品名', '品类', '账面数量', '实盘数量', '差异', '零售价', '差异金额', '进货价', '差异成本', '状态', '处理提示', '异常标注', '备注', '核对'];
+  const COL_WIDTHS = [3, 8.5, 5, 9.5, 6.5, 5, 5, 4, 5, 5.5, 5, 5.5, 4.5, 10, 6.5, 5.5, 6];
+  const NUMERIC_COLS = new Set([5, 6, 7, 8, 9, 10, 11]);
+  const SUMMARY_HEADERS = ['品类', 'SKU数', '账面件数', '实盘件数', '差异件数', '差异金额（零售）', '差异成本（进货）'];
+  const STATUSES = ['相符', '盘盈', '盘亏', '漏扫', '陌生', '未处理'];
+  const MARK_OPTIONS = ['特别标注', '疑似卖出', '回架核对', '少货待查', '多货待查', '待确认'];
+
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
-  const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const milli = value => value == null ? '—' : (Number(value) / 1000).toLocaleString('zh-CN', { maximumFractionDigits:3 });
-  const integer = value => value == null ? '—' : Number(value).toLocaleString('zh-CN');
-  const id = () => globalThis.crypto?.randomUUID?.() || `reconcile-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const id = () => globalThis.crypto?.randomUUID?.() || `r05-${Date.now()}-${Math.random().toString(16).slice(2)}`;
   const embedded = window.parent !== window;
   const api = !embedded ? window.shishu : null;
-  let revision = 0, model = null, query = '', categoryId = '', catL1 = '', statusFilter = 'all', showAll = true;
-  (function injectCatStyle(){ if (document.getElementById('re-cat-style')) return; const s=document.createElement('style'); s.id='re-cat-style'; s.textContent='html body .category-filters.cat-row{height:auto!important;min-height:0!important;max-height:none!important;flex-wrap:wrap!important;overflow:visible!important;gap:6px!important;padding:8px 12px!important}html body .re-cat-line{display:flex;align-items:center;flex-wrap:wrap;gap:6px;width:100%!important;flex:1 1 100%!important}html body .re-cat-line button{min-height:30px!important;padding:3px 10px!important;font-size:.8rem;border-radius:6px}'; document.head.append(s); })();
+
+  let model = null, revision = 0, viewRoundId = null;
+  let tab = 'detail', summaryScope = 'filtered', summaryGroup = 'leaf';
+  let query = '', level1Id = '', level2Id = '', statusFilter = 'all', reviewFilter = 'all', markFilter = 'all', onlyAbnormal = false;
+  let afterUnlock = null, loading = null, refreshAgain = false, feedbackTimer = null, pendingRefreshWhileEditing = false;
   const pending = new Map();
-  const readOnly = () => !model?.round || model.round.state !== 'open';
+
   function feedback(message, error = false) {
-    let node = $('#feedback');
-    if (!node) { node = document.createElement('p'); node.id='feedback'; node.setAttribute('role','status'); document.body.append(node); }
-    node.textContent=message; node.classList.toggle('warn',error); node.hidden=!message;
+    const node = $('#feedback');
+    if (!node) return;
+    node.textContent = message || '';
+    node.hidden = !message;
+    node.classList.toggle('warn', Boolean(error));
+    if (feedbackTimer) clearTimeout(feedbackTimer);
+    if (message && !error) feedbackTimer = setTimeout(() => { node.hidden = true; }, 4500);
   }
+  function fmtQtyMilli(milli) {
+    if (milli == null) return '—';
+    return Number((milli / 1000).toFixed(3)).toLocaleString('zh-CN', { maximumFractionDigits: 3 });
+  }
+  function fmtUnits(value) {
+    if (value == null) return '—';
+    return Number(value).toLocaleString('zh-CN', { maximumFractionDigits: 3 });
+  }
+  function fmtMoney(cents) {
+    if (cents == null) return '待补';
+    return (cents / 100).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  function priceInputText(cents) { return cents == null ? '' : (cents / 100).toFixed(2); }
+  function parsePrice(text) {
+    const raw = String(text ?? '').trim();
+    if (raw === '') return { ok: true, cents: null };
+    const num = Number(raw);
+    if (!Number.isFinite(num) || num < 0) return { ok: false };
+    return { ok: true, cents: Math.round(num * 100) };
+  }
+  function isAbnormalRow(row) {
+    return !row.isServiceExcluded && (row.status !== '相符' || Boolean(row.mark));
+  }
+  function roundStageText(state) {
+    return ({ open: '扫码中', paused: '已扫完', completed: '已结束', voided: '已作废' })[state] || state || '—';
+  }
+  function isEditingInline() {
+    const active = document.activeElement;
+    return Boolean(active && active.matches && active.matches('input[data-note-id], select[data-mark-id]')) || Boolean($('#ask')?.open);
+  }
+
+  function initDom() {
+    if (!document.querySelector('link[href^="reconcile-05.css"]')) {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = 'reconcile-05.css?v=1';
+      document.head.append(link);
+    }
+    const filterBar = $('.filter-bar');
+    if (filterBar && !$('#reconcile-permission-btn')) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = 'reconcile-permission-btn';
+      btn.textContent = '仅查看（点击解锁）';
+      filterBar.append(btn);
+    }
+    const searchInput = $('#recon-search');
+    if (searchInput) {
+      searchInput.addEventListener('input', () => { query = searchInput.value.trim(); render(); });
+    }
+
+    const oldCat = $('.category-filters');
+    if (oldCat && !$('#r05-cat-l1')) {
+      const wrap = document.createElement('div');
+      wrap.className = 'r05-cat-rows';
+      oldCat.parentNode.insertBefore(wrap, oldCat);
+      oldCat.id = 'r05-cat-l1';
+      const second = document.createElement('div');
+      second.className = 'category-filters';
+      second.id = 'r05-cat-l2';
+      wrap.append(oldCat, second);
+    }
+
+    const tabRow = $('.tab-row');
+    if (tabRow && !$('#r05-view-bar')) {
+      const viewBar = document.createElement('div');
+      viewBar.id = 'r05-view-bar';
+      viewBar.innerHTML = `<div id="r05-view-tabs"><button type="button" data-tab="detail" class="active">明细</button><button type="button" data-tab="summary">汇总</button></div>
+        <div id="r05-scope-switch"><button type="button" data-scope-view="all" class="active">完整盘点表</button><button type="button" data-scope-view="abnormal">只看异常</button></div>`;
+      tabRow.parentNode.insertBefore(viewBar, tabRow);
+    }
+
+    const wrap = $('.wrap');
+    if (wrap) wrap.classList.add('show-finance');
+    if (wrap && !$('#r05-toolbar')) {
+      const toolbar = document.createElement('div');
+      toolbar.id = 'r05-toolbar';
+      toolbar.innerHTML = `<div class="r05-actions">
+          <button type="button" id="r05-batch-review">核对全部（当前显示）</button>
+          <button type="button" id="r05-batch-revoke">撤销核对（当前显示）</button>
+          <button type="button" id="r05-edit-selected">授权修正商品 / 账面 / 价格 / 实盘</button>
+        </div><span id="r05-stage-label"></span><div id="r05-upstream"></div>`;
+      wrap.parentNode.insertBefore(toolbar, wrap);
+      const fb = document.createElement('p');
+      fb.id = 'feedback';
+      fb.setAttribute('role', 'status');
+      fb.hidden = true;
+      wrap.parentNode.insertBefore(fb, wrap);
+      const summary = document.createElement('section');
+      summary.id = 'r05-summary-panel';
+      summary.hidden = true;
+      wrap.insertAdjacentElement('afterend', summary);
+    }
+
+    const progress = $('.progress');
+    if (progress) progress.innerHTML = `核对进度<div class="track"><i id="r05-progress-bar" style="width:0%"></i></div><b id="r05-progress-text">0 / 0 项</b><span class="muted" id="r05-scan-coverage"></span>`;
+    const endBtn = $('.end');
+    if (endBtn) {
+      endBtn.textContent = '结束盘点';
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.id = 'r05-stage-toggle';
+      endBtn.parentNode.insertBefore(toggle, endBtn);
+      const note = document.createElement('span');
+      note.id = 'r05-footer-note';
+      endBtn.parentNode.insertBefore(note, endBtn);
+    }
+    for (const selector of ['#syncStock', '#nextRound', '#archiveExit', '#blankNew', '[data-export]', '#scope', '#export-workbook', '#events']) {
+      for (const el of $$(selector)) { el.hidden = true; if (selector === '#export-workbook') el.remove(); }
+    }
+    const scopesLabel = $('#scope');
+    if (scopesLabel) scopesLabel.hidden = true;
+    const eventsBtn = $('#events');
+    if (eventsBtn) eventsBtn.hidden = true;
+    const historyBtn = $('#history'); if (historyBtn) historyBtn.textContent = '盘点记录（06）';
+    const scanBtn = $('#scan'); if (scanBtn) scanBtn.textContent = '扫码录入（03）';
+    const importBtn = $('#importGo'); if (importBtn) importBtn.textContent = '账面库存 / 导入（04）';
+    $('#sourceLabel').textContent = 'SQLite canonical';
+
+    // 内嵌模式下表内导航链接交给主页面切页，不在 iframe 内套娃加载 index.html。
+    document.addEventListener('click', event => {
+      const link = event.target.closest('header nav a[href*="#"]');
+      if (!link) return;
+      event.preventDefault();
+      navigate(link.getAttribute('href').split('#')[1]);
+    });
+  }
+
   function parentRequest(kind, payload = {}) {
     return new Promise((resolve, reject) => {
-      const requestId=id(); const timer=setTimeout(()=>{pending.delete(requestId);reject(new Error('主页面未返回 canonical IPC 结果。'));},15000);
-      pending.set(requestId,{resolve,reject,timer});
-      window.parent.postMessage({channel:'shishu-ui-bridge',kind,requestId,...payload},'*');
+      const requestId = id();
+      const timer = setTimeout(() => {
+        pending.delete(requestId);
+        reject(new Error('主页面未在限定时间内返回差异页结果，请检查连接后重试。'));
+      }, 20000);
+      pending.set(requestId, { resolve, reject, timer });
+      window.parent.postMessage({ channel: 'shishu-ui-bridge', kind, requestId, ...payload }, '*');
     });
   }
-  function useModel(next, nextRevision) {
-    model=next || null;
-    if(Number.isSafeInteger(nextRevision))revision=nextRevision;
-    render();
+  async function fetchModel(roundId = null) {
+    if (embedded) {
+      const response = await parentRequest('refresh', roundId ? { roundId } : {});
+      if (!response?.ok) throw new Error(response?.error?.message || '读取差异页失败。');
+      return { data: response.data, revision: response.revision };
+    }
+    if (!api) throw new Error('当前环境没有 window.shishu IPC。');
+    const response = await api.readModel({ view: 'reconcile', ...(roundId ? { roundId } : {}) });
+    if (!response?.ok) throw new Error(response?.error?.message || '读取差异页失败。');
+    return { data: response.data, revision: response.revision };
   }
-  async function loadModel() {
-    try {
-      if (embedded) {
-        const response=await parentRequest('refresh');
-        if(!response?.ok)throw new Error(response?.error?.message || '读取差异页失败。');
-        useModel(response.data,response.revision);
-      } else {
-        if(!api)throw new Error('当前环境没有 window.shishu SQLite IPC。');
-        const response=await api.readModel({view:'reconcile'});
-        if(Number.isSafeInteger(response?.revision))revision=response.revision;
-        if(!response?.ok)throw new Error(response?.error?.message || '读取差异页失败。');
-        useModel(response.data,response.revision);
+  async function loadModel({ roundId = null, silent = false } = {}) {
+    if (isEditingInline() && !roundId) { pendingRefreshWhileEditing = true; return; }
+    if (loading) { refreshAgain = true; return loading; }
+    loading = (async () => {
+      try {
+        const next = await fetchModel(roundId || (silent ? viewRoundId : null));
+        model = next.data;
+        if (Number.isSafeInteger(next.revision)) revision = next.revision;
+        render();
+      } catch (error) {
+        if (!silent) feedback(`读取差异数据失败：${error.message}`, true);
       }
-    } catch(error) { feedback(`SQLite 读取失败：${error.message}`,true); }
+    })().finally(() => {
+      loading = null;
+      if (refreshAgain) { refreshAgain = false; void loadModel({ silent: true }); }
+    });
+    return loading;
   }
-  async function invoke(command,args) {
-    const request={requestId:id(),expectedRevision:revision,...args};
-    let response, nextModel;
+
+  async function invoke(command, args, { silentSuccess = false } = {}) {
     try {
+      let response, nextModel, nextRevision = revision;
       if (embedded) {
-        const result=await parentRequest('mutate',{command,args});
-        response=result.response; nextModel=result.model;
+        const result = await parentRequest('mutate', { command, args });
+        response = result?.response;
+        nextModel = result?.model;
       } else {
-        response=await api[command](request);
-        if(Number.isSafeInteger(response?.revision))revision=response.revision;
-        if(response?.ok) {
-          const refreshed=await api.readModel({view:'reconcile'});
-          if(!refreshed?.ok)throw new Error(refreshed?.error?.message || '操作成功，但 SQLite readModel 重读失败。');
-          nextModel=refreshed.data; revision=refreshed.revision;
+        response = await api[command]({ requestId: id(), expectedRevision: revision, ...args });
+        if (Number.isSafeInteger(response?.revision)) revision = response.revision;
+        if (response?.ok) {
+          const refreshed = await fetchModel(viewRoundId && command !== 'finishRound' ? viewRoundId : null);
+          nextModel = refreshed.data; nextRevision = refreshed.revision;
         }
       }
-      if(!response?.ok) { feedback(response?.error?.message || '操作失败。',true); return response; }
-      if(nextModel)useModel(nextModel,revision);
-      feedback('操作已提交；页面已从 SQLite readModel 重读。');
+      if (!response?.ok) {
+        if (nextModel) { model = nextModel; render(); }
+        feedback(response?.error?.message || '操作失败，未确认保存。', true);
+        return response || { ok: false };
+      }
+      if (command === 'finishRound') {
+        viewRoundId = response.data?.roundId || args.roundId;
+        const frozen = await fetchModel(viewRoundId);
+        nextModel = frozen.data; nextRevision = frozen.revision;
+      } else if (!nextModel) {
+        const refreshed = await fetchModel(viewRoundId);
+        nextModel = refreshed.data; nextRevision = refreshed.revision;
+      }
+      model = nextModel;
+      if (Number.isSafeInteger(nextRevision)) revision = nextRevision;
+      render();
+      if (!silentSuccess) feedback('已保存并从 SQLite 重新读取。');
       return response;
-    } catch(error) { feedback(error.message || '操作失败。',true); return null; }
-  }
-  function roundStateLabel(value) { return ({open:'进行中',paused:'已暂停',completed:'已结束 · 已冻结',voided:'已作废 · 只读'})[value] || value || '—'; }
-  function statusLabel(product) {
-    const review=product.reviewState;
-    if(review==='pending')return '待复核';
-    if(review==='rejected')return '驳回';
-    if(review==='approved')return '已审核';
-    if(review==='invalidated')return '审核已失效';
-    return ({unseen:'未盘',partial:'部分已盘',complete:'已完成',needs_review:'需复核'})[product.coverageState] || product.coverageState || '—';
-  }
-  function timeOf(event) { return event.occurredAt || event.physicalAt || event.recordedAt || event.createdAt || event.created_at || ''; }
-  function eventId(event) { return event.eventId || event.reviewId || event.event_id || event.review_id || ''; }
-  function eventText(event) {
-    const values=[];
-    if(event.productName)values.push(event.productName);
-    if(event.productId)values.push(`商品 ${event.productId}`);
-    if(event.barcodeRaw)values.push(`条码 ${event.barcodeRaw}`);
-    if(event.quantityUnits!=null)values.push(`${event.quantityUnits} 件`);
-    else if(event.physicalQtyUnits!=null)values.push(`${event.physicalQtyUnits} 件`);
-    if(event.fromLocationId!=null||event.toLocationId!=null)values.push(`${event.fromLocationId??'未分配'} → ${event.toLocationId??'未分配'}`);
-    if(event.previousQuantityUnits!=null||event.newQuantityUnits!=null)values.push(`库存 ${event.previousQuantityUnits??'—'} → ${event.newQuantityUnits??'—'}`);
-    if(event.reviewStatus)values.push(`审核 ${event.reviewStatus}`);
-    if(event.mark)values.push(`标注 ${event.mark}`);
-    if(Array.isArray(event.tags)&&event.tags.length)values.push(`标签 ${event.tags.join('、')}`);
-    if(event.reason||event.reviewNote||event.noteText||event.note)values.push(event.reason||event.reviewNote||event.noteText||event.note);
-    if(event.pendingReason)values.push(`待核 ${event.pendingReason}`);
-    if(event.resolutionState)values.push(`挂单 ${event.resolutionState}`);
-    return values.join(' · ') || (event.details ? JSON.stringify(event.details) : '事件内容未提供');
-  }
-  function buildEventList(data) {
-    const events=data?.archiveSnapshot?.events;
-    if(!events||typeof events!=='object')return null;
-    const items=[];
-    const groups=[
-      ['countEvents','盘点 / 扫码'],['businessEvents','营业 / 挂单'],['serviceEvents','服务项'],
-      ['reviewEvents','审核'],['locationTransferEvents','货位转移'],['noteEvents','备注'],['inventoryBalanceEvents','库存 posting']
-    ];
-    for(const [key,label] of groups) for(const event of (Array.isArray(events[key])?events[key]:[])) items.push({event,label});
-    const unknown=data?.archiveSnapshot?.pageSnapshots?.scan?.unknownScanEvents || [];
-    for(const event of unknown)items.push({event,label:'陌生码'});
-    return items.sort((a,b)=>String(timeOf(a.event)).localeCompare(String(timeOf(b.event))) || a.label.localeCompare(b.label));
-  }
-  function showEvents(data) {
-    const items=buildEventList(data);
-    const modal=$('#ask'); if(!modal)return;
-    modal.innerHTML=`<div class="row"><h2>${esc(data?.roundId||'本轮')} · 操作流水</h2><button class="push" data-close-events aria-label="关闭">×</button></div><p class="muted">事件仅从 canonical <code>archiveSnapshot.events</code> 与冻结 scan snapshot 读取。</p>${items===null?'<p class="warn" role="alert">readRound 未提供 archiveSnapshot；流水不可用，已关闭，不回退到顶层 events。</p>':items.map(({event,label})=>`<div class="event"><small>${esc(timeOf(event)||'时间缺失')} · ${esc(event.eventType||event.movementType||event.reviewStatus||label)}</small><br>${esc(eventText(event))}${eventId(event)?`<small>事件 ID：${esc(eventId(event))}</small>`:''}</div>`).join('')||'<p>归档快照中没有可展示事件。</p>'}`;
-    if(!modal.open)modal.showModal();
-  }
-  function reviewDialog(product) {
-    const modal=$('#ask'); if(!modal)return;
-    modal.innerHTML=`<form id="canonical-review-form" data-product-id="${esc(product.productId)}"><div class="row"><h2>审核 ${esc(product.productName)}</h2><button type="button" class="push" data-close-events aria-label="关闭">×</button></div><label>审核结果<select name="status"><option value="approved">通过</option><option value="rejected">驳回</option><option value="pending">保留待复核</option></select></label><label>标注（选填）<input name="mark" maxlength="200" placeholder="例如：特别标注；留空不改标注"></label><label>原因（选填）<textarea name="reason" maxlength="2000"></textarea></label><button class="primary" type="submit">提交审核</button></form>`;
-    if(!modal.open)modal.showModal();
-  }
-  function countDialog(product) {
-    const scopes=(model.availableScopes||[]).filter(scope=>['open','queued','paused'].includes(scope.status));
-    const rows=(model.coverageByLocation||[]).filter(row=>row.productId===product.productId);
-    const options=scopes.map(scope=>`<option value="${esc(scope.scopeId)}">${esc(scope.label)} · ${esc(scope.status)}</option>`).join('');
-    const locationOptions=rows.map(row=>`<option value="${row.locationId==null?'__unassigned__':esc(row.locationId)}" data-scope="${esc(row.scopeId)}">${esc(row.locationName||'未分配')}</option>`).join('');
-    const modal=$('#ask'); if(!modal)return;
-    modal.innerHTML=`<form id="canonical-count-form" data-product-id="${esc(product.productId)}"><div class="row"><h2>修正实盘 · ${esc(product.productName)}</h2><button type="button" class="push" data-close-events>×</button></div><label>盘点范围<select name="scopeId">${options}</select></label><label>货位<select name="locationId">${locationOptions}</select></label><label>本范围实盘总数<input name="quantity" type="number" min="0" step="1" required></label><label>原因（选填）<input name="reason" maxlength="2000"></label><button class="primary" type="submit" ${options&&locationOptions?'':'disabled'}>提交修正</button>${options&&locationOptions?'':'<p class="warn">当前 readModel 没有该商品的可用范围/货位覆盖记录。</p>'}</form>`;
-    if(!modal.open)modal.showModal();
-    const scopeSelect=$('select[name="scopeId"]',modal),locationSelect=$('select[name="locationId"]',modal);
-    const filterLocations=()=>{const current=scopeSelect.value; for(const option of locationSelect.options) option.hidden=option.dataset.scope!==current; const first=[...locationSelect.options].find(option=>!option.hidden); if(first)locationSelect.value=first.value;};
-    scopeSelect?.addEventListener('change',filterLocations);filterLocations();
-  }
-  function render() {
-    if(!model) {
-      $('#sourceLabel').textContent='SQLite IPC 未连接';
-      $('#body').innerHTML='<tr><td colspan="10" class="empty">正在等待 canonical readModel。</td></tr>';
-      return;
+    } catch (error) {
+      feedback(error.message || '操作失败。', true);
+      return { ok: false, error: { message: error.message } };
     }
-    const products=model.products||[], categories=model.categories||[], round=model.round;
-    const total=model.summary?.totalSkus ?? 0;
-    const catTree=model.categoryTree||categories||[];
-    const catById=new Map(catTree.map(item=>[item.categoryId,item]));
-    const chainOf=id=>{const chain=[];let cur=catById.get(id);const seen=new Set();while(cur&&!seen.has(cur.categoryId)){seen.add(cur.categoryId);chain.unshift(cur.categoryId);cur=cur.parentId?catById.get(cur.parentId):null;}return chain;};
-    const rows=products.filter(product=>{
-      const filterCatId=categoryId||catL1;
-      if(filterCatId&&!(product.categoryId&&chainOf(product.categoryId).includes(filterCatId)))return false;
-      if(statusFilter==='review'&&product.reviewState!=='pending')return false;
-      if(statusFilter==='open'&&product.coverageState!=='unseen')return false;
-      if(statusFilter==='reviewed'&&product.reviewState!=='approved')return false;
-      if(!showAll&&product.coverageState==='complete'&&product.reviewState==='approved')return false;
-      if(query&&!`${product.barcode||''} ${product.skuCode||''} ${product.productName||''} ${product.categoryPath||''}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()))return false;
+  }
+
+  function rowL1Key(row) { return row.categoryLevel1Id || `name:${row.categoryLevel1 || '未分类'}`; }
+  function rowL2Key(row) { return row.categoryLevel2Id || `name:${row.categoryLevel2 || ''}`; }
+  function visibleProducts() {
+    const products = model?.products || [];
+    const q = query.toLocaleLowerCase();
+    const catTree = model?.categoryTree || [];
+    const l1Name = catTree.find(c => c.categoryId === level1Id)?.name || '';
+    return products.filter(row => {
+      if (level1Id) {
+        if (level1Id.startsWith('name:')) { if (`name:${row.categoryLevel1}` !== level1Id) return false; }
+        else if (row.categoryLevel1Id !== level1Id) return false;
+      }
+      if (level2Id) {
+        if (level2Id.startsWith('name:')) { if (`name:${row.categoryLevel2 || ''}` !== level2Id) return false; }
+        else if (row.categoryLevel2Id !== level2Id) return false;
+      }
+      void l1Name;
+      if (statusFilter !== 'all' && row.status !== statusFilter) return false;
+      if (reviewFilter === 'pending' && !(row.requiresReview && !row.isReviewed)) return false;
+      if (reviewFilter === 'reviewed' && !row.isReviewed) return false;
+      if (reviewFilter === 'invalidated' && row.reviewState !== 'invalidated') return false;
+      if (markFilter === 'marked' && !row.mark) return false;
+      else if (!['all', 'marked'].includes(markFilter) && row.mark !== markFilter) return false;
+      if (onlyAbnormal && !isAbnormalRow(row)) return false;
+      if (q && !`${row.barcode || ''} ${row.skuCode || ''} ${row.productName || ''} ${row.categoryPath || ''} ${row.mark || ''} ${row.note || ''}`.toLocaleLowerCase().includes(q)) return false;
       return true;
     });
-    const widths=[72,160,118,100,90,88,230,125,260];
-    const names=['覆盖 / 审核','条码','品类','账面数量','本轮实盘','差异（千分）','商品','审核状态','审核操作'];
-    $('#cols').innerHTML=widths.map(width=>`<col style="width:${width}px">`).join('');
-    $('.wrap table').style.setProperty('width',`${widths.reduce((a,b)=>a+b,0)}px`,'important');
-    $('#head').innerHTML=names.map(name=>`<th>${name}</th>`).join('');
-    $('.wrap').classList.add('show-finance');
-    $('#sourceLabel').textContent=`SQLite canonical · ${round?.roundId||'无活动轮次'}`;
-    const statBoxes=$$('.stats b');
-    if(statBoxes[0])statBoxes[0].textContent=integer(model.summary?.totalSkus);
-    if(statBoxes[1])statBoxes[1].textContent=milli(model.summary?.ledgerQtyMilli);
-    if(statBoxes[2])statBoxes[2].textContent=integer(model.summary?.completeCountPhysicalUnits);
-    if($('#statDiff'))$('#statDiff').textContent=milli(model.summary?.differenceQtyMilli);
-    if($('#statDiffItems'))$('#statDiffItems').textContent=integer(model.summary?.pendingSkuCount);
-    $('#body').innerHTML=rows.map(product=>{
-      const canReview=!readOnly()&&(product.allowedActions||[]).includes('reviewItem')&&typeof product.reviewFingerprint==='string'&&product.reviewFingerprint.length>0;
-      return `<tr><td><span class="flag">${esc(statusLabel(product))}</span></td><td class="code">${esc(product.barcode||'—')}</td><td>${esc(product.categoryPath||product.categoryName||'未填品类')}</td><td class="num">${milli(product.ledgerQtyMilli)}</td><td class="num">${product.countedPhysicalUnits==null?'未盘':integer(product.countedPhysicalUnits)}</td><td class="num">${milli(product.differenceQtyMilli)}</td><td>${esc(product.productName)}<small>${esc(product.skuCode||product.productId)}</small></td><td>${esc(product.reviewState||'—')}${product.pendingReasons?.length?`<small>${esc(product.pendingReasons.join('；'))}</small>`:''}</td><td>${canReview?`<button type="button" data-act="review" data-id="${esc(product.productId)}">审核 / 标注</button><button type="button" data-act="count" data-id="${esc(product.productId)}">修正实盘</button>`:'<span class="muted">只读 / 当前不可审核</span>'}</td></tr>`;
-    }).join('')||'<tr><td colspan="9" style="text-align:center;height:130px">没有符合条件的商品。</td></tr>';
-    $('.filters').innerHTML=[['all','全部'],['review','待复核'],['open','未盘'],['reviewed','已审核']].map(([key,label])=>`<button type="button" data-status="${key}" class="${statusFilter===key?'active':''}" aria-pressed="${statusFilter===key}">${label}</button>`).join('');
-    if (catL1 && !catById.has(catL1)) catL1='';
-    if (categoryId && !catById.has(categoryId)) categoryId='';
-    const activeL1=catL1||(categoryId?catById.get(categoryId)?.parentId:'')||'';
-    const reL1=catTree.filter(c=>!c.parentId);
-    const reL2=catTree.filter(c=>c.parentId&&(!catL1||c.parentId===catL1));
-    const eBtn=(key,label,level,active)=>`<button type="button" class="cat-btn ${active?'active':''}" data-e-cat="${esc(key)}" data-level="${level}" aria-pressed="${active}">${esc(label)}</button>`;
-    $('.category-filters').innerHTML=`<div class="re-cat-line"><span class="cat-label">一级</span>${eBtn('', '全部一级', '1', !catL1)}${reL1.map(c=>eBtn(c.categoryId,c.name,'1',activeL1===c.categoryId)).join('')}<button type="button" data-e-cat-manage="1" class="quiet">管理分类</button></div><div class="re-cat-line"><span class="cat-label">二级</span>${eBtn('', '全部二级', '2', !categoryId)}${reL2.map(c=>eBtn(c.categoryId,c.name,'2',categoryId===c.categoryId)).join('')}</div>`;
-    const progress=$('.progress b'); if(progress)progress.textContent=`${integer(model.summary?.completeSkuCount)} / ${integer(model.summary?.physicalSkus)} 款`;
-    const track=$('.track i'); if(track)track.style.width='0%';
-    const end=$('.end');
-    if(end){end.textContent=round?.state==='completed'?'已结束 · 已冻结':round?.state==='voided'?'已作废 · 只读':round?.state==='paused'?'已暂停':'结束本轮盘点';end.disabled=!round||round.state!=='open';}
-    $('#void').textContent='作废当前轮';$('#void').disabled=!round||!['open','paused'].includes(round.state);
-    const sync=$('#syncStock'); if(sync)sync.hidden=true;
-    for(const selector of ['#nextRound','#archiveExit','#blankNew']) {const button=$(selector);if(button)button.hidden=true;}
-    const scopes=model.availableScopes||[];
-    if($('#scope'))$('#scope').textContent=`范围 ${scopes.length} 项`;
-    const countButton=$('#events'); if(countButton)countButton.textContent='操作流水';
-    const historyButton=$('#history'); if(historyButton)historyButton.textContent='本轮 / 历史';
-    const label=$('.caption'); if(label)label.textContent=round?`${roundStateLabel(round.state)} · 表格数据均来自 SQLite readModel`:'当前没有盘点轮次';
   }
-  function navigate(page) {
-    if(embedded)window.parent.postMessage({channel:'shishu-ui-bridge',kind:'navigate',page},'*');
-    else location.assign(`./index.html#${page}`);
+
+  function cellMoney(diffMilli, cents) {
+    if (diffMilli == null) return '<span class="r05-muted">未核实</span>';
+    return cents == null ? '<span class="r05-muted">待补</span>' : esc(fmtMoney(cents));
   }
-  async function openEvents() {
-    if(!model?.round?.roundId)return showEvents({roundId:'',state:'none'});
-    try {
-      let round;
-      if(embedded) {
-        const response=await parentRequest('read-round',{roundId:model.round.roundId});
-        if(!response?.ok)throw new Error(response?.error?.message||'读取本轮事件失败。');
-        round=response.data;
-      } else {
-        const response=await api.readRound({roundId:model.round.roundId});
-        if(!response?.ok)throw new Error(response?.error?.message||'读取本轮事件失败。');
-        round=response.data;
-      }
-      showEvents(round);
-    } catch(error) { feedback(`流水读取失败：${error.message}`,true); }
+  function markOptionsHtml(row) {
+    const current = row.mark || '';
+    const options = [['', '无'], ...MARK_OPTIONS.map(m => [m, m])];
+    if (current && !MARK_OPTIONS.includes(current)) options.push([current, current]);
+    return options.map(([value, label]) => `<option value="${esc(value)}"${value === current ? ' selected' : ''}>${esc(label)}</option>`).join('');
   }
-  async function finishRound() {
-    const round=model?.round,scopes=model?.availableScopes||[];
-    if(!round||round.state!=='open')return;
-    if(!window.confirm(`确认结束「${round.name||round.roundId}」？将使用当前 SQLite readModel 中 ${scopes.length} 个范围 ID 调用 finishRound；结束后冻结本轮。不会另行改写 2.5D 场景位置。`))return;
-    await invoke('finishRound',{roundId:round.roundId,confirmedScopeIds:scopes.map(scope=>scope.scopeId),confirmed:true});
-  }
-  async function voidRound() {
-    const round=model?.round; if(!round||!['open','paused'].includes(round.state))return;
-    const reason=window.prompt('填写作废原因：');
-    if(!reason?.trim())return;
-    if(!window.confirm(`确认作废当前未完成轮次？原因：${reason.trim()}`))return;
-    await invoke('voidRound',{roundId:round.roundId,reason:reason.trim()});
-  }
-  function roundWorkbook() {
-    if(!model?.round?.roundId)return feedback('没有可导出的轮次。',true);
-    if(!window.confirm('导出当前轮次工作簿？审核工作表将只使用冻结归档 snapshot.events.reviewEvents。'))return;
-    void invoke('exportReport',{kind:'round-workbook',roundId:model.round.roundId,confirmed:true});
-  }
-  async function submitForm(event) {
-    const form=event.target;
-    if(form.id==='canonical-review-form') {
-      event.preventDefault();const product=model.products.find(item=>item.productId===form.dataset.productId);if(!product)return;
-      const data=new FormData(form),mark=String(data.get('mark')||'').trim(),reason=String(data.get('reason')||'').trim();
-      const args={roundId:model.round.roundId,productId:product.productId,status:String(data.get('status')),reviewFingerprint:product.reviewFingerprint,...(mark?{mark}:{}),...(reason?{reason}:{})};
-      $('#ask').close();await invoke('reviewItem',args);return;
+  function reviewCellHtml(row, readOnly) {
+    if (row.isServiceExcluded) return '<span class="r05-muted">不计实物</span>';
+    if (row.isUnresolvedStranger) {
+      if (readOnly) return '<span class="r05-muted">未关联档案</span>';
+      return `<div class="r05-review-cell"><button type="button" class="r05-primary-check" data-act="register-stranger" data-id="${esc(row.productId)}">补录并关联</button></div>`;
     }
-    if(form.id==='canonical-count-form') {
-      event.preventDefault();const productId=form.dataset.productId,data=new FormData(form),quantity=Number(data.get('quantity'));
-      if(!Number.isSafeInteger(quantity)||quantity<0)return feedback('实盘数量须为 0 或正整数。',true);
-      const scopeId=String(data.get('scopeId')),loc=String(data.get('locationId'));
-      const reason=String(data.get('reason')||'').trim();$('#ask').close();
-      await invoke('adjustCount',{roundId:model.round.roundId,scopeId,locationId:loc==='__unassigned__'?null:loc,productId,action:'set-total',quantity,...(reason?{reason}:{})});return;
+    if (readOnly) return row.isReviewed ? '<small class="r05-muted">已核对</small>' : '<span class="r05-muted">—</span>';
+    if (row.isReviewed) return `<div class="r05-review-cell"><small>已核对</small><button type="button" data-act="revoke-one" data-id="${esc(row.productId)}">撤销</button></div>`;
+    const label = row.reviewState === 'invalidated' ? '重新核对' : '核对';
+    const primary = row.status === '漏扫' || row.reviewState === 'invalidated' ? ' r05-primary-check' : '';
+    return `<div class="r05-review-cell"><button type="button" class="r05-review-btn${primary}" data-act="review-one" data-id="${esc(row.productId)}">${label}</button></div>`;
+  }
+
+  function renderDetail(rows) {
+    const readOnly = Boolean(model?.gateStatus?.isReadOnly);
+    $('#cols').innerHTML = COL_WIDTHS.map(w => `<col style="width:${w}%">`).join('');
+    const table = $('.wrap table');
+    table.style.setProperty('width', '100%', 'important');
+    $('#head').innerHTML = COLUMNS.map((name, index) => `<th class="${NUMERIC_COLS.has(index) ? 'r05-num' : ''}">${esc(name)}</th>`).join('');
+    $('#body').innerHTML = rows.map((row, index) => {
+      const bookText = row.hasLedger ? fmtQtyMilli(row.bookQtyMilli) : '0';
+      const physicalText = row.physicalQtyUnits == null ? (row.status === '漏扫' ? '未核实' : '—') : fmtUnits(row.physicalQtyUnits);
+      const diffText = row.differenceQtyMilli == null ? (row.status === '漏扫' ? '未核实' : '—') : fmtUnits(row.differenceQtyMilli / 1000);
+      const retailText = row.retailPriceCents == null ? '<span class="r05-muted">待补</span>' : esc(fmtMoney(row.retailPriceCents));
+      const costText = row.costPriceCents == null ? '<span class="r05-muted">待补</span>' : esc(fmtMoney(row.costPriceCents));
+      const markCell = row.isUnresolvedStranger
+        ? '<span class="r05-muted">补录后可标</span>'
+        : `<select class="r05-mark-select" data-mark-id="${esc(row.productId)}" aria-label="异常标注" ${readOnly ? 'disabled' : ''}>${markOptionsHtml(row)}</select>`;
+      const noteCell = row.isUnresolvedStranger
+        ? '<span class="r05-muted">—</span>'
+        : `<input type="text" class="r05-note-input" data-note-id="${esc(row.productId)}" value="${esc(row.note || '')}" data-original-note="${esc(row.note || '')}" maxlength="2000" placeholder="备注" aria-label="备注" ${readOnly ? 'disabled' : ''}>`;
+      const nameCell = row.isUnresolvedStranger
+        ? `<span>${esc(row.productName)}</span>`
+        : `<button type="button" class="r05-link" data-act="edit-row" data-id="${esc(row.productId)}" title="点击打开授权修正">${esc(row.productName)}</button>`;
+      return `<tr class="${row.isReviewed ? 'r05-row-done' : ''}" data-pid="${esc(row.productId)}">
+        <td>${index + 1}</td>
+        <td class="r05-code">${esc(row.barcode || '—')}</td>
+        <td>${esc(row.skuCode || '—')}</td>
+        <td>${nameCell}</td>
+        <td class="r05-cat"><span>${esc(row.categoryLevel1 || '未分类')}</span>${row.categoryLevel2 ? `<small>${esc(row.categoryLevel2)}</small>` : ''}</td>
+        <td class="r05-num" title="${row.hasLedger ? '本轮账面' : '无本轮账面（非真实 0）'}">${esc(bookText)}</td>
+        <td class="r05-num">${esc(physicalText)}</td>
+        <td class="r05-num">${esc(diffText)}</td>
+        <td class="r05-num">${retailText}</td>
+        <td class="r05-num">${cellMoney(row.differenceQtyMilli, row.retailDifferenceCents)}</td>
+        <td class="r05-num">${costText}</td>
+        <td class="r05-num">${cellMoney(row.differenceQtyMilli, row.costDifferenceCents)}</td>
+        <td><span class="flag">${esc(row.status)}</span></td>
+        <td class="r05-hint">${esc(row.processingHint || '')}</td>
+        <td>${markCell}</td>
+        <td>${noteCell}</td>
+        <td>${reviewCellHtml(row, readOnly)}</td>
+      </tr>`;
+    }).join('') || '<tr><td colspan="17" style="text-align:center;height:100px;color:#666">没有符合当前筛选条件的商品。</td></tr>';
+  }
+
+  function sumMoney(values) {
+    let sum = 0, pending = 0;
+    for (const value of values) { if (value == null) pending += 1; else sum += value; }
+    return { cents: sum, pendingCount: pending };
+  }
+  function aggregateGroup(groupRows, label) {
+    const bookMilli = groupRows.reduce((s, r) => s + (r.bookQtyMilli || 0), 0);
+    const physicalMilli = groupRows.reduce((s, r) => s + (r.physicalQtyMilli || 0), 0);
+    const diffMilli = groupRows.reduce((s, r) => s + (r.differenceQtyMilli || 0), 0);
+    const retail = sumMoney(groupRows.map(r => r.retailDifferenceCents));
+    const cost = sumMoney(groupRows.map(r => r.costDifferenceCents));
+    return { label, skuCount: groupRows.length, bookMilli, physicalMilli, diffMilli, retail, cost };
+  }
+  function clientSummary(rows, scopeLabel) {
+    const included = rows.filter(r => !r.isServiceExcluded && ['相符', '盘盈', '盘亏'].includes(r.status));
+    const total = aggregateGroup(included, '合计');
+    const gain = aggregateGroup(included.filter(r => r.differenceQtyMilli > 0), '盘盈合计');
+    const loss = aggregateGroup(included.filter(r => r.differenceQtyMilli < 0), '盘亏合计');
+    const groups = new Map();
+    for (const row of included) {
+      const label = summaryGroup === 'level1' ? (row.categoryLevel1 || '未分类') : (row.categoryLevel2 ? `${row.categoryLevel1} / ${row.categoryLevel2}` : row.categoryLevel1 || '未分类');
+      if (!groups.has(label)) groups.set(label, []);
+      groups.get(label).push(row);
     }
-    if(form.id==='recon-search-form') {event.preventDefault();query=String(new FormData(form).get('query')||'').trim();render();}
+    const catRows = [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0], 'zh-CN')).map(([label, group]) => aggregateGroup(group, label));
+    return {
+      scopeLabel, total, gain, loss, catRows,
+      missing: rows.filter(r => !r.isServiceExcluded && r.status === '漏扫'),
+      strangers: rows.filter(r => !r.isServiceExcluded && r.status === '陌生'),
+      serviceExcluded: rows.filter(r => r.isServiceExcluded),
+      pendingAttribute: rows.filter(r => !r.isServiceExcluded && r.status === '未处理')
+    };
   }
-  function click(event) {
-    const button=event.target.closest('button');if(!button)return;
-    if(button.dataset.closeEvents!==undefined){$('#ask').close();return;}
-    if(button.matches('.filters [data-status]')){statusFilter=button.dataset.status;render();return;}
-    if(button.dataset.eCatManage!==undefined){if(embedded)window.parent.postMessage({channel:'shishu-ui-bridge',kind:'open-category'},'*');return;}
-    if(button.dataset.eCat!==undefined){
-      const idVal=button.dataset.eCat;
-      if(button.dataset.level==='1'){catL1=(catL1===idVal?'':idVal);categoryId='';}
-      else{categoryId=idVal;}
-      render();return;
-    }
-    if(button.id==='events'){void openEvents();return;}
-    if(button.id==='history'){navigate('records');return;}
-    if(button.id==='scan'){navigate('scan');return;}
-    if(button.id==='importGo'){navigate('ledger');return;}
-    if(button.id==='scope'){showAll=!showAll;render();return;}
-    if(button.id==='void'){void voidRound();return;}
-    if(button.classList.contains('end')){void finishRound();return;}
-    if(button.dataset.act==='review'){const product=model?.products?.find(item=>item.productId===button.dataset.id);if(product)reviewDialog(product);return;}
-    if(button.dataset.act==='count'){const product=model?.products?.find(item=>item.productId===button.dataset.id);if(product)countDialog(product);return;}
-    if(button.id==='export-workbook'){roundWorkbook();return;}
+  function renderSummary(rows) {
+    const panel = $('#r05-summary-panel');
+    const scopeRows = summaryScope === 'all' ? (model?.products || []) : rows;
+    const scopeLabel = summaryScope === 'all' ? '整轮实物（不受筛选影响）' : `当前筛选实物（${scopeRows.length} 行参与筛选）`;
+    const s = clientSummary(scopeRows, scopeLabel);
+    const missingBookUnits = s.missing.reduce((sum, r) => sum + (r.bookQtyMilli || 0), 0) / 1000;
+    const strangerUnits = s.strangers.reduce((sum, r) => sum + (r.physicalQtyUnits || 0), 0);
+    const moneyCell = (cents, pendingCount) => pendingCount > 0 ? `${esc(fmtMoney(cents))}*` : esc(fmtMoney(cents));
+    const sumRow = g => `<tr><td>${esc(g.label)}</td><td class="r05-sum-num">${g.skuCount}</td><td class="r05-sum-num">${esc(fmtQtyMilli(g.bookMilli))}</td><td class="r05-sum-num">${esc(fmtQtyMilli(g.physicalMilli))}</td><td class="r05-sum-num">${esc(fmtQtyMilli(g.diffMilli))}</td><td class="r05-sum-num">${moneyCell(g.retail.cents, g.retail.pendingCount)}</td><td class="r05-sum-num">${moneyCell(g.cost.cents, g.cost.pendingCount)}</td></tr>`;
+
+    panel.innerHTML = `<div class="r05-sum-head"><h2>差异汇总 · ${esc(scopeLabel)}</h2>
+      <div class="r05-sum-scope"><span>统计范围：</span><button type="button" data-sum-scope="filtered" class="${summaryScope === 'filtered' ? 'active' : ''}">当前筛选范围</button><button type="button" data-sum-scope="all" class="${summaryScope === 'all' ? 'active' : ''}">整轮实物</button></div>
+    </div>
+    <table class="r05-sum-table"><thead><tr><th>账面总件数</th><th>实盘总件数</th><th>差异总件数</th><th>差异金额（零售）</th><th>差异成本（进货）</th></tr></thead>
+      <tbody><tr><td class="r05-sum-num">${esc(fmtQtyMilli(s.total.bookMilli))}</td><td class="r05-sum-num">${esc(fmtQtyMilli(s.total.physicalMilli))}</td><td class="r05-sum-num">${esc(fmtQtyMilli(s.total.diffMilli))}</td><td class="r05-sum-num">${moneyCell(s.total.retail.cents, s.total.retail.pendingCount)}</td><td class="r05-sum-num">${moneyCell(s.total.cost.cents, s.total.cost.pendingCount)}</td></tr></tbody></table>
+    ${s.total.retail.pendingCount || s.total.cost.pendingCount ? `<p class="r05-sum-note">* 带星号金额为已计小计：缺价格未计入零售 ${s.total.retail.pendingCount} 项、进货 ${s.total.cost.pendingCount} 项，未当作 0。</p>` : ''}
+    <div class="r05-sum-subtitle">盘盈、盘亏与净差异（单位：件）</div>
+    <table class="r05-sum-table"><thead><tr><th>口径</th><th>SKU 数</th><th>差异件数</th><th>差异金额（零售）</th><th>差异成本（进货）</th></tr></thead><tbody>
+      <tr><td>盘盈合计（多货）</td><td class="r05-sum-num">${s.gain.skuCount}</td><td class="r05-sum-num">+${esc(fmtQtyMilli(s.gain.diffMilli))}</td><td class="r05-sum-num">${moneyCell(s.gain.retail.cents, s.gain.retail.pendingCount)}</td><td class="r05-sum-num">${moneyCell(s.gain.cost.cents, s.gain.cost.pendingCount)}</td></tr>
+      <tr><td>盘亏合计（已确认少货，含已确认无货漏扫）</td><td class="r05-sum-num">${s.loss.skuCount}</td><td class="r05-sum-num">${esc(fmtQtyMilli(s.loss.diffMilli))}</td><td class="r05-sum-num">${moneyCell(s.loss.retail.cents, s.loss.retail.pendingCount)}</td><td class="r05-sum-num">${moneyCell(s.loss.cost.cents, s.loss.cost.pendingCount)}</td></tr>
+      <tr class="r05-total-row"><td>净差异（盘盈 + 盘亏）</td><td class="r05-sum-num">${s.total.skuCount}</td><td class="r05-sum-num">${esc(fmtQtyMilli(s.total.diffMilli))}</td><td class="r05-sum-num">${moneyCell(s.total.retail.cents, s.total.retail.pendingCount)}</td><td class="r05-sum-num">${moneyCell(s.total.cost.cents, s.total.cost.pendingCount)}</td></tr>
+    </tbody></table>
+    <p class="r05-sum-note">未确认漏扫单列：${s.missing.length} 个 SKU，涉及账面 ${esc(fmtQtyMilli(missingBookUnits))} 件（未核实无货，未计入上方实盘与确认亏损）。<br>
+      陌生商品单列：${s.strangers.length} 个 SKU、实盘 ${esc(fmtQtyMilli(strangerUnits))} 件（不混入普通盘盈，不自动加账面）。<br>
+      服务/课程排除实物：${s.serviceExcluded.length} 项；属性待确认未计入实物汇总：${s.pendingAttribute.length} 项。</p>
+    <div class="r05-sum-head"><div class="r05-sum-subtitle" style="margin:0">按品类汇总（七列）</div>
+      <div class="r05-sum-scope"><button type="button" data-sum-group="leaf" class="${summaryGroup === 'leaf' ? 'active' : ''}">一级 / 二级</button><button type="button" data-sum-group="level1" class="${summaryGroup === 'level1' ? 'active' : ''}">按一级品类</button></div>
+    </div>
+    <table class="r05-sum-table"><thead><tr>${SUMMARY_HEADERS.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead>
+      <tbody>${s.catRows.map(sumRow).join('') || '<tr><td colspan="7" style="text-align:center">当前统计范围内没有可计入的实物商品。</td></tr>'}
+      ${sumRow(s.total).replace('<tr>', '<tr class="r05-total-row">').replace('合计</td>', '合计（已纳入实物）</td>')}</tbody></table>`;
   }
-  function change(event) {
-    if(event.target.id==='canonical-category'){categoryId=event.target.value;render();}
-  }
-  function receive(event) {
-    if(embedded && event.source!==window.parent)return;
-    if(event.data?.channel!=='shishu-ui-bridge')return;
-    const message=event.data;
-    if(message.kind==='model'){useModel(message.model,message.revision);return;}
-    if(message.kind==='error'){feedback(message.message||'差异页读取失败。',true);return;}
-    if(message.kind==='response'&&message.requestId&&pending.has(message.requestId)) {
-      const item=pending.get(message.requestId);pending.delete(message.requestId);clearTimeout(item.timer);item.resolve(message.result ?? message.response ?? message);
+
+  function render() {
+    if (!$('#head') || !model) {
+      if ($('#body')) $('#body').innerHTML = `<tr><td colspan="17" style="text-align:center;height:100px">正在读取 SQLite 差异数据…</td></tr>`;
       return;
     }
+    const round = model.round;
+    const products = model.products || [];
+    const rows = visibleProducts();
+
+    // 顶部权限按钮与搜索状态
+    const unlocked = Boolean(model.permission?.unlocked);
+    const permBtn = $('#reconcile-permission-btn');
+    if (permBtn) {
+      permBtn.classList.toggle('is-unlocked', unlocked);
+      permBtn.textContent = unlocked ? '可修改（点击锁定）' : '仅查看（点击解锁）';
+    }
+    if ($('#recon-search') && $('#recon-search').value !== query && document.activeElement !== $('#recon-search')) $('#recon-search').value = query;
+    const rowStats = $('.row-stats');
+    if (rowStats) {
+      const diffCount = rows.filter(isAbnormalRow).length;
+      rowStats.innerHTML = `共 <b>${products.length}</b> 款（显示 ${rows.length}） · 异常 <b>${diffCount}</b> 款 · 未核实漏扫 <b>${model.gateStatus?.unverifiedMissingCount ?? 0}</b> 款 · 待核对异常 <b>${model.reviewProgress?.requiredPendingCount ?? 0}</b> 项`;
+    }
+
+    // 明细 / 汇总与完整表 / 只看异常切换
+    $$('#r05-view-tabs button').forEach(btn => btn.classList.toggle('active', btn.dataset.tab === tab));
+    $$('#r05-scope-switch button').forEach(btn => btn.classList.toggle('active', (btn.dataset.scopeView === 'abnormal') === onlyAbnormal));
+    $('.wrap').hidden = tab !== 'detail';
+    $('#r05-summary-panel').hidden = tab !== 'summary';
+    $('#r05-batch-review').hidden = tab !== 'detail' || Boolean(model.gateStatus?.isReadOnly);
+    $('#r05-batch-revoke').hidden = tab !== 'detail' || Boolean(model.gateStatus?.isReadOnly);
+    $('#r05-edit-selected').hidden = Boolean(model.gateStatus?.isReadOnly);
+
+    // 状态、核对、标注筛选条
+    const statusCounts = Object.fromEntries(STATUSES.map(st => [st, products.filter(r => r.status === st).length]));
+    const distinctMarks = [...new Set(products.map(r => r.mark).filter(Boolean))];
+    const filters = $('.tab-row .filters');
+    if (filters) {
+      const markChoices = [['all', '全部标注'], ['marked', '仅有异常标注'], ...distinctMarks.map(m => [m, m])];
+      if (!markChoices.some(([v]) => v === markFilter)) markFilter = 'all';
+      filters.innerHTML = [
+        `<button type="button" data-status="all" class="${statusFilter === 'all' ? 'active' : ''}">全部<em>${products.length}</em></button>`,
+        ...STATUSES.map(st => `<button type="button" data-status="${st}" class="${statusFilter === st ? 'active' : ''}">${st}<em>${statusCounts[st]}</em></button>`),
+        `<select id="r05-review-filter" aria-label="按核对状态筛选"><option value="all">全部核对状态</option><option value="pending">待核对异常</option><option value="reviewed">已核对</option><option value="invalidated">核对已失效</option></select>`,
+        `<select id="r05-mark-filter" aria-label="按异常标注筛选">${markChoices.map(([v, l]) => `<option value="${esc(v)}"${markFilter === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`
+      ].join('');
+      const reviewSel = $('#r05-review-filter'); if (reviewSel) reviewSel.value = reviewFilter;
+    }
+
+    // 两级分类两排
+    const tree = model.categoryTree || [];
+    const roots = tree.filter(item => !item.parentId);
+    if (level1Id && !level1Id.startsWith('name:') && !roots.some(item => item.categoryId === level1Id)) { level1Id = ''; level2Id = ''; }
+    const l1Bar = $('#r05-cat-l1'), l2Bar = $('#r05-cat-l2');
+    if (l1Bar && l2Bar) {
+      l1Bar.innerHTML = `<span class="cat-label">一级品类</span><button type="button" data-l1="" class="${level1Id === '' ? 'active' : ''}">全部</button>` +
+        roots.map(item => `<button type="button" data-l1="${esc(item.categoryId)}" class="${level1Id === item.categoryId ? 'active' : ''}">${esc(item.name)}</button>`).join('');
+      if (!level1Id) {
+        l2Bar.innerHTML = `<span class="cat-label">二级品类</span><span class="cat-label">选择上方一级品类后显示对应二级分类</span>`;
+      } else {
+        const children = tree.filter(item => item.parentId === level1Id);
+        l2Bar.innerHTML = `<span class="cat-label">二级品类</span><button type="button" data-l2="" class="${level2Id === '' ? 'active' : ''}">全部二级</button>` +
+          (children.length ? children.map(item => `<button type="button" data-l2="${esc(item.categoryId)}" class="${level2Id === item.categoryId ? 'active' : ''}">${esc(item.name)}</button>`).join('') : '<span class="cat-label">该一级品类下暂无二级分类</span>');
+      }
+    }
+
+    // 阶段标签、上游状态与底部进度
+    const gate = model.gateStatus || {};
+    const state = round?.state;
+    $('#r05-stage-label').textContent = !round ? '当前无盘点轮次'
+      : state === 'open' ? '当前阶段：扫码中（实时预览差异，可预核对；扫完后正式核对）'
+        : state === 'paused' ? '当前阶段：已扫完（扫码已锁定，可正式核对与授权修正实盘）'
+          : state === 'completed' ? '当前阶段：已结束（本轮已冻结，只读查看）' : `当前阶段：${roundStageText(state)}`;
+    const up = model.upstreamStatus;
+    const upEl = $('#r05-upstream');
+    if (upEl) {
+      upEl.hidden = !up || state === 'completed';
+      upEl.textContent = up ? `上游接口状态：${up.message}` : '';
+      upEl.classList.toggle('is-diverged', Boolean(up && up.divergentSkuCount > 0));
+    }
+    const progress = model.reviewProgress || { requiredReviewedCount: 0, requiredCount: 0, percent: 0 };
+    $('#r05-progress-text').textContent = `${progress.requiredReviewedCount} / ${progress.requiredCount} 项`;
+    $('#r05-progress-bar').style.width = `${progress.percent || 0}%`;
+    const scannedCount = products.filter(r => r.hasLedger && !r.isServiceExcluded && !r.missingUnconfirmed).length;
+    const ledgerSkuCount = products.filter(r => r.hasLedger && !r.isServiceExcluded).length;
+    $('#r05-scan-coverage').textContent = `（独立于扫码覆盖：已扫 ${scannedCount}/${ledgerSkuCount} 款）`;
+
+    // 底部按钮：只有已扫完显示结束盘点
+    const toggle = $('#r05-stage-toggle'), endBtn = $('.end'), footerNote = $('#r05-footer-note');
+    if (toggle && endBtn) {
+      toggle.hidden = !(state === 'open' || state === 'paused');
+      toggle.textContent = state === 'paused' ? '还没扫完' : '扫完了';
+      toggle.dataset.nextState = state === 'open' ? 'pauseRound' : 'resumeRound';
+      endBtn.hidden = state !== 'paused';
+      endBtn.textContent = '结束盘点';
+      footerNote.textContent = state === 'completed' ? '本轮已归档冻结；前往「盘点记录」查看历史。' : '';
+      footerNote.hidden = state !== 'completed';
+    }
+    const captionText = round
+      ? `${model.round.roundName || model.round.name || ''} · ${roundStageText(state)} · 显示 ${rows.length} / ${products.length} 款`
+      : '当前没有正在进行的盘点轮次。请到「账面库存（04）」导入京东账面后开启下一轮盘点。';
+    $('#caption').textContent = captionText;
+    $('.caption').textContent = captionText;
+
+    if (tab === 'detail') renderDetail(rows);
+    else renderSummary(rows);
   }
-  document.addEventListener('submit',event=>{void submitForm(event);});
-  document.addEventListener('click',click);
-  document.addEventListener('change',change);
-  window.addEventListener('message',receive);
-  document.querySelectorAll('#syncStock,#nextRound,#archiveExit,#blankNew').forEach(button=>button.hidden=true);
-  if($('#more-settings')){}
-  const panel=$('.more-settings-panel');
-  if(panel&&!$('#export-workbook')){const button=document.createElement('button');button.type='button';button.id='export-workbook';button.textContent='导出轮次工作簿';panel.append(button);}
-  $('#sourceLabel').textContent='等待 SQLite readModel';
-  $('#recon-search-form')?.addEventListener('submit',event=>{event.preventDefault();query=String($('#recon-search')?.value||'').trim();render();});
-  if(embedded)window.parent.postMessage({channel:'shishu-ui-bridge',kind:'ready'},'*');
-  else void loadModel();
+
+  function openModal(html) {
+    const modal = $('#ask');
+    modal.innerHTML = html;
+    if (!modal.open) modal.showModal();
+  }
+  function closeModal() { const modal = $('#ask'); if (modal?.open) modal.close(); }
+  function modalHead(title) {
+    return `<div class="r05-modal-head"><h2>${esc(title)}</h2><button type="button" class="r05-close" data-close-modal aria-label="关闭">×</button></div>`;
+  }
+
+  function permissionDialog(unlockCallback = null) {
+    afterUnlock = unlockCallback;
+    const perm = model?.permission || {};
+    if (perm.unlocked) {
+      openModal(`${modalHead('修改权限：当前为「可修改」')}<p>02–05 页共享管理密码解锁状态；手动锁定或重启软件后恢复「仅查看」。</p>
+        <div class="r05-modal-actions"><button type="button" class="primary" data-perm-lock>锁定为「仅查看」</button></div>`);
+      return;
+    }
+    openModal(`${modalHead('解锁为「可修改」')}
+      <form id="r05-unlock-form"><p class="r05-muted">${perm.hasPassword ? '输入管理密码解锁（02–05 页共享，仅存在主进程内存）。' : '首次解锁将设置管理密码，请牢记（至少 4 位）。'}</p>
+      <label>管理密码<input type="password" name="password" minlength="4" maxlength="200" required autocomplete="current-password"></label>
+      <div class="r05-modal-actions-row"><button type="submit" class="primary">解锁</button><button type="button" data-close-modal>取消</button></div></form>`);
+    setTimeout(() => $('#r05-unlock-form input[name="password"]')?.focus(), 0);
+  }
+  function requireUnlocked(next) {
+    if (model?.permission?.unlocked) { next(); return; }
+    permissionDialog(next);
+  }
+
+  function openMissingDialog(row) {
+    openModal(`${modalHead(`漏扫核实 · ${row.productName}`)}
+      <p>账面数量：<b>${esc(fmtQtyMilli(row.bookQtyMilli))}</b> 件；本轮尚未扫到，实盘当前为「未核实」，不会提前计入确认亏损。</p>
+      <p class="r05-muted">按定版规则：确认仓库确实无货，才把实盘确认为 0；若仓库有货，请去补扫或使用授权修正。</p>
+      <label class="r05-check-line"><input type="checkbox" id="r05-missing-zero-check"> <span>我已检查货架无此商品，确认将实盘记为 0（记 0 后状态为盘亏并计入差异）</span></label>
+      <div class="r05-modal-actions">
+        <button type="button" class="primary" data-missing-zero="${esc(row.productId)}" disabled>确认无货，实盘记 0 并核对</button>
+        <button type="button" data-go-scan>仓库有货，返回扫码页补扫</button>
+        <button type="button" data-missing-adjust="${esc(row.productId)}">有货或数量有误，授权修正实盘</button>
+      </div>`);
+  }
+
+  function openBatchReviewDialog() {
+    if (model?.gateStatus?.isReadOnly) return feedback('本轮已结束，只读不能核对。', true);
+    const candidates = visibleProducts().filter(r => r.requiresReview && !r.isReviewed);
+    if (!candidates.length) return feedback('当前显示范围内没有待核对的异常或漏扫（相符无需逐条核对）。');
+    const missing = candidates.filter(r => r.status === '漏扫');
+    const normal = candidates.filter(r => r.status !== '漏扫');
+    const toItem = r => ({ productId: r.productId, reviewFingerprint: r.reconcileFingerprint || r.reviewFingerprint });
+    openModal(`${modalHead('批量核对（当前显示范围）')}
+      <p>本次范围共 <b>${candidates.length}</b> 项待核对异常（相符无需逐条核对）。其中：${normal.length} 项非漏扫异常，${missing.length} 项漏扫。</p>
+      <p class="r05-muted">核对只标记“已核对”，不会改动账面、实盘或价格；如之后数量/价格/账面变化，受影响 SKU 会自动失效重核。${model.round?.state === 'open' ? '<br>当前仍是扫码中，现在核对属于实时预览核对，建议「扫完了」后复核。' : ''}</p>
+      <div class="r05-modal-actions">
+        ${normal.length ? `<button type="button" class="primary" id="r05-do-batch-normal">核对非漏扫项（${normal.length} 项，漏扫保持未核实）</button>` : ''}
+        <button type="button" data-close-modal>取消</button>
+      </div>
+      ${missing.length ? `<div class="r05-section-title">漏扫处理（${missing.length} 项，涉及账面 ${esc(fmtQtyMilli(missing.reduce((s, r) => s + (r.bookQtyMilli || 0), 0)))} 件）</div>
+        <p class="r05-muted">“全部核对”不得未经明确确认把所有漏扫变为 0。如上方非漏扫按钮已被点击，本弹窗关闭后漏扫仍保持未核实。</p>
+        <label class="r05-check-line"><input type="checkbox" id="r05-batch-missing-check"> <span>我已逐项确认这批漏扫仓库确实无货，同意将这 ${missing.length} 项实盘全部记为 0 并核对</span></label>
+        <div class="r05-modal-actions"><button type="button" id="r05-do-batch-with-missing" disabled>已确认无货：含漏扫记 0 一起核对（${candidates.length} 项）</button></div>` : ''}`);
+    $('#r05-do-batch-normal')?.addEventListener('click', async () => {
+      closeModal();
+      await invoke('reviewItem', { roundId: model.round.roundId, source: 'reconcile', mode: 'review', status: 'approved', items: normal.map(toItem) });
+    });
+    $('#r05-batch-missing-check')?.addEventListener('change', event => {
+      $('#r05-do-batch-with-missing').disabled = !event.target.checked;
+    });
+    $('#r05-do-batch-with-missing')?.addEventListener('click', async () => {
+      closeModal();
+      await invoke('reviewItem', { roundId: model.round.roundId, source: 'reconcile', mode: 'review', status: 'approved', items: candidates.map(toItem), confirmMissingZero: true, reason: '批量核对中明确确认漏扫无货' });
+    });
+  }
+
+  async function batchRevoke() {
+    if (model?.gateStatus?.isReadOnly) return feedback('本轮已结束，只读不能撤销核对。', true);
+    const reviewed = visibleProducts().filter(r => r.isReviewed);
+    if (!reviewed.length) return feedback('当前显示范围内没有已核对的项目。');
+    if (!window.confirm(`确认撤销当前显示范围内 ${reviewed.length} 项已核对标记？撤销后回到未核对状态（已确认的实盘数量不变）。`)) return;
+    await invoke('reviewItem', { roundId: model.round.roundId, source: 'reconcile', mode: 'revoke', items: reviewed.map(r => ({ productId: r.productId, reviewFingerprint: r.reviewFingerprint })), reason: '05批量撤销核对' });
+  }
+
+  function categorySelectHtml(selectedId) {
+    const tree = model?.categoryTree || [];
+    return `<option value="">未分类</option>` + tree.map(item => `<option value="${esc(item.categoryId)}"${item.categoryId === selectedId ? ' selected' : ''}>${item.parentId ? '　└ ' : ''}${esc(item.path || item.name)}</option>`).join('');
+  }
+  function openAdjustDialog(productId) {
+    if (model?.gateStatus?.isReadOnly) return feedback('本轮已结束，只读不能修正。', true);
+    const row = (model?.products || []).find(item => item.productId === productId);
+    if (!row) return feedback('未找到该商品，请刷新后重试。', true);
+    if (row.isUnresolvedStranger) return feedback('该陌生条码尚未关联商品档案，请先点击「补录并关联」。');
+    requireUnlocked(() => renderAdjustForm(row));
+  }
+  function openRegisterStrangerDialog(row) {
+    if (model?.round?.state !== 'open') {
+      return feedback('当前不在「扫码中」阶段，底层陌生商品关联需在扫码中进行：请先点底部「还没扫完」，补录关联后再回 05 核对。');
+    }
+    openModal(`${modalHead(`陌生条码补录关联 · ${row.barcode}`)}
+      <form id="r05-stranger-form" data-id="${esc(row.productId)}">
+        <p class="r05-muted">本次未关联有效扫码 <b>${row.physicalQtyUnits}</b> 件（事件 ${row.unmatchedEventIds.length} 笔）。补录后仍保留「陌生」属性，不自动并入普通盘盈、不增加账面。</p>
+        <div class="r05-grid">
+          <label>商品名称（必填）<input name="productName" maxlength="300" required placeholder="例如：新到羽毛球拍"></label>
+          <label>款号<input name="skuCode" maxlength="200" placeholder="可留空"></label>
+          <label>商品类型<select name="productKind"><option value="physical">实物</option><option value="service">服务</option></select></label>
+        </div>
+        <div class="r05-modal-actions-row"><button type="submit" class="primary">补录关联并保留陌生属性</button><button type="button" data-close-modal>取消</button></div>
+      </form>`);
+  }
+  async function submitStrangerForm(form) {
+    const row = model?.products?.find(item => item.productId === form.dataset.id);
+    if (!row || !row.isUnresolvedStranger) { closeModal(); return feedback('陌生行状态已变化，请刷新后重试。', true); }
+    const data = new FormData(form);
+    const productName = String(data.get('productName') || '').trim();
+    const skuCode = String(data.get('skuCode') || '').trim();
+    const productKind = String(data.get('productKind') || 'physical');
+    if (!productName) return feedback('请填写商品名称。', true);
+    closeModal();
+    const ids = row.unmatchedEventIds || [];
+    let linkedProductId = null;
+    for (let i = 0; i < ids.length; i += 1) {
+      const args = i === 0
+        ? { eventId: ids[i], newProduct: { productName, productKind, ...(skuCode ? { skuCode } : {}) } }
+        : { eventId: ids[i], productId: linkedProductId };
+      const res = await invoke('resolveUnmatched', args, { silentSuccess: true });
+      if (!res?.ok) return feedback(`陌生条码部分补录未完成（已成功 ${i}/${ids.length} 笔）：${res?.error?.message || ''}`, true);
+      linkedProductId = res.data?.productId || linkedProductId;
+    }
+    feedback(`已补录并关联陌生商品「${productName}」（保留陌生属性）；请确认价格后点击该行「核对」。`);
+  }
+  function renderAdjustForm(row) {
+    const canPhysical = row.hasLedger && row.productKind === 'physical' && !row.isServiceExcluded;
+    openModal(`${modalHead(`授权修正 · ${row.productName}`)}
+      <form id="r05-adjust-form" data-product-id="${esc(row.productId)}" data-has-ledger="${row.hasLedger ? '1' : '0'}" data-can-physical="${canPhysical ? '1' : '0'}">
+        <p class="r05-muted">条码：${esc(row.barcode || '—')} · 当前状态：${esc(row.status)} · 修改需管理密码已解锁，保存后记录原因与前后值。</p>
+        <div class="r05-grid">
+          <label>品名<input name="productName" maxlength="300" value="${esc(row.productName || '')}"></label>
+          <label>款号<input name="skuCode" maxlength="200" value="${esc(row.skuCode || '')}"></label>
+          <label>品类<select name="categoryId">${categorySelectHtml(row.categoryId)}</select></label>
+          ${row.hasLedger ? `<label>属性<select name="attribute">${row.attribute ? '' : '<option value="" selected disabled>待确认（请选择）</option>'}${['实物', '服务', '课程', '其他'].map(a => `<option value="${a}"${row.attribute === a ? ' selected' : ''}>${a}</option>`).join('')}</select></label>` : `<label>商品类型<select name="productKind"><option value="physical"${row.productKind !== 'service' ? ' selected' : ''}>实物</option><option value="service"${row.productKind === 'service' ? ' selected' : ''}>服务</option></select></label>`}
+          ${row.hasLedger ? `<label>账面数量（件）<input type="number" name="bookQty" min="0" step="0.001" value="${esc(row.bookQtyMilli / 1000)}"></label>` : ''}
+          <label>零售价（元，留空为待补）<input name="retailPrice" inputmode="decimal" value="${esc(priceInputText(row.retailPriceCents))}" placeholder="留空待补，0 为真实 0 元"></label>
+          <label>进货价（元，留空为待补）<input name="costPrice" inputmode="decimal" value="${esc(priceInputText(row.costPriceCents))}" placeholder="留空待补，0 为真实 0 元"></label>
+          ${canPhysical ? `<label>实盘数量修正（件）<input type="number" name="physicalQty" min="0" step="1" value="${row.physicalQtyUnits == null ? '' : esc(row.physicalQtyUnits)}" placeholder="未核实"></label>` : ''}
+        </div>
+        ${!row.hasLedger ? '<p class="r05-muted">陌生商品补录后仍保留“陌生”属性，不自动转为普通盘盈，也不自动增加账面。实盘来自扫码流水。</p>' : ''}
+        ${canPhysical ? '<p class="r05-muted">实盘修正记录为数量纠错（set-total / confirm-zero），不新增扫码次数，保存后立即更新 05 明细与汇总。</p>' : ''}
+        <label class="r05-field">修改原因（必填）<input name="reason" maxlength="2000" required placeholder="例如：复核货架清点 / 回架补登 / 补录档案"></label>
+        <div class="r05-modal-actions-row"><button type="submit" class="primary">保存授权修正</button><button type="button" data-close-modal>取消</button></div>
+      </form>`);
+  }
+
+  async function submitAdjustForm(form) {
+    const pid = form.dataset.productId;
+    const row = model.products.find(item => item.productId === pid);
+    if (!row) return feedback('商品信息已变化，请重新打开修正弹窗。', true);
+    const data = new FormData(form);
+    const reason = String(data.get('reason') || '').trim();
+    if (!reason) return feedback('请填写修改原因后再保存。', true);
+    const retail = parsePrice(data.get('retailPrice')), cost = parsePrice(data.get('costPrice'));
+    if (!retail.ok || !cost.ok) return feedback('价格必须是不小于 0 的数字，或留空表示待补（真 0 请填 0）。', true);
+
+    const steps = [];
+    const hasLedger = form.dataset.hasLedger === '1';
+    const name = String(data.get('productName') || '').trim();
+    if (!name) return feedback('品名不能为空。', true);
+    const sku = String(data.get('skuCode') || '').trim();
+    const catId = String(data.get('categoryId') || '') || null;
+
+    if (hasLedger) {
+      const patch = {};
+      if (name !== (row.productName || '')) patch.productName = name;
+      if (sku !== (row.skuCode || '')) patch.skuCode = sku || null;
+      if (catId !== (row.categoryId || null)) patch.categoryId = catId;
+      const nextAttr = String(data.get('attribute') || '');
+      if (!nextAttr && data.get('attribute') !== null) return feedback('请先明确选择商品属性（实物/服务/课程/其他）。', true);
+      if (nextAttr && nextAttr !== (row.attribute || null)) patch.attribute = nextAttr;
+      const bookNum = Number(data.get('bookQty'));
+      if (!Number.isFinite(bookNum) || bookNum < 0) return feedback('账面数量须为不小于 0 的数字。', true);
+      const bookMilli = Math.round(bookNum * 1000);
+      if (bookMilli !== row.bookQtyMilli) patch.bookQtyMilli = bookMilli;
+      if (retail.cents !== row.retailPriceCents) patch.retailPriceCents = retail.cents;
+      if (cost.cents !== row.costPriceCents) patch.costPriceCents = cost.cents;
+      if (Object.keys(patch).length) steps.push({ label: '账面/商品档案', command: 'editLedger', args: { productId: pid, patch, reason } });
+    } else {
+      const patch = { productKind: String(data.get('productKind')) === 'service' ? 'service' : 'physical', productName: name };
+      patch.skuCode = sku || null;
+      patch.categoryId = catId;
+      patch.retailPriceCents = retail.cents;
+      patch.costPriceCents = cost.cents;
+      steps.push({ label: '陌生商品补录', command: 'updateProduct', args: { productId: pid, patch } });
+    }
+
+    if (form.dataset.canPhysical === '1') {
+      const rawQty = String(data.get('physicalQty') ?? '').trim();
+      if (rawQty !== '') {
+        const qty = Number(rawQty);
+        if (!Number.isSafeInteger(qty) || qty < 0) return feedback('实盘修正数量必须是大于等于 0 的整数。', true);
+        if (qty !== row.physicalQtyUnits) steps.push({
+          label: '实盘数量', command: 'adjustCount',
+          args: { roundId: model.round.roundId, productId: pid, action: qty === 0 ? 'confirm-zero' : 'set-total', quantity: qty, reason, source: 'reconcile' }
+        });
+      }
+    }
+    if (!steps.length) { closeModal(); return feedback('没有需要保存的变更。'); }
+
+    closeModal();
+    const done = [];
+    for (const step of steps) {
+      const response = await invoke(step.command, step.args, { silentSuccess: true });
+      if (!response?.ok) {
+        feedback(`${done.length ? `已保存：${done.join('、')}；` : ''}${step.label}未保存：${response?.error?.message || '操作失败'}（请核对后重试）。`, true);
+        return;
+      }
+      done.push(step.label);
+    }
+    feedback(`已保存 ${done.join('、')}；相关商品若已核对且计算依据变化，会自动标记为待重核。`);
+  }
+
+  function openGateDialog() {
+    const gate = model?.gateStatus;
+    if (!gate) return;
+    openModal(`${modalHead('暂时不能结束盘点')}
+      <p>按定版收尾规则，结束盘点前必须进入「已扫完」、未核实漏扫为 0、未核对异常为 0。当前未满足：</p>
+      <ul>${gate.blockingReasons.map(text => `<li style="margin:8px 0">${esc(text)}</li>`).join('')}</ul>
+      <p class="r05-muted">相符商品无需逐条核对；服务/课程项不计实物。结束操作在数据库事务中原子完成，失败不会清空扫码、备注或挂单。</p>
+      <div class="r05-modal-actions">
+        ${gate.unverifiedMissingCount > 0 ? '<button type="button" class="primary" data-gate-filter="missing">去查看未核实漏扫</button>' : ''}
+        ${gate.unreviewedExceptionCount > 0 ? '<button type="button" class="primary" data-gate-filter="unreviewed">去查看未核对异常</button>' : ''}
+        <button type="button" data-close-modal>关闭</button>
+      </div>`);
+  }
+  function confirmFinishDialog() {
+    const round = model?.round, scopes = model?.availableScopes || [];
+    if (!round || round.state !== 'paused') return openGateDialog();
+    if (!model.gateStatus?.canFinish) return openGateDialog();
+    openModal(`${modalHead('结束盘点确认')}
+      <p>盘点名称：${esc(round.roundName || round.name || round.roundId)}</p>
+      <p>当前为「已扫完」，未核实漏扫 0 项、未核对异常 0 项。结束后本轮原子归档并冻结为只读，03–05 不再显示为活动轮。</p>
+      <p class="r05-muted">按现有底层结轮规则，只有满足覆盖、货位与核对条件的商品才同步改写 02 实际库存，其余保留原库存并记录待核原因。</p>
+      <div class="r05-modal-actions-row"><button type="button" class="primary" id="r05-confirm-finish">确认结束盘点</button><button type="button" data-close-modal>取消</button></div>`);
+    $('#r05-confirm-finish')?.addEventListener('click', async () => {
+      closeModal();
+      const scopeIds = scopes.length ? scopes.map(s => s.scopeId) : [];
+      await invoke('finishRound', { roundId: round.roundId, confirmedScopeIds: scopeIds, confirmed: true, source: 'reconcile' });
+    });
+  }
+
+  function navigate(page) {
+    if (embedded) window.parent.postMessage({ channel: 'shishu-ui-bridge', kind: 'navigate', page }, '*');
+    else location.assign(`./index.html#${page}`);
+  }
+
+  async function submitHandler(event) {
+    const form = event.target;
+    if (form.id === 'recon-search-form') {
+      event.preventDefault();
+      query = String($('#recon-search')?.value || '').trim();
+      render();
+      return;
+    }
+    if (form.id === 'r05-unlock-form') {
+      event.preventDefault();
+      const password = String(new FormData(form).get('password') || '');
+      const next = afterUnlock; afterUnlock = null;
+      const response = await invoke('editPermission', { action: 'unlock', password }, { silentSuccess: true });
+      if (response?.ok) {
+        closeModal();
+        feedback('已解锁为「可修改」，跨 02–05 共享；使用完可点击右上角锁定。');
+        if (next) next();
+      }
+      return;
+    }
+    if (form.id === 'r05-adjust-form') { event.preventDefault(); await submitAdjustForm(form); }
+    if (form.id === 'r05-stranger-form') { event.preventDefault(); await submitStrangerForm(form); }
+  }
+
+  function clickHandler(event) {
+    const target = event.target;
+    if (target.matches('header nav a')) return; // 已由上方专门拦截
+    const button = target.closest('button');
+    if (!button) {
+      if (target === $('#ask')) closeModal();
+      return;
+    }
+    if (button.dataset.closeModal !== undefined || button.dataset.closeEvents !== undefined) { afterUnlock = null; closeModal(); return; }
+    if (button.id === 'reconcile-permission-btn') { permissionDialog(); return; }
+    if (button.dataset.permLock !== undefined) {
+      closeModal();
+      void invoke('editPermission', { action: 'lock' }, { silentSuccess: true }).then(r => { if (r?.ok) feedback('已锁定为「仅查看」。'); });
+      return;
+    }
+    if (button.dataset.tab) { tab = button.dataset.tab; render(); return; }
+    if (button.dataset.scopeView) { onlyAbnormal = button.dataset.scopeView === 'abnormal'; render(); return; }
+    if (button.dataset.status) { statusFilter = button.dataset.status; render(); return; }
+    if (button.dataset.l1 !== undefined) { level1Id = button.dataset.l1; level2Id = ''; render(); return; }
+    if (button.dataset.l2 !== undefined) { level2Id = button.dataset.l2; render(); return; }
+    if (button.dataset.sumScope) { summaryScope = button.dataset.sumScope; render(); return; }
+    if (button.dataset.sumGroup) { summaryGroup = button.dataset.sumGroup; render(); return; }
+    if (button.dataset.gateFilter) {
+      closeModal(); tab = 'detail'; onlyAbnormal = false;
+      if (button.dataset.gateFilter === 'missing') { statusFilter = '漏扫'; reviewFilter = 'all'; }
+      else { statusFilter = 'all'; reviewFilter = 'pending'; }
+      render();
+      return;
+    }
+    if (button.id === 'r05-batch-review') { openBatchReviewDialog(); return; }
+    if (button.id === 'r05-batch-revoke') { void batchRevoke(); return; }
+    if (button.id === 'r05-edit-selected') {
+      const candidates = visibleProducts().filter(r => !r.isServiceExcluded);
+      if (!candidates.length) return feedback('当前显示范围内没有可修正的商品。');
+      if (candidates.length === 1) { openAdjustDialog(candidates[0].productId); return; }
+      // 多行时提示点击品名列选择目标商品，避免误改不可见行
+      feedback('请点击表格中具体商品的「品名」打开该商品的授权修正窗口（避免批量误改）。');
+      return;
+    }
+    if (button.dataset.goScan !== undefined || button.id === 'scan') { closeModal(); navigate('scan'); return; }
+    if (button.dataset.missingAdjust) { closeModal(); openAdjustDialog(button.dataset.missingAdjust); return; }
+    if (button.dataset.missingZero) {
+      if (!$('#r05-missing-zero-check')?.checked) return feedback('请先勾选确认仓库无货。', true);
+      const row = model.products.find(r => r.productId === button.dataset.missingZero);
+      if (!row) return;
+      button.disabled = true;
+      closeModal();
+      void invoke('reviewItem', {
+        roundId: model.round.roundId, source: 'reconcile', mode: 'review', status: 'approved',
+        productId: row.productId, reviewFingerprint: row.reconcileFingerprint || row.reviewFingerprint, confirmMissingZero: true, reason: '05漏扫核实无货'
+      });
+      return;
+    }
+    if (button.dataset.act === 'review-one') {
+      const row = model.products.find(r => r.productId === button.dataset.id);
+      if (!row) return;
+      if (model.gateStatus?.isReadOnly) return feedback('本轮已结束，只读不能核对。', true);
+      if (row.status === '漏扫') { openMissingDialog(row); return; }
+      void invoke('reviewItem', { roundId: model.round.roundId, source: 'reconcile', mode: 'review', status: 'approved', productId: row.productId, reviewFingerprint: row.reconcileFingerprint || row.reviewFingerprint });
+      return;
+    }
+    if (button.dataset.act === 'revoke-one') {
+      const row = model.products.find(r => r.productId === button.dataset.id);
+      if (!row) return;
+      void invoke('reviewItem', { roundId: model.round.roundId, source: 'reconcile', mode: 'revoke', productId: row.productId, reviewFingerprint: row.reviewFingerprint, reason: '05撤销核对' });
+      return;
+    }
+    if (button.dataset.act === 'edit-row') { openAdjustDialog(button.dataset.id); return; }
+    if (button.dataset.act === 'register-stranger') {
+      const row = model.products.find(r => r.productId === button.dataset.id);
+      if (row) openRegisterStrangerDialog(row);
+      return;
+    }
+    if (button.classList.contains('end')) { confirmFinishDialog(); return; }
+    if (button.id === 'r05-stage-toggle') {
+      const command = button.dataset.nextState;
+      if (command === 'pauseRound' || command === 'resumeRound') void invoke(command, { roundId: model.round.roundId });
+      return;
+    }
+    if (button.id === 'history') { navigate('records'); return; }
+    if (button.id === 'importGo') { navigate('ledger'); return; }
+    if (button.id === 'void') {
+      if (!model?.round || !['open', 'paused'].includes(model.round.state)) return;
+      const reason = window.prompt('填写作废当前盘点轮次的原因（不可恢复）：');
+      if (!reason?.trim()) return;
+      if (!window.confirm(`确认作废「${model.round.roundName || model.round.roundId}」？原因：${reason.trim()}`)) return;
+      void invoke('voidRound', { roundId: model.round.roundId, reason: reason.trim() });
+    }
+  }
+
+  function changeHandler(event) {
+    const target = event.target;
+    if (target.id === 'r05-review-filter') { reviewFilter = target.value; render(); return; }
+    if (target.id === 'r05-mark-filter') { markFilter = target.value; render(); return; }
+    if (target.id === 'r05-missing-zero-check') {
+      const btn = $('[data-missing-zero]');
+      if (btn) btn.disabled = !target.checked;
+      return;
+    }
+    if (target.dataset.markId) {
+      const value = target.value || null;
+      void invoke('reviewItem', { roundId: model.round.roundId, source: 'reconcile', mode: 'annotate', productId: target.dataset.markId, mark: value }, { silentSuccess: true });
+    }
+  }
+  function focusOutHandler(event) {
+    const input = event.target;
+    if (input?.dataset?.noteId) {
+      if (input.dataset.cancelled === '1') { input.dataset.cancelled = '0'; input.value = input.dataset.originalNote || ''; return; }
+      const nextNote = input.value;
+      if (nextNote !== (input.dataset.originalNote || '')) {
+        input.dataset.originalNote = nextNote;
+        void invoke('reviewItem', { roundId: model.round.roundId, source: 'reconcile', mode: 'annotate', productId: input.dataset.noteId, note: nextNote }, { silentSuccess: true });
+      }
+    }
+    if (pendingRefreshWhileEditing) {
+      setTimeout(() => { if (!isEditingInline()) { pendingRefreshWhileEditing = false; void loadModel({ silent: true }); } }, 80);
+    }
+  }
+  function keyDownHandler(event) {
+    const input = event.target;
+    if (input?.dataset?.noteId) {
+      if (event.key === 'Enter') { event.preventDefault(); input.blur(); }
+      if (event.key === 'Escape') { event.preventDefault(); input.dataset.cancelled = '1'; input.value = input.dataset.originalNote || ''; input.blur(); }
+    }
+  }
+  function receive(event) {
+    if (embedded && event.source !== window.parent) return;
+    if (event.data?.channel !== 'shishu-ui-bridge') return;
+    const message = event.data;
+    if (message.kind === 'model') {
+      model = message.model || null;
+      if (Number.isSafeInteger(message.revision)) revision = message.revision;
+      render();
+      return;
+    }
+    if (message.kind === 'refresh-request') { void loadModel({ silent: true }); return; }
+    if (message.kind === 'error') { feedback(message.message || '差异页读取失败。', true); return; }
+    if (message.kind === 'response' && message.requestId && pending.has(message.requestId)) {
+      const item = pending.get(message.requestId);
+      pending.delete(message.requestId);
+      clearTimeout(item.timer);
+      item.resolve(message.result ?? message);
+    }
+  }
+
+  document.addEventListener('submit', event => { void submitHandler(event); });
+  document.addEventListener('click', event => { clickHandler(event); });
+  document.addEventListener('change', event => { changeHandler(event); });
+  document.addEventListener('focusout', event => { focusOutHandler(event); });
+  document.addEventListener('keydown', event => { keyDownHandler(event); });
+  window.addEventListener('message', receive);
+  document.addEventListener('dblclick', event => {
+    const tr = event.target.closest('tr[data-pid]');
+    if (tr && !event.target.closest('input,select,button')) {
+      const row = model?.products?.find(r => r.productId === tr.dataset.pid);
+      if (row && !row.isUnresolvedStranger) openAdjustDialog(tr.dataset.pid);
+    }
+  });
+
+  initDom();
+  render();
+  if (embedded) {
+    window.parent.postMessage({ channel: 'shishu-ui-bridge', kind: 'ready' }, '*');
+    // ready 后主动拉取一次最新模型，确保拿到实时 permission 与最新轮次。
+    setTimeout(() => { if (!model || model.round === null) void loadModel({ silent: true }); }, 300);
+  } else {
+    void loadModel();
+  }
 })();
