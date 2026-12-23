@@ -104,7 +104,7 @@ test('默认 HTML 入口保留原六页并接 canonical bridge；简化 UI 仅 q
   }
   assert.match(canonicalUi, /window\.shishu\.readModel\(\{\s*view:\s*viewKey/);
   assert.match(canonicalUi, /window\.shishu\.readRound\(\{\s*roundId:\s*active\.round\.roundId\s*\}\)/);
-  assert.match(canonicalUi, /window\.shishu\.finishRound\(request\(\{\s*roundId:\s*round\.roundId[\s\S]*?confirmedScopeIds:\s*round\.scopes\.map/);
+  assert.match(canonicalUi, /window\.shishu\.finishRound\(request\(\{\s*roundId:\s*round\.roundId[\s\S]*?confirmedScopeIds:\s*(?:round\.)?scopes\.map/);
   assert.match(canonicalUi, /await readAll\(\);\s*render\(\);/,
     'finishRound 成功后应重读主流程视图');
   for (const eventName of ['locationTransferEvents', 'noteEvents', 'inventoryBalanceEvents']) {

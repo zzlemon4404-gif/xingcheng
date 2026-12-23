@@ -66,6 +66,18 @@
   let inventoryPage = 1;
   let inventoryPageSize = 20;
   let inventoryShowMoney = false;
+  let inventoryViewMode = 'stock';
+  let inventoryBatchId = '';
+  let inventoryBatchModel = null;
+  let inventoryBatchError = '';
+  let inventoryBatchSeq = 0;
+  let inventoryMovementType = '';
+  let inventoryMovementRound = '';
+  let inventoryMovementFrom = '';
+  let inventoryMovementTo = '';
+  let inventoryMovementQuery = '';
+  let inventoryMovementPage = 1;
+  let inventoryMovementPageSize = 20;
   let scanScopeSelection = '';
   let scanLocationSelection = '__unassigned__';
   let unresolvedCountRequest = null;
@@ -301,6 +313,7 @@
     try {
       await readAll();
       await refreshSelectedArchiveIfNeeded();
+      await refreshInventoryBatchIfNeeded();
       renderCurrent();
       feedback(successText || '已保存；页面已从 SQLite readModel 重读。');
       return true;
@@ -430,13 +443,26 @@
     }).join('');
     return `<div class="table-wrap stock-table"><table><thead><tr><th>商品 / 货号</th><th>条码</th><th>品类</th><th class="num">账面数量</th><th class="num">本轮实盘</th><th class="num">${actualLabel}</th>${options.archive ? '<th class="num">结轮后实际</th>' : ''}<th>状态</th><th>货位明细</th></tr></thead><tbody>${rows || (options.archive ? '<tr><td colspan="9" class="empty">archiveSnapshot.pageSnapshots.records 未提供冻结商品行；详情保持为空。</td></tr>' : '<tr><td colspan="8" class="empty">暂无商品行；请先在账面库存页预览并确认导入。</td></tr>')}</tbody></table></div>`;
   }
-  const inventoryCategoryName = product => product.categoryName || product.categoryPath || '未填品类';
-  const inventoryCategoryKey = product => product.categoryId || '__uncategorized__';
-  const inventoryCellUnits = value => value == null ? '待核' : Number(value).toLocaleString('zh-CN');
-  function inventoryRowsForDisplay(model) {
-    let rows = [...(model?.products || [])];
+  const inventoryCategoryName = product => product.categoryPath || product.categoryName || '未填品类';
+  const inventoryCellUnits = value => value == null ? '—' : Number(value).toLocaleString('zh-CN');
+  const inventoryPriceText = cents => cents == null ? '待补' : money(cents);
+  const inventoryPercentText = value => value == null ? '—' : `${Number(value).toFixed(2)}%`;
+  const inventorySummaryAmount = (cents, state) => cents != null ? money(cents) : (state && state !== 'empty' ? '待补价' : '—');
+  function inventoryLocationText(product) {
+    const parts = (product.locationBreakdown || []).map(item => `${item.locationName || (item.isUnassigned ? '未分配' : item.locationId || '货位待核')} ${inventoryCellUnits(item.physicalUnits)}`);
+    return parts.join(' / ') || '无货位';
+  }
+  function inventoryArchivedUnits(product, key) {
+    if (!product || !Object.prototype.hasOwnProperty.call(product, key)) return '不可用（快照字段缺失）';
+    return product[key] == null ? '不可用' : int(product[key]);
+  }
+  function inventoryKpi(label, value, hint = '') {
+    return `<div class="inventory-kpi"><span>${esc(label)}</span><strong>${esc(value)}</strong>${hint ? `<small>${esc(hint)}</small>` : ''}</div>`;
+  }
+  function inventoryRowsForDisplay(model, productList) {
+    let rows = [...(productList || model?.products || [])];
     if (inventoryCategoryFilter) {
-      const chainOf = categoryChainBuilder(model?.categoryTree || model?.categories || []);
+      const chainOf = categoryChainBuilder(models.inventory?.categoryTree || model?.categoryTree || model?.categories || []);
       rows = rows.filter(product => product.categoryId && chainOf(product.categoryId).includes(inventoryCategoryFilter));
     }
     if (inventoryLocationFilter === '__unassigned__') {
@@ -458,12 +484,120 @@
   function inventoryTransferForm(productOptions, transferLocationOptions) {
     return `<section class="ledger-review"><h2>货位转移</h2><p class="muted">选择商品、来源货位、目标货位和件数；只改变货位分布，不改变商品总实物数量。活动盘点中受影响商品的覆盖会重新待核。</p><form id="inventory-transfer-form" class="entry"><label>商品<select name="productId" required><option value="">选择商品</option>${productOptions}</select></label><label>来源货位<select name="fromLocationId" required>${transferLocationOptions}</select></label><label>目标货位<select name="toLocationId" required>${transferLocationOptions}</select></label><label>转移件数<input name="physicalQtyUnits" type="number" min="1" step="1" required></label><button type="submit">确认货位转移</button></form></section>`;
   }
+  function inventoryMovementRow(movement, serial) {
+    const delta = movement.deltaUnits;
+    const deltaText = delta == null ? '—' : (delta > 0 ? `+${int(delta)}` : int(delta));
+    const note = movement.reason || movement.note || '—';
+    const locationText = movement.locationName || (movement.eventType === 'manual-adjustment' ? '未分配货位' : '—');
+    return `<tr data-movement-id="${esc(movement.eventId || '')}" data-movement-type="${esc(movement.eventType || '')}"><td class="stock-check"><span class="stock-row-number">${int(serial)}</span></td><td>${esc(time(movement.createdAt))}</td><td class="code">${esc(movement.barcode || '—')}</td><td class="code">${esc(movement.skuCode || '—')}</td><td class="stock-name" title="${esc(movement.productName || '')}">${esc(movement.productName || '未命名商品')}</td><td>${esc(movement.categoryPath || movement.categoryName || '未填品类')}</td><td><span class="movement-type-chip movement-type-${esc(movement.eventType || 'other')}">${esc(movement.typeLabel || movement.eventType || '—')}</span></td><td class="num">${esc(inventoryCellUnits(movement.previousQuantityUnits))}</td><td class="num"><strong>${esc(deltaText)}</strong></td><td class="num"><strong>${esc(inventoryCellUnits(movement.newQuantityUnits))}</strong></td><td title="${esc(movement.sourceLabel || '')}">${esc(movement.sourceLabel || '—')}</td><td>${esc(locationText)}</td><td title="${esc(note)}">${esc(note)}</td></tr>`;
+  }
+  function inventoryMovementRows(model, forcedRound) {
+    const roundFilter = forcedRound || inventoryMovementRound;
+    const query = inventoryMovementQuery.toLocaleLowerCase();
+    return (model?.movements || []).filter(movement => {
+      if (inventoryMovementType && movement.eventType !== inventoryMovementType) return false;
+      if (roundFilter === '__manual__') { if (movement.sourceRoundId != null) return false; }
+      else if (roundFilter && String(movement.sourceRoundId || '') !== String(roundFilter)) return false;
+      const day = String(movement.createdAt || '').slice(0, 10);
+      if (inventoryMovementFrom && day < inventoryMovementFrom) return false;
+      if (inventoryMovementTo && day > inventoryMovementTo) return false;
+      if (query) {
+        const haystack = `${movement.productName || ''} ${movement.skuCode || ''} ${movement.barcode || ''} ${movement.categoryName || movement.categoryPath || ''} ${movement.sourceLabel || ''} ${movement.typeLabel || ''} ${movement.reason || ''} ${movement.note || ''} ${movement.locationName || ''} ${movement.productId || ''}`.toLocaleLowerCase();
+        if (!haystack.includes(query)) return false;
+      }
+      return true;
+    });
+  }
+  function inventoryMovementPager(total, first, last, pageCount) {
+    const pages = [...new Set([1, inventoryMovementPage - 1, inventoryMovementPage, inventoryMovementPage + 1, pageCount])].filter(page => page >= 1 && page <= pageCount).sort((a,b) => a-b);
+    if (pageCount <= 5) pages.splice(0, pages.length, ...Array.from({length:pageCount}, (_, index) => index + 1));
+    const pageButton = (label, target, disabled = false, current = false) => `<button type="button" data-action="inventory-movement-page" data-id="${target}" ${disabled ? 'disabled' : ''} ${current ? 'aria-current="page"' : ''}>${label}</button>`;
+    return `<div class="stock-pager"><span role="status">共 ${int(total)} 条${total ? `，显示第 ${int(first + 1)}–${int(last)} 条` : ''}</span><div class="stock-pagination" aria-label="变动记录分页"><label for="movement-page-size">每页</label><select id="movement-page-size">${[20,50,100].map(size => `<option value="${size}" ${size === inventoryMovementPageSize ? 'selected' : ''}>${size} 条</option>`).join('')}</select>${pageButton('上一页', inventoryMovementPage - 1, inventoryMovementPage === 1)}${pages.map((page,index) => (index && page > pages[index-1] + 1 ? '<span aria-hidden="true">…</span>' : '') + pageButton(page, page, false, page === inventoryMovementPage)).join('')}${pageButton('下一页', inventoryMovementPage + 1, inventoryMovementPage === pageCount)}</div></div>`;
+  }
+  function inventoryStockRow(product, serial, isHistory) {
+    const name = product.productName || '未命名商品';
+    const category = inventoryCategoryName(product);
+    const locationsText = inventoryLocationText(product);
+    const goodsType = product.goodsType || '—';
+    const attribute = product.attribute || (product.productKind === 'service' ? '服务' : product.productKind === 'unknown' ? '其他' : '实物');
+    const actualText = isHistory ? inventoryArchivedUnits(product, 'postFinishActualPhysicalUnits') : inventoryCellUnits(product.actualPhysicalUnits);
+    const previousText = isHistory ? inventoryArchivedUnits(product, 'previousActualPhysicalUnits') : '';
+    const mobile = `<div class="stock-mobile-data"><span>${esc(product.skuCode || product.productId)} · ${esc(product.barcode || '—')}</span><span>${esc(locationsText)} · 实际库存 ${esc(actualText)}</span></div>`;
+    const historyNote = isHistory ? `<small class="stock-row-note stock-history-prev">盘点前实际 ${esc(previousText)}</small>` : '';
+    return `<tr data-stock-row="${esc(product.productId)}" data-sku="${esc(product.productId)}" tabindex="-1"><td class="stock-check"><span class="stock-row-number">${int(serial)}</span></td><td class="code barcode-cell">${esc(product.barcode || '—')}</td><td class="code stock-sku-cell" title="${esc(product.skuCode || product.productId)}">${esc(product.skuCode || '—')}</td><td class="stock-name" title="${esc(name)}">${esc(name)}${mobile}${historyNote}</td><td class="stock-category-cell" title="${esc(category)}">${esc(category)}</td><td class="stock-type-cell">${esc(goodsType)}</td><td class="stock-attr-cell">${esc(attribute)}</td><td class="num stock-desktop stock-actual-cell"${isHistory ? ' title="结轮后实际"' : ''}><strong>${esc(actualText)}</strong></td><td class="num stock-price-cell">${esc(inventoryPriceText(product.retailPriceCents))}</td><td class="num stock-price-cell">${esc(inventoryPriceText(product.memberPriceCents))}</td><td class="num stock-price-cell">${esc(inventoryPriceText(product.costPriceCents))}</td><td class="stock-location-cell" title="${esc(locationsText)}">${esc(locationsText)}</td><td class="stock-note-cell" title="${esc(product.note || '—')}">${esc(product.note || '—')}</td></tr>`;
+  }
+  async function refreshInventoryBatchIfNeeded() {
+    if (!inventoryBatchId) return;
+    const batch = (models.inventory?.inventoryBatches || []).find(item => String(item.roundId) === String(inventoryBatchId));
+    if (!batch) { inventoryBatchId = ''; inventoryBatchModel = null; inventoryBatchError = ''; return; }
+    const seq = ++inventoryBatchSeq;
+    try {
+      const snapshot = await read('inventory', { roundId: inventoryBatchId });
+      if (seq !== inventoryBatchSeq) return;
+      inventoryBatchModel = snapshot;
+      inventoryBatchError = '';
+    } catch (error) {
+      if (seq !== inventoryBatchSeq) return;
+      inventoryBatchModel = null;
+      inventoryBatchError = error.message || String(error);
+    }
+  }
+  async function loadInventoryBatch(batchId) {
+    inventoryBatchId = batchId || '';
+    inventoryBatchModel = null;
+    inventoryBatchError = '';
+    inventoryPage = 1;
+    inventoryMovementPage = 1;
+    if (inventoryBatchId) await refreshInventoryBatchIfNeeded();
+    if (currentPage === 'inventory') renderCurrent();
+  }
+  function inventoryOpenPermissionDialog() {
+    const perm = models.inventory?.permission || { unlocked: false, hasPassword: false };
+    const dialog = byId('inventory-permission-dialog');
+    if (!dialog) return;
+    const title = dialog.querySelector('h2');
+    const note = dialog.querySelector('.permission-note');
+    const label = dialog.querySelector('.permission-password');
+    const input = dialog.querySelector('input[name="password"]');
+    const submit = dialog.querySelector('button[type="submit"]');
+    const lock = Boolean(perm.unlocked);
+    if (title) title.textContent = lock ? '锁定为仅查看' : '实际库存调整授权';
+    if (note) note.textContent = lock ? '锁定后手工调整及其它受保护编辑需重新输入管理密码。' : '手工调整实际库存需先授权并填写原因；密码只保存摘要，解锁后跨页共享，重启软件恢复锁定。';
+    if (label) label.hidden = lock;
+    if (input) { input.required = !lock; input.value = ''; }
+    if (submit) submit.textContent = lock ? '确认锁定' : (perm.hasPassword ? '解锁为可修改' : '设置管理密码并解锁');
+    if (!dialog.open) dialog.showModal();
+    if (!lock) input?.focus();
+  }
+  async function submitInventoryPermission(event) {
+    event.preventDefault();
+    const form = event.target;
+    const perm = models.inventory?.permission || { unlocked: false, hasPassword: false };
+    const action = perm.unlocked ? 'lock' : 'unlock';
+    const payload = { action };
+    if (action === 'unlock') {
+      const password = String(new FormData(form).get('password') || '');
+      if (password.length < 4) return feedback('管理密码至少 4 位。', true);
+      payload.password = password;
+    }
+    const successText = action === 'lock' ? '已锁定为「仅查看」。' : (perm.hasPassword ? '已授权解锁，可手工调整实际库存。' : '已设置管理密码并授权解锁。');
+    await mutate('editPermission', payload, successText);
+  }
   function renderInventory() {
     const model = models.inventory;
-    const summary = model?.summary || {};
+    const batches = model?.inventoryBatches || [];
+    if (inventoryBatchId && !batches.some(item => String(item.roundId) === String(inventoryBatchId))) {
+      inventoryBatchId = ''; inventoryBatchModel = null; inventoryBatchError = '';
+    }
+    const isHistory = Boolean(inventoryBatchId);
+    const selectedBatch = isHistory ? batches.find(item => String(item.roundId) === String(inventoryBatchId)) : null;
+    const historyModel = isHistory ? inventoryBatchModel : null;
+    const summary = isHistory ? (historyModel?.summary || {}) : (model?.summary || {});
     const locations = model?.locations || [];
-    const allProducts = model?.products || [];
-    const rows = inventoryRowsForDisplay(model);
+    const allProducts = isHistory ? (historyModel?.products || []) : (model?.products || []);
+    const liveProducts = model?.products || [];
+    const perm = model?.permission || { unlocked: false, hasPassword: false };
+    const viewMode = inventoryViewMode === 'movements' ? 'movements' : 'stock';
     const catList = model?.categoryTree || model?.categories || [];
     const chainOfInv = categoryChainBuilder(catList);
     const invL1 = catList.filter(item => !item.parentId);
@@ -473,21 +607,88 @@
     const inventoryCatRow1 = `<div class="cat-row cat-buttons" role="group" aria-label="一级分类筛选"><span class="cat-label">一级</span>${invBtn('', '全部一级', allProducts.length, 'l1')}${invL1.map(item => invBtn(item.categoryId, item.name, invCount(item.categoryId), 'l1')).join('')}<button type="button" class="quiet cat-manage-inline" data-action="cat-manage-open">管理分类</button></div>`;
     const inventoryCatRow2 = `<div class="cat-row cat-buttons" role="group" aria-label="二级分类筛选"><span class="cat-label">二级</span>${invBtn('', '全部二级', inventoryCatL1 ? invCount(inventoryCatL1) : allProducts.length, 'l2')}${invL2.map(item => invBtn(item.categoryId, item.name, invCount(item.categoryId), 'l2')).join('')}</div>`;
     const locationOptions = locations.map(location => `<option value="${esc(location.locationId)}" ${inventoryLocationFilter === location.locationId ? 'selected' : ''}>${esc(location.name)}</option>`).join('');
-    const productOptions = (model?.products || []).filter(item => item.productKind === 'physical').map(item => `<option value="${esc(item.productId)}">${esc(item.productName)} · ${esc(item.productId)}</option>`).join('');
+    const productOptions = liveProducts.filter(item => item.productKind === 'physical').map(item => `<option value="${esc(item.productId)}">${esc(item.productName)} · ${esc(item.productId)}</option>`).join('');
     const transferLocationOptions = `<option value="">选择货位</option><option value="__unassigned__">未分配货位</option>${locations.map(location => `<option value="${esc(location.locationId)}">${esc(location.name)}</option>`).join('')}`;
-    const pageCount = Math.max(1, Math.ceil(rows.length / inventoryPageSize));
+    const sourceName = isHistory ? (selectedBatch?.name || inventoryBatchId) : (summary.sourceRoundName || '尚未同步盘点');
+    const sourceDateValue = isHistory ? (selectedBatch?.finishedAt || selectedBatch?.frozenAt || null) : (summary.sourceRoundDate || null);
+    const inventorySkuCount = summary.inventorySkuCount ?? summary.totalSkus ?? 0;
+    const inventoryUnits = summary.inventoryUnits ?? 0;
+    const missingRetail = summary.missingRetailPriceSkuCount ?? 0;
+    const missingCost = summary.missingCostPriceSkuCount ?? 0;
+    const valuationHint = (missingRetail || missingCost) ? `缺零售价 ${missingRetail} 款 · 缺进货价 ${missingCost} 款` : '';
+    const valuationState = summary.valuationState || '';
+    const summaryHtml = `<div class="inventory-summary" role="group" aria-label="库存汇总">
+      ${inventoryKpi('来源盘点', sourceName, sourceDateValue ? `日期 ${time(sourceDateValue)}` : '日期 —')}
+      ${inventoryKpi('SKU 数', int(inventorySkuCount), `共 ${int(summary.totalSkus ?? 0)} 款商品`)}
+      ${inventoryKpi('件数', int(inventoryUnits), '已确认实际库存')}
+      ${inventoryKpi('零售总货值', inventorySummaryAmount(summary.retailValueCents, valuationState), valuationHint)}
+      ${inventoryKpi('进货总成本', inventorySummaryAmount(summary.costValueCents, valuationState), valuationHint)}
+      ${inventoryKpi('预计毛利', inventorySummaryAmount(summary.grossProfitCents, valuationState), '零售−成本（非实际营收）')}
+      ${inventoryKpi('预计毛利率', inventoryPercentText(summary.grossMarginPercent), valuationState === 'complete' ? '按当前实际库存估算' : valuationState === 'partial' ? '缺价待补，暂不完整' : '暂无已确认库存')}
+    </div>`;
+    const historyNotice = isHistory ? `<div class="inventory-readonly-banner" role="status">历史批次只读：正在查看冻结快照 ${esc(selectedBatch?.name || inventoryBatchId)}（${esc(time(selectedBatch?.finishedAt || selectedBatch?.frozenAt || ''))}），与 06 盘点记录共用同一份归档快照；不可修改或手工调整。</div>` : '';
+    const historyErrorNotice = isHistory && inventoryBatchError ? `<div class="inventory-readonly-banner is-error" role="alert">历史快照读取失败：${esc(inventoryBatchError)}</div>` : '';
+    const batchOptions = `<option value="">当前库存（实时）</option>${batches.map(item => `<option value="${esc(item.roundId)}" ${String(inventoryBatchId) === String(item.roundId) ? 'selected' : ''}>${esc(item.name || item.roundId)} · ${esc(time(item.finishedAt || item.frozenAt))}（历史只读）</option>`).join('')}`;
+    const viewTabs = `<div class="tab-row inventory-view-tabs" role="tablist" aria-label="库存视图">
+      <button type="button" role="tab" data-action="inventory-view" data-view="stock" aria-selected="${viewMode === 'stock'}">库存总表</button>
+      <button type="button" role="tab" data-action="inventory-view" data-view="movements" aria-selected="${viewMode === 'movements'}">库存变动记录</button>
+      <label class="filter-select" for="inventory-batch">批次<select id="inventory-batch">${batchOptions}</select></label>
+      <span class="row-stats">${isHistory ? '历史快照 · 只读' : `实时库存 · 已确认 ${int(inventorySkuCount)} 款 / ${int(inventoryUnits)} 件`}</span>
+    </div>`;
+    const stockToolbar = `<div class="filter-bar stock-filter-bar">
+      <form id="inventory-search" class="page-search" role="search"><input id="inventory-search-text" name="query" type="search" aria-label="搜索实际库存" value="${esc(filterQuery)}" placeholder="品名、款号或条码"><button type="submit">搜索</button></form>
+      <label class="filter-select" for="stock-location">货位<select id="stock-location"><option value="__all__" ${inventoryLocationFilter === '__all__' ? 'selected' : ''}>全部货位</option><option value="__unassigned__" ${inventoryLocationFilter === '__unassigned__' ? 'selected' : ''}>未分配货位</option><option value="__assigned__" ${inventoryLocationFilter === '__assigned__' ? 'selected' : ''}>已分配货位</option>${locationOptions}</select></label>
+      <label class="filter-select" for="stock-sort">排序<select id="stock-sort"><option value="default" ${inventorySortMode === 'default' ? 'selected' : ''}>默认顺序</option><option value="category" ${inventorySortMode === 'category' ? 'selected' : ''}>按品类</option><option value="large" disabled>差异最大优先 · 待接</option><option value="small" disabled>差异最小优先 · 待接</option></select></label>
+    </div>`;
+    const stockRows = inventoryRowsForDisplay(model, allProducts);
+    const pageCount = Math.max(1, Math.ceil(stockRows.length / inventoryPageSize));
     inventoryPage = Math.min(inventoryPage, pageCount);
     const first = (inventoryPage - 1) * inventoryPageSize;
-    const visible = rows.slice(first, first + inventoryPageSize);
-    const rowHtml = visible.map((product, index) => {
-      const locationsText = (product.locationBreakdown || []).map(item => `${item.locationName || (item.isUnassigned ? '未分配货位' : item.locationId || '货位待核')}：${inventoryCellUnits(item.physicalUnits)} 件`).join('、') || '无货位分配记录';
-      const category = inventoryCategoryName(product);
-      const name = product.productName || '未命名商品';
-      const kind = product.productKind === 'service' ? '服务项' : statusLabel(product);
-      return `<tr data-stock-row="${esc(product.productId)}" data-sku="${esc(product.productId)}" tabindex="-1"><td class="stock-check"><span class="stock-row-number">${int(first + index + 1)}</span></td><td class="code barcode-cell">${esc(product.barcode || '—')}</td><td class="code stock-desktop" title="${esc(product.skuCode || product.productId)}">${esc(product.skuCode || '—')}</td><td class="stock-name" title="${esc(name)}">${esc(name)}<div class="stock-mobile-data"><span>${esc(product.skuCode || product.productId)} · ${esc(product.barcode || '—')}</span><span>${esc(locationsText)} · 当前实际 ${inventoryCellUnits(product.actualPhysicalUnits)}</span></div><small class="stock-row-note">${esc(kind)} · ${esc(reviewLabel(product.reviewState))}</small></td><td class="stock-desktop" title="${esc(category)}">${esc(category)}</td><td class="stock-desktop" title="${esc(locationsText)}">${esc(locationsText)}</td><td class="num stock-desktop">${milli(product.ledgerQtyMilli)}</td><td class="num stock-desktop"><strong>${inventoryCellUnits(product.actualPhysicalUnits)}</strong></td><td class="stock-row-actions"><button type="button" class="stock-text-action" data-action="stock-transfer" data-product-id="${esc(product.productId)}">转移货位</button><button type="button" class="stock-text-action" disabled title="商品资料编辑 canonical 命令尚未接入">改信息 · 待接</button></td><td class="num stock-extra">${money(product.retailPriceCents)}</td><td class="num stock-extra" title="readModel 未提供门店会员价">待接</td><td class="num stock-extra">${money(product.costPriceCents)}</td><td class="num stock-extra" title="readModel 未提供冻结金额结果；不在 renderer 计算">待接</td></tr>`;
-    }).join('');
-    byId('inventory').innerHTML = `<div class="stock-screen-head"><h1 id="inventory-title" tabindex="-1">实际库存</h1><details class="stock-tools"><summary aria-label="更多设置">⋯ 更多 / 设置</summary><div class="stock-tools-panel"><label class="file-label is-disabled" title="导入只在账面库存页通过 canonical 预览/确认"><span>导入 Excel 表格 · 请到账面库存页</span><input type="file" accept=".xlsx,.csv,.tsv" disabled></label><button type="button" disabled title="通用工作台导出命令尚未映射">导出 Excel (.xlsx) · 待接</button><button type="button" disabled title="备份命令尚未接入">备份全部数据 (.json) · 待接</button><label class="file-label is-disabled" title="恢复命令尚未接入"><span>恢复备份 · 待接</span><input type="file" accept=".json" disabled></label><button type="button" disabled title="货位档案维护命令尚未接入">管理货位 · 待接</button><button type="button" data-action="cat-manage-open">管理分类</button><button type="button" data-action="stock-toggle-money" aria-pressed="${inventoryShowMoney}">${inventoryShowMoney ? '隐藏金额列' : '显示金额列'}</button><label class="filter-select" for="stock-sort">排序<select id="stock-sort"><option value="default" ${inventorySortMode === 'default' ? 'selected' : ''}>默认顺序</option><option value="category" ${inventorySortMode === 'category' ? 'selected' : ''}>按品类</option><option value="large" disabled>差异最大优先 · 待 readModel 排序字段</option><option value="small" disabled>差异最小优先 · 待 readModel 排序字段</option></select></label><form id="inventory-export-form" class="entry"><label>导出货位<select name="locationId"><option value="__all__">全部货位</option><option value="__unassigned__">未分配货位</option>${locations.map(location => `<option value="${esc(location.locationId)}">${esc(location.name)}</option>`).join('')}</select></label><button type="submit">按货位导出 Excel (.xlsx)</button></form><button type="button" data-action="reset-operational">手动测试清理</button><small>测试清理调用专用 operational-data 命令；不调用全库清空。此操作需二次确认。</small><div class="more-category-totals"><section class="category-totals"><div class="section-cap"><h2>按品类汇总</h2></div><p class="muted">readModel 尚未提供按品类的库存数量摘要；此处不由 renderer 汇总库存。</p></section></div><button type="button" data-export disabled title="原工作台通用导出入口尚未映射">工作台导出 · 待接</button><button type="button" data-action="backup" disabled>备份 · 待接</button><button type="button" data-action="restore" disabled>恢复 · 待接</button></div></details></div><div class="inventory-dashboard"><div class="inventory-main"><div class="filter-bar stock-filter-bar"><form id="inventory-search" class="page-search" role="search"><input id="inventory-search-text" name="query" type="search" aria-label="搜索实际库存" value="${esc(filterQuery)}" placeholder="品名、款号或条码"><button type="submit">搜索</button></form><span class="row-stats">商品 ${int(summary.totalSkus)} · 完整覆盖 ${int(summary.completeSkuCount)} · 部分覆盖 ${int(summary.partialSkuCount)} · 未分配实际 ${int(summary.unassignedPhysicalUnits)} 件</span><label class="filter-select" for="stock-location">货位<select id="stock-location"><option value="__all__" ${inventoryLocationFilter === '__all__' ? 'selected' : ''}>全部货位</option><option value="__unassigned__" ${inventoryLocationFilter === '__unassigned__' ? 'selected' : ''}>未分配货位</option><option value="__assigned__" ${inventoryLocationFilter === '__assigned__' ? 'selected' : ''}>已分配货位</option>${locationOptions}</select></label></div><div class="tab-row" role="group" aria-label="实际库存说明"><span class="cat-label">实际库存</span><span class="muted">SQLite readModel 的长期实际余额；活动轮次扫码实盘与长期实际分开。当前 readModel 未提供全店实际件数摘要。</span></div>${inventoryCatRow1}${inventoryCatRow2}<div class="table-wrap stock-table ${inventoryShowMoney ? 'show-money' : ''}" role="region" aria-label="实际库存列表" tabindex="0"><table id="stock-grid"><thead><tr><th class="stock-check">序号</th><th>条码</th><th class="stock-desktop">款号</th><th>品名</th><th class="stock-desktop">品类</th><th class="stock-desktop">货位</th><th class="stock-desktop num">账面数量</th><th class="stock-desktop num">当前实际</th><th>操作</th><th class="num stock-extra">零售价</th><th class="num stock-extra">门店会员价</th><th class="num stock-extra">进货价</th><th class="num stock-extra">实际金额</th></tr></thead><tbody>${rowHtml || `<tr><td colspan="${inventoryShowMoney ? 13 : 9}" class="empty">${allProducts.length ? '当前筛选下没有商品' : '暂无商品行；请先在账面库存页预览并确认导入。'}</td></tr>`}</tbody></table></div>${inventoryPager(rows.length, first, first + visible.length, pageCount)}</div></div><section class="ledger-review"><h2>长期实际库存调整</h2><p class="muted">按货位写入独立库存 posting；不改写活动轮次冻结账面、实盘或历史。</p><form id="inventory-adjust-form" class="entry"><label>商品<select name="productId" required><option value="">选择商品</option>${productOptions}</select></label><label>货位<select name="locationId"><option value="__unassigned__">未分配货位</option>${locationOptions}</select></label><label>增减件数<input name="deltaUnits" type="number" step="1" required></label><label>原因<input name="reason" maxlength="2000" required></label><button type="submit">保存库存修正</button></form></section>${inventoryTransferForm(productOptions, transferLocationOptions)}`;
-    byId('inventory').insertAdjacentHTML('beforeend', pendingFeatures(['原页商品资料编辑、货位管理和新增品类控件保留为待接；商品货位转移已接入 canonical transferLocation。', '差异排序、按品类数量汇总、会员价与实际金额需要 canonical readModel 字段；不在 renderer 推算。', '工作台通用导入/导出/备份/恢复入口仍禁用，导入请走账面库存页。']));
+    const visible = stockRows.slice(first, first + inventoryPageSize);
+    const rowHtml = visible.map((product, index) => inventoryStockRow(product, first + index + 1, isHistory)).join('');
+    const stockEmptyText = isHistory ? (inventoryBatchError ? '历史快照不可用。' : '该历史快照没有商品行。') : (allProducts.length ? '当前筛选下没有商品' : '暂无库存商品；导入账面或结束盘点后会同步已核对实盘。');
+    const stockTable = `<div class="table-wrap stock-table inventory-stock-table" role="region" aria-label="实际库存列表" tabindex="0">
+      <table id="stock-grid">
+        <thead><tr><th class="stock-check">序号</th><th>条码</th><th>款号</th><th>品名</th><th>品类</th><th>商品类型</th><th>属性</th><th class="num">实际库存</th><th class="num">零售价</th><th class="num">会员价</th><th class="num">进货价</th><th>货位</th><th>备注</th></tr></thead>
+        <tbody>${rowHtml || `<tr><td colspan="13" class="empty">${esc(stockEmptyText)}</td></tr>`}</tbody>
+      </table>
+    </div>${inventoryPager(stockRows.length, first, Math.min(stockRows.length, first + visible.length), pageCount)}`;
+    const movementRowsAll = inventoryMovementRows(model, isHistory ? inventoryBatchId : '');
+    const movementPageCount = Math.max(1, Math.ceil(movementRowsAll.length / inventoryMovementPageSize));
+    inventoryMovementPage = Math.min(inventoryMovementPage, movementPageCount);
+    const mFirst = (inventoryMovementPage - 1) * inventoryMovementPageSize;
+    const mVisible = movementRowsAll.slice(mFirst, mFirst + inventoryMovementPageSize);
+    const movementRowHtml = mVisible.map((movement, index) => inventoryMovementRow(movement, mFirst + index + 1)).join('');
+    const movementTypeOptions = [['','全部类型'],['round-finish-sync','盘点同步'],['manual-adjustment','人工调整'],['initial-import-reference','初始导入参考'],['restore','恢复']].map(([value, label]) => `<option value="${value}" ${inventoryMovementType === value ? 'selected' : ''}>${label}</option>`).join('');
+    const movementRoundOptions = `<option value="">全部批次</option><option value="__manual__" ${inventoryMovementRound === '__manual__' ? 'selected' : ''}>仅人工调整（无批次）</option>${batches.map(item => `<option value="${esc(item.roundId)}" ${inventoryMovementRound === item.roundId ? 'selected' : ''}>${esc(item.name || item.roundId)}</option>`).join('')}`;
+    const movementToolbar = `<div class="filter-bar stock-filter-bar inventory-movement-filters">
+      <form id="movement-search-form" class="page-search" role="search"><input id="movement-search-text" name="query" type="search" aria-label="搜索库存变动记录" value="${esc(inventoryMovementQuery)}" placeholder="品名、款号、条码、来源或原因"><button type="submit">搜索</button></form>
+      <label class="filter-select" for="movement-type">类型<select id="movement-type">${movementTypeOptions}</select></label>
+      <label class="filter-select" for="movement-round">批次<select id="movement-round" ${isHistory ? 'disabled title="历史批次已固定"' : ''}>${movementRoundOptions}</select></label>
+      <label class="filter-select" for="movement-from">从<input id="movement-from" type="date" value="${esc(inventoryMovementFrom)}"></label>
+      <label class="filter-select" for="movement-to">到<input id="movement-to" type="date" value="${esc(inventoryMovementTo)}"></label>
+      <button type="button" data-action="inventory-movement-reset">重置筛选</button>
+    </div>`;
+    const movementTable = `<div class="table-wrap stock-table inventory-movement-table" role="region" aria-label="库存变动记录列表" tabindex="0">
+      <table id="inventory-movement-grid">
+        <thead><tr><th>序号</th><th>时间</th><th>条码</th><th>款号</th><th>品名</th><th>品类</th><th>变动类型</th><th class="num">变动前</th><th class="num">变动数量</th><th class="num">变动后</th><th>来源单号</th><th>货位</th><th>原因 / 备注</th></tr></thead>
+        <tbody>${movementRowHtml || `<tr><td colspan="13" class="empty">${(model?.movements || []).length ? '当前筛选下没有变动记录。' : '暂无库存变动记录；结束盘点同步或手工调整后会在此留痕。'}</td></tr>`}</tbody>
+      </table>
+    </div>${inventoryMovementPager(movementRowsAll.length, mFirst, Math.min(movementRowsAll.length, mFirst + mVisible.length), movementPageCount)}`;
+    const productSelectOptions = liveProducts.filter(item => item.productKind === 'physical').map(item => `<option value="${esc(item.productId)}">${esc(item.productName)} · ${esc(item.productId)}</option>`).join('');
+    const authLabel = perm.unlocked ? '已授权 · 可修改' : '仅查看 · 未授权';
+    const adjustSection = isHistory ? '' : `<section class="ledger-review" id="inventory-adjust-section">
+      <div class="section-cap"><h2>手工调整实际库存</h2><span class="inventory-auth-chip${perm.unlocked ? ' is-unlocked' : ''}">${authLabel}</span><button type="button" data-action="inventory-permission-open">${perm.unlocked ? '锁定为仅查看' : (perm.hasPassword ? '输入管理密码授权' : '设置管理密码并授权')}</button></div>
+      <p class="muted">手工调整需先授权并填写原因；保存后同步写入库存余额与库存变动流水（人工调整），不改写活动轮次冻结账面与历史。</p>
+      <form id="inventory-adjust-form" class="entry"><label>商品<select name="productId" required><option value="">选择商品</option>${productSelectOptions}</select></label><label>货位<select name="locationId"><option value="__unassigned__">未分配货位</option>${locationOptions}</select></label><label>增减件数<input name="deltaUnits" type="number" step="1" required></label><label>调整原因<input name="reason" maxlength="2000" required placeholder="必填：说明调整原因"></label><button type="submit">保存调整并记流水</button></form>
+    </section>`;
+    const permissionDialog = isHistory ? '' : `<dialog id="inventory-permission-dialog"><form id="inventory-permission-form" class="ledger-edit-form"><div class="dialog-head"><h2>实际库存调整授权</h2><button type="button" data-action="ledger-dialog-close" data-id="inventory-permission-dialog">关闭</button></div><p class="muted permission-note"></p><label class="permission-password">管理密码<input name="password" type="password" minlength="4" required></label><div class="actions"><button type="submit" class="primary">解锁为可修改</button></div></form></dialog>`;
+    const tools = `<div class="stock-screen-head"><h1 id="inventory-title" tabindex="-1">实际库存</h1><details class="stock-tools"><summary aria-label="更多设置">⋯ 更多 / 设置</summary><div class="stock-tools-panel"><label class="file-label is-disabled" title="导入只在账面库存页通过 canonical 预览/确认"><span>导入 Excel 表格 · 请到账面库存页</span><input type="file" accept=".xlsx,.csv,.tsv" disabled></label><button type="button" disabled title="通用工作台导出命令尚未映射">导出 Excel (.xlsx) · 待接</button><button type="button" disabled title="备份命令尚未接入">备份全部数据 (.json) · 待接</button><label class="file-label is-disabled" title="恢复命令尚未接入"><span>恢复备份 · 待接</span><input type="file" accept=".json" disabled></label><button type="button" disabled title="货位档案维护命令尚未接入">管理货位 · 待接</button><button type="button" data-action="cat-manage-open">管理分类</button><form id="inventory-export-form" class="entry"><label>导出货位<select name="locationId"><option value="__all__">全部货位</option><option value="__unassigned__">未分配货位</option>${locations.map(location => `<option value="${esc(location.locationId)}">${esc(location.name)}</option>`).join('')}</select></label><button type="submit">按货位导出 Excel (.xlsx)</button></form><button type="button" data-action="reset-operational">手动测试清理</button><small>测试清理调用专用 operational-data 命令；不调用全库清空。此操作需二次确认。</small><button type="button" data-export disabled title="原工作台通用导出入口尚未映射">工作台导出 · 待接</button><button type="button" data-action="backup" disabled>备份 · 待接</button><button type="button" data-action="restore" disabled>恢复 · 待接</button></div></details></div>`;
+    const bodyHtml = viewMode === 'movements'
+      ? `${viewTabs}${historyNotice}${historyErrorNotice}${movementToolbar}${movementTable}`
+      : `${viewTabs}${historyNotice}${historyErrorNotice}${stockToolbar}${inventoryCatRow1}${inventoryCatRow2}${stockTable}${adjustSection}${inventoryTransferForm(productOptions, transferLocationOptions)}${permissionDialog}`;
+    byId('inventory').innerHTML = `${tools}${summaryHtml}<div class="inventory-dashboard"><div class="inventory-main">${bodyHtml}</div></div>`;
+    byId('inventory').insertAdjacentHTML('beforeend', pendingFeatures(['导入、备份、恢复、货位档案维护仍待接 canonical；导入请到账面库存页。', '金额基于服务端定点计算；缺失价格单独计数，不当零处理。', '手工调整实际库存需先授权并填写原因，变动记录只读留痕。']));
   }
   function renderScan() {
     const model = models.scan;
@@ -788,7 +989,7 @@
       const attribute = product.attribute || meta.attribute || (kind === 'service' ? '服务' : kind === 'unknown' ? '其他' : '实物');
       const memberCents = meta.memberPriceDecimal != null
         ? Math.round(Number(meta.memberPriceDecimal) * 100) : null;
-      return `<tr><td class="stock-check">${int(index + 1)}</td><td class="code">${esc(product.barcode || '—')}</td><td class="code">${esc(product.skuCode || ledger.skuCode || '—')}</td><td class="stock-name">${esc(product.productName || '未命名商品')}</td><td title="${esc(product.categoryPath || '')}">${esc(product.categoryPath || product.categoryName || ledger.sourceCategory || '未填品类')}</td><td>${esc(goodsType || '—')}</td><td>${esc(attribute || '—')}</td><td class="num">${milli(product.ledgerQtyMilli)}</td><td class="num">${product.retailPriceCents == null ? '—' : esc(money(product.retailPriceCents))}</td><td class="num">${memberCents == null ? '—' : esc(money(memberCents))}</td><td class="num">${product.costPriceCents == null ? '—' : esc(money(product.costPriceCents))}</td><td>${esc(meta.note || '')}</td></tr>`;
+      return `<tr data-product-id="${esc(product.productId)}"><td class="stock-check">${int(index + 1)}</td><td class="code">${esc(product.barcode || '—')}</td><td class="code">${esc(product.skuCode || ledger.skuCode || '—')}</td><td class="stock-name">${esc(product.productName || '未命名商品')}</td><td title="${esc(product.categoryPath || '')}">${esc(product.categoryPath || product.categoryName || ledger.sourceCategory || '未填品类')}</td><td>${esc(goodsType || '—')}</td><td>${esc(attribute || '—')}</td><td class="num">${milli(product.ledgerQtyMilli)}</td><td class="num">${product.retailPriceCents == null ? '—' : esc(money(product.retailPriceCents))}</td><td class="num">${memberCents == null ? '—' : esc(money(memberCents))}</td><td class="num">${product.costPriceCents == null ? '—' : esc(money(product.costPriceCents))}</td><td>${esc(meta.note || '')}</td></tr>`;
     }).join('');
     const columns = ['序号','条码','款号','品名','品类','商品类型','属性','账面数量','零售价','会员价','进货价','备注'];
     return `<section class="ledger-review"><h2>账面库存 · 冻结快照（只读）</h2><p class="muted">复用 04 账面库存的 12 列表格呈现；数据来自结轮归档，不读取当前主档或后续授权修改。共 ${int(products.length)} 行。</p><div class="table-wrap stock-table ledger-table"><table><thead><tr>${columns.map(col => `<th${['账面数量','零售价','会员价','进货价'].includes(col) ? ' class="num"' : ''}>${col}</th>`).join('')}</tr></thead><tbody>${rows || '<tr><td colspan="12" class="empty">冻结账面库存为空。</td></tr>'}</tbody></table></div></section>`;
@@ -1481,10 +1682,17 @@
   }
   async function adjustInventory(event) {
     event.preventDefault();
+    if (inventoryBatchId) return feedback('历史批次只读，不能手工调整实际库存。', true);
+    const perm = models.inventory?.permission || { unlocked: false, hasPassword: false };
+    if (!perm.unlocked) return feedback('当前为「仅查看」未授权，请先点「输入管理密码授权」解锁后再手工调整实际库存。', true);
     const data = new FormData(event.target), location = data.get('locationId');
+    const productId = String(data.get('productId') || '').trim();
     const deltaUnits = Number(data.get('deltaUnits'));
+    const reason = String(data.get('reason') || '').trim();
+    if (!productId) return feedback('请选择要调整的商品。', true);
     if (!Number.isSafeInteger(deltaUnits) || deltaUnits === 0) return feedback('增减件数须为非零整数。', true);
-    await mutate('adjustInventoryBalance', { productId:data.get('productId'), locationId:location === '__unassigned__' ? null : location, deltaUnits, reason:String(data.get('reason') || '').trim() }, '库存 posting 已提交；页面已从 SQLite readModel 重读。');
+    if (!reason) return feedback('请填写调整原因（必填），以便写入库存变动流水。', true);
+    await mutate('adjustInventoryBalance', { productId, locationId:location === '__unassigned__' ? null : location, deltaUnits, reason }, '库存调整已保存并写入变动流水；当前库存已从 SQLite readModel 重读。');
   }
   async function deleteArchive() {
     if (!selectedArchiveId) return;
@@ -1970,6 +2178,10 @@
     }
     if (action === 'stock-toggle-money') { inventoryShowMoney = !inventoryShowMoney; renderInventory(); return; }
     if (action === 'stock-page') { const target = Number(button.dataset.id); if (Number.isSafeInteger(target) && target > 0) { inventoryPage = target; renderInventory(); } return; }
+    if (action === 'inventory-view') { inventoryViewMode = button.dataset.view === 'movements' ? 'movements' : 'stock'; renderInventory(); return; }
+    if (action === 'inventory-permission-open') { inventoryOpenPermissionDialog(); return; }
+    if (action === 'inventory-movement-page') { const target = Number(button.dataset.id); if (Number.isSafeInteger(target) && target > 0) { inventoryMovementPage = target; renderInventory(); } return; }
+    if (action === 'inventory-movement-reset') { inventoryMovementType = ''; inventoryMovementRound = ''; inventoryMovementFrom = ''; inventoryMovementTo = ''; inventoryMovementQuery = ''; inventoryMovementPage = 1; renderInventory(); return; }
     if (['floor','inventory','scan','ledger','records','reconciliation'].includes(action)) { event.preventDefault(); void navigateAndRefresh(action); return; }
     if (action === 'archive-new') { event.preventDefault(); void navigateAndRefresh('ledger'); feedback('新一轮由账簿预览并确认后创建。'); return; }
     if (action === 'holds') { event.preventDefault(); void showHolds(); return; }
@@ -2199,11 +2411,19 @@
       renderRecords();
       return;
     }
+    if (form.id === 'inventory-permission-form') { void submitInventoryPermission(event); return; }
+    if (form.id === 'movement-search-form') {
+      event.preventDefault();
+      inventoryMovementQuery = String(new FormData(form).get('query') || '').trim();
+      inventoryMovementPage = 1;
+      renderInventory();
+      return;
+    }
     if (form.id === 'inventory-search') {
       event.preventDefault();
       filterQuery = String(new FormData(form).get('query') || '').trim();
       inventoryPage = 1;
-      void readAll().then(renderCurrent).catch(error=>feedback(`SQLite 搜索失败：${error.message}`,true));
+      void readAll().then(async () => { await refreshInventoryBatchIfNeeded(); renderCurrent(); }).catch(error=>feedback(`SQLite 搜索失败：${error.message}`,true));
     }
   }
   function onChange(event) {
@@ -2230,6 +2450,12 @@
     else if (target.id === 'stock-location') { inventoryLocationFilter = target.value || '__all__'; inventoryPage = 1; renderInventory(); }
     else if (target.id === 'stock-page-size') { const size = Number(target.value); if ([20,50,100].includes(size)) { inventoryPageSize = size; inventoryPage = 1; renderInventory(); } }
     else if (target.id === 'stock-sort' && ['default','category'].includes(target.value)) { inventorySortMode = target.value; inventoryPage = 1; renderInventory(); }
+    else if (target.id === 'inventory-batch') { void loadInventoryBatch(target.value || ''); }
+    else if (target.id === 'movement-type') { inventoryMovementType = target.value || ''; inventoryMovementPage = 1; renderInventory(); }
+    else if (target.id === 'movement-round') { inventoryMovementRound = target.value || ''; inventoryMovementPage = 1; renderInventory(); }
+    else if (target.id === 'movement-from') { inventoryMovementFrom = target.value || ''; inventoryMovementPage = 1; renderInventory(); }
+    else if (target.id === 'movement-to') { inventoryMovementTo = target.value || ''; inventoryMovementPage = 1; renderInventory(); }
+    else if (target.id === 'movement-page-size') { const size = Number(target.value); if ([20,50,100].includes(size)) { inventoryMovementPageSize = size; inventoryMovementPage = 1; renderInventory(); } }
     else if (target.dataset?.catRole === 'edit-select') { catUi.editId = target.value || ''; renderCategoryManager(false); }
     else if (target.dataset?.catRole === 'delete-select') { catUi.deleteId = target.value || ''; renderCategoryManager(true); }
     else if (target.dataset?.catRole === 'merge-select') { catUi.mergeSourceId = target.value || ''; renderCategoryManager(true); }
@@ -2341,7 +2567,7 @@
       if (currentPage === 'reconciliation') loadReconciliationFrame();
     }).catch(error => feedback(`SQLite 首次读取失败：${error.message}`, true));
     if (typeof window.shishu.onDataChanged === 'function') window.shishu.onDataChanged(() => {
-      void readAll().then(async () => { await refreshSelectedArchiveIfNeeded(); renderCurrent(); })
+      void readAll().then(async () => { await refreshSelectedArchiveIfNeeded(); await refreshInventoryBatchIfNeeded(); renderCurrent(); })
         .catch(error => feedback(`SQLite 数据已变化，但重读失败：${error.message}`, true));
     });
     renderCurrent();

@@ -188,14 +188,14 @@ test('06 授权重开：仅无活动轮时可重开最近一次；保留旧版�
   await api.finishWithReview(roundId, scopeId);
 
   const actualBefore = (await api.call('readModel', { view: 'inventory' })).data.products.map(p => [p.productId, p.actualPhysicalUnits]).sort();
-  assert.equal(new Map(actualBefore).get(productA.productId), 4, '02 实际库存保留长期余额 A=4');
-  assert.equal(new Map(actualBefore).get(productB.productId), 2, '02 实际库存保留长期余额 B=2');
+  assert.equal(new Map(actualBefore).get(productA.productId), 2, '02 实际库存按可信实盘同步 A=2（合并 02 同步口径）');
+  assert.equal(new Map(actualBefore).get(productB.productId), 0, '02 实际库存按已确认无货同步 B=0（合并 02 同步口径）');
 
   // 未解锁权限拒绝重开
   const denied = await api.call('reopenRound', { roundId }, false);
   assert.equal(denied.ok, false);
   assert.equal(denied.error.code, 'PERMISSION');
-  assert.equal((await api.call('readModel', { view: 'inventory' })).data.products.find(p => p.productId === productA.productId).actualPhysicalUnits, 4);
+  assert.equal((await api.call('readModel', { view: 'inventory' })).data.products.find(p => p.productId === productA.productId).actualPhysicalUnits, 2);
 
   await api.call('editPermission', { action: 'unlock', password: '1234' });
   const reopened = await api.call('reopenRound', { roundId });
@@ -254,7 +254,7 @@ test('06 授权重开：仅无活动轮时可重开最近一次；保留旧版�
   await api.call('finishRound', { roundId: newRoundId, source: 'reconcile', confirmed: true, confirmedScopeIds: [newRoundScopeId] });
 
   const actualAfterFinish = (await api.call('readModel', { view: 'inventory' })).data.products.map(p => [p.productId, p.actualPhysicalUnits]).sort();
-  assert.deepEqual(actualAfterFinish, actualBefore, '重开轮再次结束后按现有资格规则同步/保留 02 余额（本夹具 JD 商品位置未知，保留旧余额）');
+  assert.deepEqual(actualAfterFinish, [[productA.productId, 2], [productB.productId, 1]].sort(), '重开轮再次结束后按 02 可信实盘同步（A=2、B=补扫 1）');
 
   list = await api.records();
   assert.equal(list.rounds.length, 2);

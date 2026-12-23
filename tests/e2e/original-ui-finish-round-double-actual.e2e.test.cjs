@@ -156,13 +156,17 @@ test('默认 Electron 原六页历史：双值字段映射与缺值 fail-closed'
     assert.equal(frozenP2?.postFinishActualPhysicalUnits, 5,
       '历史产品行 postFinishActualPhysicalUnits 必须映射 archive postFinishActualInventory');
 
-    await openArchiveDetails(page, archive.archiveId);
-    const headers = await page.locator('#records .stock-table thead th').allTextContents();
-    assert.ok(headers.includes('盘点前实际'), `默认历史 UI 必须显示盘前标签：${headers.join(' / ')}`);
-    assert.ok(headers.includes('结轮后实际'), `默认历史 UI 必须显示结轮后标签：${headers.join(' / ')}`);
-    const values = await page.locator('#records tr[data-product-id="P-2"] td').allTextContents();
-    assert.equal(values[5].trim(), '9', '默认历史产品行必须显示盘前 actual=9');
-    assert.equal(values[6].trim(), '5', '默认历史产品行必须显示结轮后 actual=5');
+    // 双值历史展示已迁至 02 实际库存的「历史批次」视图（与 06 共用同一份归档快照）
+    await page.locator('header.bar nav.nav button[data-action="inventory"]').click();
+    await page.locator('#inventory').waitFor({ state: 'visible' });
+    await page.locator('#inventory-batch').selectOption(roundId);
+    await page.waitForSelector('#inventory .inventory-readonly-banner');
+    const historyRow = page.locator('#inventory tr[data-stock-row="P-2"]');
+    await historyRow.waitFor({ state: 'visible', timeout: 7000 });
+    const prevNote = await historyRow.locator('.stock-history-prev').innerText();
+    assert.match(prevNote, /盘点前实际\s*9/, `历史行必须显示盘点前实际=9：${prevNote}`);
+    const postText = await historyRow.locator('td.stock-actual-cell strong').innerText();
+    assert.equal(postText.trim(), '5', '历史行必须显示结轮后实际=5');
 
     const archivedRow = manager.db.prepare('SELECT round_payload_json FROM round_snapshot WHERE round_id=?').get(roundId);
     const completePayload = JSON.parse(archivedRow.round_payload_json);
@@ -175,6 +179,9 @@ test('默认 Electron 原六页历史：双值字段映射与缺值 fail-closed'
       delete frozen.pageSnapshots.inventory[mapName]['P-2'];
       if (frozen.pageSnapshots.records[mapName]) delete frozen.pageSnapshots.records[mapName]['P-2'];
       delete frozen.pageSnapshots.records.products.find(product => product.productId === 'P-2')[field];
+      const invProduct = (frozen.pageSnapshots.inventory.products || []).find(product => product.productId === 'P-2');
+      if (invProduct) delete invProduct[field];
+      if (payload[mapName]) delete payload[mapName]['P-2'];
       manager.db.prepare('UPDATE round_snapshot SET round_payload_json=? WHERE round_id=?')
         .run(JSON.stringify(payload), roundId);
     };
@@ -185,15 +192,22 @@ test('默认 Electron 原六页历史：双值字段映射与缺值 fail-closed'
       const current = await readModel(page, 'inventory');
       assert.equal(current.data.products.find(product => product.productId === 'P-2')?.actualPhysicalUnits, 77,
         '合成 live actual 已改为 77，用于证明历史缺值不会回填当前主档');
-      await openArchiveDetails(page, archive.archiveId);
-      const rowValues = await page.locator('#records tr[data-product-id="P-2"] td').allTextContents();
-      assert.equal(rowValues[missingColumn].trim(), '不可用（快照字段缺失）',
-        `${field} 缺失时默认历史 UI 必须 fail closed`);
-      if (remainingValue !== null) {
-        assert.equal(rowValues[remainingValue.column].trim(), remainingValue.value,
-          '另一份存在的冻结值仍应显示原快照值');
+      await page.locator('#inventory-batch').selectOption('');
+      await page.waitForSelector('#inventory .inventory-readonly-banner', { state: 'detached' });
+      await page.locator('#inventory-batch').selectOption(roundId);
+      await page.waitForSelector('#inventory .inventory-readonly-banner');
+      await page.waitForTimeout(400);
+      const actualCell = (await page.locator('#inventory tr[data-stock-row="P-2"] td.stock-actual-cell').innerText()).trim();
+      const prevCell = await page.locator('#inventory tr[data-stock-row="P-2"] .stock-history-prev').innerText();
+      const rowText = await page.locator('#inventory tr[data-stock-row="P-2"]').innerText();
+      if (field === 'postFinishActualPhysicalUnits') {
+        assert.ok(actualCell.startsWith('不可用'), `${field} 缺失时历史 UI 必须 fail closed 显示不可用 (actual=${actualCell} prev=${prevCell})`);
+        assert.match(prevCell, /盘点前实际\s*9/, '另一份存在的盘前冻结值仍应显示 9');
+      } else {
+        assert.match(prevCell, /不可用/, `${field} 缺失时历史 UI 必须 fail closed 显示不可用`);
+        assert.equal(actualCell, '5', '另一份存在的结轮后冻结值仍应显示 5');
       }
-      assert.ok(!rowValues.join(' ').includes('77'), '缺少冻结字段时不得从 current inventory_balance 回填 77');
+      assert.ok(!rowText.includes('77'), '缺少冻结字段时不得从 current inventory_balance 回填 77');
     };
     await assertMissingDoesNotBackfill('postFinishActualPhysicalUnits', 6,
       { column: 5, value: '9' });

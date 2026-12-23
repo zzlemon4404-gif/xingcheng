@@ -930,18 +930,27 @@ function prepareFinishRound(round, currentBalances = {}, { confirmedScopeIds, co
     const rowCurrentReview = row.reviewStatus === 'reviewed' && row.reviewBasisFingerprint === basisFingerprint(round, productId);
     const noPendingBusiness = pendingMovements(round, productId).length === 0;
     const allLocationsCovered = coverageState(round, product).complete;
+    // PRD §8：结束盘点 → 02 只同步“已核对可信实盘”，未确认项保留原值。
+    // 已知货位商品：全部货位覆盖 + 审核通过；JD 导入等 locationKnowledge=unknown 商品：
+    // 以 05 核对记录（reviews 已核）或授权实盘确认（reconcileItems.physicalConfirmed）为准。
+    const locationKnown = product.locationKnowledge === 'known';
+    const reconcileItem = (round.reconcileItems || {})[productId] || {};
+    const reconcileTrusted = rowCurrentReview || reconcileItem.physicalConfirmed === true;
+    const trustedPhysical = locationKnown ? allLocationsCovered && rowCurrentReview : reconcileTrusted;
     const canSync = inProductScope(round, productId) && product.productKind === 'physical' &&
-      product.identityStatus === 'verified' && product.locationKnowledge === 'known' && allLocationsCovered &&
-      row.physicalQtyUnits !== null && rowCurrentReview && noPendingBusiness && scopesConfirmed;
+      product.identityStatus === 'verified' && trustedPhysical &&
+      row.physicalQtyUnits !== null && noPendingBusiness && scopesConfirmed;
     if (canSync) {
       nextBalances[productId] = { physicalQtyUnits: row.physicalQtyUnits, state: 'confirmed',
         sourceRoundId: round.roundId, updatedAt: iso(now(), 'updatedAt') };
       sync.push({ productId, action: 'update', physicalQtyUnits: row.physicalQtyUnits });
     } else {
       const reason = !inProductScope(round, productId) ? 'not-in-scope' :
-        !product.locationKnowledge || product.locationKnowledge !== 'known' ? 'location-knowledge-unconfirmed' :
-        !allLocationsCovered ? row.coverage : !noPendingBusiness ? 'unverified-movement' :
-        !scopesConfirmed ? 'scope-not-confirmed' : !rowCurrentReview ? 'not-reviewed-or-stale' : 'not-eligible';
+        !noPendingBusiness ? 'unverified-movement' :
+        !scopesConfirmed ? 'scope-not-confirmed' :
+        row.physicalQtyUnits === null ? 'not-counted' :
+        locationKnown ? (!allLocationsCovered ? row.coverage : !rowCurrentReview ? 'not-reviewed-or-stale' : 'not-eligible') :
+        !reconcileTrusted ? 'not-reviewed-or-stale' : 'not-eligible';
       sync.push({ productId, action: 'preserve-previous', previous: deepClone(currentBalances[productId] ?? null), reason });
       preserve.push(productId);
     }

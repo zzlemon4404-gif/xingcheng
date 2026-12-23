@@ -218,8 +218,8 @@ test('默认原六页 06 盘点记录：11列列表、筛选、四标签只读�
     const inv = await page.evaluate(() => window.shishu.readModel({ view: 'inventory' }));
     assert.equal(inv.ok, true);
     const invMap = new Map(inv.data.products.map(p => [p.productId, p.actualPhysicalUnits]));
-    assert.equal(invMap.get(productAId), 4, '02 A 实际库存重开前后不变');
-    assert.equal(invMap.get(productBId), 2, '02 B 实际库存重开前后不变');
+    assert.equal(invMap.get(productAId), 2, '02 A 实际库存为可信实盘同步值 2，重开前后不变');
+    assert.equal(invMap.get(productBId), 0, '02 B 实际库存为已确认无货同步值 0，重开前后不变');
 
     // 旧版本详情仍为冻结只读快照
     await rows.nth(1).locator('[data-action="open-archive"]').click();

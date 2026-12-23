@@ -14,7 +14,7 @@ const { CommandError } = require('../main/errors');
 const { createArchiveService } = require('../main/archive-service');
 const { createTestResetService } = require('../main/test-reset-service');
 const { UNASSIGNED_LOCATION_ID, createLocationService } = require('../main/location-service');
-const { liveInventoryReadModel } = require('./live-inventory');
+const { liveInventoryReadModel, listInventoryMovements, listVisibleInventoryBatches } = require('./live-inventory');
 const { buildRoundArchiveSnapshot, normalizeArchiveSnapshot, filterArchivePage } = require('./archive-snapshot');
 const ScanFlow = require('./scan-flow');
 const CategoryService = require('./category-service');
@@ -600,6 +600,11 @@ function applyUnifiedCategoryProjection(result, database) {
     const info = item.categoryId ? pathMap.get(item.categoryId) : null;
     item.categoryPath = info ? info.path : null;
   }
+  for (const movement of result.movements || []) {
+    const info = movement.categoryId ? pathMap.get(movement.categoryId) : null;
+    movement.categoryPath = info ? info.path : null;
+    if (info) movement.categoryName = info.path;
+  }
   if (result.view === 'ledger') {
     result.categoryChangeLogs = database.prepare(`SELECT id, category_id AS categoryId, action, summary, details_json AS detailsJson, created_at AS createdAt
       FROM category_change_log ORDER BY id DESC LIMIT 30`).all().map(row => ({ ...row, details: parseJson(row.detailsJson, {}) }));
@@ -726,6 +731,10 @@ function createDomainServices({ databaseManager, permissionService }) {
       const f = payload.filters || {};
       const live = liveInventoryReadModel({ db: database, round: activeRound, Inventory, filters: { ...f, categoryId: undefined, categoryPath: undefined } });
       if (live && live.ok !== false) {
+        live.permission = permissionService ? permissionService.status() : { unlocked: true, hasPassword: false };
+        // 02 变动流水与批次列表属于实时读模型；归档快照只冻结 inventory 页本身。
+        live.movements = listInventoryMovements(database, f);
+        live.inventoryBatches = listVisibleInventoryBatches(database);
         applyUnifiedCategoryProjection(live, database);
         if (f.categoryId || f.categoryPath) {
           const list = CategoryService.listActiveCategories(database);
@@ -976,12 +985,13 @@ function createDomainServices({ databaseManager, permissionService }) {
       VALUES(?,?,'confirmed',NULL,NULL,?,?,NULL)
       ON CONFLICT(product_id) DO UPDATE SET quantity_units=excluded.quantity_units,state='confirmed',source_round_id=NULL,source_snapshot_id=NULL,confirmed_at=excluded.confirmed_at,updated_at=excluded.updated_at,pending_reason=NULL`)
       .run(payload.productId, total, isoNow(context), isoNow(context));
-    const eventId = context.createId();
+    const adjustmentEventId = context.createId();
+    const balanceEventId = context.createId();
     database.prepare(`INSERT INTO stock_adjustment_event(event_id,request_id,product_id,location_id,delta_units,previous_quantity_units,new_quantity_units,reason,created_at)
-      VALUES(?,?,?,?,?,?,?,?,?)`).run(eventId, payload.requestId, payload.productId, payload.locationId ?? null, payload.deltaUnits, before, after, payload.reason, isoNow(context));
+      VALUES(?,?,?,?,?,?,?,?,?)`).run(adjustmentEventId, payload.requestId, payload.productId, payload.locationId ?? null, payload.deltaUnits, before, after, payload.reason, isoNow(context));
     database.prepare(`INSERT INTO inventory_balance_event(balance_event_id,product_id,previous_quantity_units,new_quantity_units,event_type,request_id,created_at,details_json)
-      VALUES(?,?,?,?,'manual-adjustment',?,?,?)`).run(context.createId(), payload.productId, oldBalance, total, payload.requestId, isoNow(context), json({ locationId: payload.locationId ?? null, reason: payload.reason, deltaUnits: payload.deltaUnits }));
-    return { balanceEventId: eventId, productId: payload.productId, locationId: payload.locationId ?? null, physicalQtyUnits: total };
+      VALUES(?,?,?,?,'manual-adjustment',?,?,?)`).run(balanceEventId, payload.productId, oldBalance, total, payload.requestId, isoNow(context), json({ locationId: payload.locationId ?? null, reason: payload.reason, deltaUnits: payload.deltaUnits }));
+    return { balanceEventId, adjustmentEventId, productId: payload.productId, locationId: payload.locationId ?? null, physicalQtyUnits: total };
   }
   function updateProduct(payload, context) {
     assertWrite('updateProduct');
