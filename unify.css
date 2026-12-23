@@ -1601,3 +1601,19 @@ body > .bar .nav button.nav-clear:hover,#desktop > header nav button.nav-clear:h
 .table-wrap td .muted, .table-wrap td small, .table-wrap td span { line-height: 1.25; }
 #scanner table td, #scanner table th { padding: 4px 5px !important; line-height: 1.25 !important; }
 .table-wrap td.num, .table-wrap th.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* 03 流水表列宽定版（#scanner 实际容器；旧 #scan 选择器是死规则，已废弃） */
+#scanner .scan-table{width:100%!important;table-layout:fixed!important}
+#scanner .scan-table th:nth-child(1){width:44px!important}
+#scanner .scan-table th:nth-child(2){width:110px!important}
+#scanner .scan-table th:nth-child(3){width:70px!important}
+#scanner .scan-table th:nth-child(4){width:auto!important}
+#scanner .scan-table th:nth-child(5){width:110px!important}
+#scanner .scan-table th:nth-child(6),#scanner .scan-table th:nth-child(7),#scanner .scan-table th:nth-child(8){width:58px!important}
+#scanner .scan-table th:nth-child(9){width:62px!important}
+#scanner .scan-table th:nth-child(10),#scanner .scan-table th:nth-child(11){width:64px!important}
+#scanner .scan-table th:nth-child(12){width:66px!important}
+#scanner .scan-table th:nth-child(13){width:104px!important}
+#scanner .scan-table th:nth-child(14){width:96px!important}
+#scanner .scan-table th:nth-child(15){width:76px!important}
+#scanner .scan-table td{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
