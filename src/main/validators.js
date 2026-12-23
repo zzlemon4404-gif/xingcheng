@@ -42,6 +42,7 @@ const FIELDS = Object.freeze({
   adjustInventoryBalance: [...MUTATION_FIELDS, 'productId', 'locationId', 'deltaUnits', 'reason'],
   exportReport: [...MUTATION_FIELDS, 'kind', 'roundId', 'locationId', 'scope', 'filters', 'confirmed'],
   deleteArchive: [...MUTATION_FIELDS, 'archiveId', 'confirmed'],
+  reopenRound: [...MUTATION_FIELDS, 'roundId'],
   resetOperationalData: [...MUTATION_FIELDS, 'confirmed'],
   createBackup: [...MUTATION_FIELDS, 'confirmed'],
   restoreBackup: [...MUTATION_FIELDS, 'fileName', 'fileData', 'confirmed']
@@ -361,6 +362,9 @@ function validateCommandPayload(command, payload) {
     case 'deleteArchive':
       requiredString(payload.archiveId, 'archiveId', { max: 200 });
       if (payload.confirmed !== true) fail('删除历史归档前需要确认。', 'confirmed');
+      break;
+    case 'reopenRound':
+      requiredString(payload.roundId, 'roundId', { max: 200 });
       break;
     case 'resetOperationalData':
       if (payload.confirmed !== true) fail('执行测试清理前需要确认。', 'confirmed');

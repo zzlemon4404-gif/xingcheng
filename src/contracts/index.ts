@@ -35,7 +35,7 @@ const runtime_COMMAND_NAMES = [
   'readModel', 'readRound', 'previewLedger', 'commitLedger', 'pauseRound', 'resumeRound', 'voidRound', 'scan', 'adjustCount',
   'transferLocation', 'recordMovement', 'updateProduct', 'updateCategory', 'updateNote', 'recordServiceCount',
   'createHold', 'resolveHold', 'reviewItem', 'resolveUnmatched', 'finishRound', 'adjustInventoryBalance', 'exportReport',
-  'deleteArchive', 'resetOperationalData', 'createBackup', 'restoreBackup', 'editLedger', 'editPermission', 'skipLedgerIssue',
+  'deleteArchive', 'reopenRound', 'resetOperationalData', 'createBackup', 'restoreBackup', 'editLedger', 'editPermission', 'skipLedgerIssue',
   'scanEntry', 'editScanEntry', 'deleteScanEntry', 'restoreScanEntry'
 ] as const;
 export declare const COMMAND_NAMES: typeof runtime_COMMAND_NAMES;
@@ -66,6 +66,7 @@ const runtime_COMMAND_MODES = {
   adjustInventoryBalance: 'mutation',
   exportReport: 'side-effect',
   deleteArchive: 'mutation',
+  reopenRound: 'mutation',
   resetOperationalData: 'mutation',
   createBackup: 'side-effect',
   restoreBackup: 'replacement',
@@ -103,6 +104,7 @@ const runtime_IPC_CHANNELS = {
   adjustInventoryBalance: 'shishu:adjustInventoryBalance',
   exportReport: 'shishu:exportReport',
   deleteArchive: 'shishu:deleteArchive',
+  reopenRound: 'shishu:reopenRound',
   resetOperationalData: 'shishu:resetOperationalData',
   createBackup: 'shishu:createBackup',
   restoreBackup: 'shishu:restoreBackup',
@@ -138,6 +140,7 @@ const runtime_AFFECTED_VIEWS_BY_COMMAND: Record<CommandName, readonly ViewKey[]>
   finishRound: ['workbench', 'inventory', 'scan', 'ledger', 'reconcile', 'records'],
   adjustInventoryBalance: ['inventory', 'workbench', 'records'],
   deleteArchive: ['records'],
+  reopenRound: ['workbench', 'inventory', 'scan', 'ledger', 'reconcile', 'records'],
   resetOperationalData: ['workbench', 'inventory', 'scan', 'ledger', 'reconcile', 'records'],
   exportReport: [], createBackup: [],
   restoreBackup: ['workbench', 'inventory', 'scan', 'ledger', 'reconcile', 'records'],
@@ -161,7 +164,7 @@ const runtime_REASON_CODE_BY_COMMAND: Record<CommandName, string> = {
   recordServiceCount: 'service_count_recorded', createHold: 'hold_created',
   resolveHold: 'hold_resolved', reviewItem: 'item_reviewed', resolveUnmatched: 'unmatched_resolved',
   finishRound: 'round_finished', adjustInventoryBalance: 'inventory_balance_adjusted',
-  exportReport: 'report_exported', deleteArchive: 'archive_deleted', resetOperationalData: 'operational_data_reset',
+  exportReport: 'report_exported', deleteArchive: 'archive_deleted', reopenRound: 'round_reopened', resetOperationalData: 'operational_data_reset',
   createBackup: 'backup_created', restoreBackup: 'backup_restored',
   editLedger: 'ledger_edited', editPermission: 'permission_changed', skipLedgerIssue: 'ledger_issue_skipped',
   scanEntry: 'scan_entry_created', editScanEntry: 'scan_entry_edited',
@@ -538,6 +541,8 @@ export interface FinishRoundResult {
 }
 export interface DeleteArchiveRequest extends MutationRequest { archiveId: EntityId; confirmed: true; }
 export interface DeleteArchiveResult { archiveId: EntityId; removedFromHistory: true; }
+export interface ReopenRoundRequest extends MutationRequest { roundId: EntityId; }
+export interface ReopenRoundResult { roundId: EntityId; reopenedFromRoundId: EntityId; roundName: string; state: 'open'; version: number; }
 export interface ResetOperationalDataRequest extends MutationRequest { confirmed: true; }
 export interface ResetOperationalDataResult {
   reset: true;
@@ -604,6 +609,7 @@ export interface ShishuApi {
   adjustInventoryBalance(request: AdjustInventoryBalanceRequest): Promise<CommandResult<unknown>>;
   exportReport(request: ExportReportRequest): Promise<CommandResult<ExportReportResult>>;
   deleteArchive(request: DeleteArchiveRequest): Promise<CommandResult<DeleteArchiveResult>>;
+  reopenRound(request: ReopenRoundRequest): Promise<CommandResult<ReopenRoundResult>>;
   resetOperationalData(request: ResetOperationalDataRequest): Promise<CommandResult<ResetOperationalDataResult>>;
   createBackup(request: CreateBackupRequest): Promise<CommandResult<ExportReportResult>>;
   restoreBackup(request: RestoreBackupRequest): Promise<CommandResult<unknown>>;

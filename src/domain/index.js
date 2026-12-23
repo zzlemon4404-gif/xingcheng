@@ -19,6 +19,7 @@ const { buildRoundArchiveSnapshot, normalizeArchiveSnapshot, filterArchivePage }
 const ScanFlow = require('./scan-flow');
 const CategoryService = require('./category-service');
 const Reconcile = require('./reconcile');
+const Records = require('./records');
 
 const EMPTY_SUMMARY = Object.freeze({
   totalSkus: 0, physicalSkus: 0, serviceSkus: 0, unknownBarcodeEvents: 0,
@@ -68,11 +69,7 @@ function emptyReadModel(db, view, filters = {}) {
     categories: activeCats.map(item => ({ ...item })), categoryTree: activeCats.map(item => ({ ...item })),
     locations: db.prepare("SELECT location_id AS locationId, name, location_type AS locationType, scene_ref AS sceneRef FROM location WHERE is_active = 1 AND location_type != 'unassigned' ORDER BY name").all(),
     availableScopes: [], coverageByLocation: [], availableActions: ['commitLedger'], filtersApplied: { ...filters },
-    ...(view === 'records' ? { availableArchives: db.prepare(`SELECT archive_id AS roundId, round_name AS name,
-      frozen_revision AS frozenRevision, frozen_at AS frozenAt, summary_json AS summaryJson
-      FROM visible_round_archive ORDER BY frozen_at DESC, archive_id DESC`).all().map(item => ({
-      ...item, summary: parseJson(item.summaryJson, {})
-    })) } : {})
+    ...(view === 'records' ? { availableArchives: Records.legacyArchiveEntries(db) } : {})
   };
   return view === 'reconcile' ? Reconcile.decorateEmptyReconcile(base) : base;
 }
@@ -708,6 +705,19 @@ function createDomainServices({ databaseManager, permissionService }) {
   }
   function readModel(payload) {
     const database = db();
+    if (payload.view === 'records' && !payload.roundId) {
+      const filters = payload.filters || {};
+      const list = Records.buildRecordsList(database, { loadRound, filters });
+      const base = emptyReadModel(database, 'records', filters);
+      base.permission = permissionService ? permissionService.status() : { unlocked: true, hasPassword: false };
+      base.round = list.activeRound ? { roundId: list.activeRound.roundId, name: list.activeRound.name, state: list.activeRound.state, startedAt: list.activeRound.startedAt } : null;
+      base.availableArchives = Records.legacyArchiveEntries(database);
+      base.rounds = list.rounds;
+      base.records = list.rounds;
+      base.activeRoundId = list.activeRoundId;
+      base.reopenableRoundId = list.reopenableRoundId;
+      return base;
+    }
     const row = payload.roundId ? roundRow(database, payload.roundId) : payload.view === 'records'
       ? (latestVisibleArchive(database) && roundRow(database, latestVisibleArchive(database).round_id))
       : roundRow(database);
@@ -747,11 +757,7 @@ function createDomainServices({ databaseManager, permissionService }) {
       result.archiveSnapshot = structuredClone(round.archiveSnapshot);
       if (payload.view === 'records') {
         result.frozenRows = structuredClone(round.archiveSnapshot.pageSnapshots.records.rows || []);
-        result.availableArchives = database.prepare(`SELECT archive_id AS roundId, round_name AS name,
-          frozen_revision AS frozenRevision, frozen_at AS frozenAt, summary_json AS summaryJson
-          FROM visible_round_archive ORDER BY frozen_at DESC, archive_id DESC`).all().map(item => ({
-          ...item, summary: parseJson(item.summaryJson, {})
-        }));
+        result.availableArchives = Records.legacyArchiveEntries(database);
       }
       return result;
     }
@@ -1192,6 +1198,11 @@ function createDomainServices({ databaseManager, permissionService }) {
       .run(id, payload.scopeType, payload.scopeId, payload.noteText, payload.requestId, isoNow(context), payload.supersedesNoteId ?? null);
     return { noteId: id, scopeType: payload.scopeType, scopeId: payload.scopeId };
   }
+  function reopenRound(payload, context) {
+    assertWrite('reopenRound');
+    const database = db();
+    return Records.reopenArchivedRound(database, payload, context, { loadRound, persistRoundState, balancesForRound });
+  }
   async function exportReport(payload, context) {
     const database = db();
     let output, fileName;
@@ -1218,7 +1229,7 @@ function createDomainServices({ databaseManager, permissionService }) {
       fileName = `拾数盘点-账簿-${new Date().toISOString().slice(0,10)}.csv`;
     } else {
       const round = loadRound(database, payload.roundId) || activeRoundOrFail(database, null);
-      const report = buildReport(round, { kind: payload.kind, filters: payload.filters || {} });
+      const report = buildReport(round, { kind: payload.kind, filters: payload.filters || {}, scope: payload.scope || {} });
       output = Buffer.from(await createExcelBuffer(report));
       fileName = `拾数盘点-${payload.kind === 'round-workbook' ? '轮次明细' : '轮次总结'}-${round.roundId}.xlsx`;
     }
@@ -1243,7 +1254,7 @@ function createDomainServices({ databaseManager, permissionService }) {
     reviewItem: roundCommand('reviewItem'), resolveUnmatched: roundCommand('resolveUnmatched'),
     finishRound: roundCommand('finishRound'), adjustInventoryBalance, updateProduct, updateCategory, updateNote, editLedger, skipLedgerIssue,
     scanEntry, editScanEntry, deleteScanEntry, restoreScanEntry,
-    exportReport, deleteArchive: archive.deleteArchive, resetOperationalData: reset.resetOperationalData
+    exportReport, deleteArchive: archive.deleteArchive, reopenRound, resetOperationalData: reset.resetOperationalData
   });
 }
 function csvForLedger(rows) {
