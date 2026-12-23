@@ -1425,16 +1425,17 @@ body > .bar .nav button.nav-clear:hover,#desktop > header nav button.nav-clear:h
 #records .records-filters .page-search{display:flex;gap:6px;align-items:center;margin:0;flex:1 1 260px;min-width:220px}
 #records .records-filters .row-stats{margin-left:auto;color:var(--muted);font-size:12.5px;white-space:nowrap}
 #records .round-list-table.records-11col{overflow-x:auto;max-width:100%}
-#records .round-list-table.records-11col table{min-width:1310px!important;width:100%!important}
-#records .round-list-table.records-11col th,#records .round-list-table.records-11col td{padding:8px 7px!important;vertical-align:middle}
-#records .round-list-table.records-11col th:nth-child(1){width:150px!important;min-width:140px!important;text-align:left!important}
-#records .round-list-table.records-11col th:nth-child(2){width:92px!important;min-width:88px!important}
-#records .round-list-table.records-11col th:nth-child(3){width:236px!important;min-width:210px!important}
-#records .round-list-table.records-11col th:nth-child(4){width:72px!important;min-width:68px!important}
-#records .round-list-table.records-11col th:nth-child(5),#records .round-list-table.records-11col th:nth-child(8){width:68px!important;min-width:62px!important}
-#records .round-list-table.records-11col th:nth-child(6),#records .round-list-table.records-11col th:nth-child(7){width:76px!important;min-width:70px!important}
-#records .round-list-table.records-11col th:nth-child(9),#records .round-list-table.records-11col th:nth-child(10){width:122px!important;min-width:112px!important}
-#records .round-list-table.records-11col th:nth-child(11){width:250px!important;min-width:232px!important;text-align:left!important}
+#records .round-list-table.records-11col table{min-width:0!important;width:100%!important;table-layout:fixed!important}
+#records .round-list-table.records-11col th,#records .round-list-table.records-11col td{padding:4px 7px!important;vertical-align:middle}
+#records .round-list-table.records-11col th:nth-child(1){width:auto!important;text-align:left!important}
+#records .round-list-table.records-11col th:nth-child(2){width:92px!important}
+#records .round-list-table.records-11col th:nth-child(3){width:62px!important}
+#records .round-list-table.records-11col th:nth-child(4){width:66px!important}
+#records .round-list-table.records-11col th:nth-child(5){width:72px!important}
+#records .round-list-table.records-11col th:nth-child(6),#records .round-list-table.records-11col th:nth-child(7){width:72px!important}
+#records .round-list-table.records-11col th:nth-child(8){width:62px!important}
+#records .round-list-table.records-11col th:nth-child(9),#records .round-list-table.records-11col th:nth-child(10){width:98px!important}
+#records .round-list-table.records-11col th:nth-child(11){width:162px!important;text-align:left!important}
 #records .round-list-table.records-11col th:last-child{position:sticky;right:0;z-index:2;background:#111!important}
 #records .round-list-table.records-11col td.record-actions{position:sticky;right:0;z-index:1;background:#fff!important;box-shadow:-6px 0 8px -8px rgba(0,0,0,.28)}
 #records .round-list-table.records-11col tr:hover td.record-actions{background:#fff!important}
