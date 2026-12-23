@@ -17,6 +17,7 @@ const { UNASSIGNED_LOCATION_ID, createLocationService } = require('../main/locat
 const { liveInventoryReadModel } = require('./live-inventory');
 const { buildRoundArchiveSnapshot, normalizeArchiveSnapshot, filterArchivePage } = require('./archive-snapshot');
 const ScanFlow = require('./scan-flow');
+const CategoryService = require('./category-service');
 
 const EMPTY_SUMMARY = Object.freeze({
   totalSkus: 0, physicalSkus: 0, serviceSkus: 0, unknownBarcodeEvents: 0,
@@ -60,9 +61,10 @@ function applyCategoryKeywordRules(db, now) {
   return { matched, conflicts };
 }
 function emptyReadModel(db, view, filters = {}) {
+  const activeCats = CategoryService.listActiveCategories(db).map(({ categoryId, name, parentId, sortOrder, path }) => ({ categoryId, name, parentId, sortOrder, path }));
   return {
     view, round: null, summary: { ...EMPTY_SUMMARY }, products: [],
-    categories: db.prepare('SELECT category_id AS categoryId, name, sort_order AS sortOrder FROM category WHERE is_active = 1 ORDER BY sort_order, name').all(),
+    categories: activeCats.map(item => ({ ...item })), categoryTree: activeCats.map(item => ({ ...item })),
     locations: db.prepare("SELECT location_id AS locationId, name, location_type AS locationType, scene_ref AS sceneRef FROM location WHERE is_active = 1 AND location_type != 'unassigned' ORDER BY name").all(),
     availableScopes: [], coverageByLocation: [], availableActions: ['commitLedger'], filtersApplied: { ...filters },
     ...(view === 'records' ? { availableArchives: db.prepare(`SELECT archive_id AS roundId, round_name AS name,
@@ -578,6 +580,34 @@ async function stockExcelBuffer(rows, selectedLocationName) {
   return Buffer.from(await workbook.xlsx.writeBuffer());
 }
 
+// 活动态统一分类投影：顺序、parentId、路径全部来自 SQLite 分类表；历史归档分支不走这里。
+function applyUnifiedCategoryProjection(result, database) {
+  if (!result || result.ok === false) return result;
+  const list = CategoryService.listActiveCategories(database);
+  const pathMap = CategoryService.pathOfRows(list);
+  result.categories = list.map(({ categoryId, name, parentId, sortOrder, path }) => ({ categoryId, name, parentId, sortOrder, path }));
+  result.categoryTree = list.map(item => ({ ...item }));
+  for (const product of result.products || []) {
+    const info = product.categoryId ? pathMap.get(product.categoryId) : null;
+    product.categoryPath = info ? info.path : null;
+    if (info) product.categoryName = info.path;
+    else if (!product.categoryId) product.categoryName = null;
+  }
+  for (const entry of result.scanFlow || []) {
+    const info = entry.categoryId ? pathMap.get(entry.categoryId) : null;
+    entry.categoryPath = info ? info.path : null;
+  }
+  for (const item of result.ledgerItems || []) {
+    const info = item.categoryId ? pathMap.get(item.categoryId) : null;
+    item.categoryPath = info ? info.path : null;
+  }
+  if (result.view === 'ledger') {
+    result.categoryChangeLogs = database.prepare(`SELECT id, category_id AS categoryId, action, summary, details_json AS detailsJson, created_at AS createdAt
+      FROM category_change_log ORDER BY id DESC LIMIT 30`).all().map(row => ({ ...row, details: parseJson(row.detailsJson, {}) }));
+  }
+  return result;
+}
+
 function createDomainServices({ databaseManager, permissionService }) {
   const previews = new Map();
   const archive = createArchiveService();
@@ -681,9 +711,24 @@ function createDomainServices({ databaseManager, permissionService }) {
       : roundRow(database);
     if (payload.view === 'inventory' && !payload.roundId) {
       const activeRound = row ? loadRound(database, row.round_id) : null;
-      return liveInventoryReadModel({ db: database, round: activeRound, Inventory, filters: payload.filters || {} });
+      const f = payload.filters || {};
+      const live = liveInventoryReadModel({ db: database, round: activeRound, Inventory, filters: { ...f, categoryId: undefined, categoryPath: undefined } });
+      if (live && live.ok !== false) {
+        applyUnifiedCategoryProjection(live, database);
+        if (f.categoryId || f.categoryPath) {
+          const list = CategoryService.listActiveCategories(database);
+          const chainMap = new Map(list.map(item => [item.categoryId, CategoryService.pathOfRows(list).get(item.categoryId)?.chain || [item.categoryId]]));
+          live.products = (live.products || []).filter(p => (!f.categoryId || (p.categoryId && (chainMap.get(p.categoryId) || []).includes(f.categoryId))) && (!f.categoryPath || p.categoryPath === f.categoryPath));
+        }
+      }
+      return live;
     }
-    if (!row) return emptyReadModel(database, payload.view, payload.filters || {});
+    if (!row) {
+      const empty = emptyReadModel(database, payload.view, payload.filters || {});
+      empty.permission = permissionService ? permissionService.status() : { unlocked: true, hasPassword: false };
+      if (payload.view === 'ledger') empty.categoryChangeLogs = database.prepare(`SELECT id, category_id AS categoryId, action, summary, details_json AS detailsJson, created_at AS createdAt FROM category_change_log ORDER BY id DESC LIMIT 30`).all().map(item => ({ ...item, details: parseJson(item.detailsJson, {}) }));
+      return empty;
+    }
     const round = loadRound(database, row.round_id);
     if (!round) return emptyReadModel(database, payload.view, payload.filters || {});
     const filters = payload.filters || {};
@@ -719,6 +764,7 @@ function createDomainServices({ databaseManager, permissionService }) {
       };
     }
     if (payload.view === 'reconcile') ScanFlow.decorateReconcileModel(result, database, round, scanHelpers);
+    applyUnifiedCategoryProjection(result, database);
     return result;
   }
   function readRound(payload) {
@@ -952,67 +998,10 @@ function createDomainServices({ databaseManager, permissionService }) {
     assertWrite('updateCategory');
     const database = db();
     const now = isoNow(context);
-    if (payload.action === 'create') {
-      if (payload.parentId && !database.prepare('SELECT 1 FROM category WHERE category_id=? AND is_active=1').get(payload.parentId)) {
-        throw new CommandError('NOT_FOUND', '上级分类不存在。', { field: 'parentId', retryable: false });
-      }
-      const dup = database.prepare('SELECT 1 FROM category WHERE name=? AND COALESCE(parent_id,\'\')=? AND is_active=1').get(payload.name, payload.parentId ?? '');
-      if (dup) throw new CommandError('CONFLICT', '同级分类名称已存在。', { field: 'name', retryable: false });
-      const categoryId = `CAT-${context.createId()}`;
-      database.prepare(`INSERT INTO category(category_id,name,parent_id,sort_order,is_active,source_name,keywords,confirmed,created_at,updated_at)
-        VALUES (?,?,?,0,1,'manual',?,?,?,?)`).run(categoryId, payload.name, payload.parentId ?? null,
-        payload.keywords ?? '', payload.confirmed === false ? 0 : 1, now, now);
-      return { categoryId, name: payload.name, parentId: payload.parentId ?? null };
-    }
-    const current = database.prepare('SELECT * FROM category WHERE category_id=?').get(payload.categoryId);
-    if (!current) throw new CommandError('NOT_FOUND', '分类不存在。', { field: 'categoryId', retryable: false });
-    if (payload.action === 'delete') {
-      const target = payload.migrateToCategoryId ?? null;
-      if (target && (target === payload.categoryId || !database.prepare('SELECT 1 FROM category WHERE category_id=? AND is_active=1').get(target))) {
-        throw new CommandError('VALIDATION', '迁移目标分类无效。', { field: 'migrateToCategoryId', retryable: false });
-      }
-      database.prepare('UPDATE product SET category_id=? WHERE category_id=?').run(target, payload.categoryId);
-      database.prepare('UPDATE category SET parent_id=?, is_active=0, updated_at=? WHERE parent_id=?')
-        .run(current.parent_id, now, payload.categoryId);
-      database.prepare('UPDATE category SET is_active=0, merged_into=?, updated_at=? WHERE category_id=?')
-        .run(target, now, payload.categoryId);
-      const round = loadRound(database);
-      if (round && ['open', 'paused'].includes(round.state)) {
-        for (const product of Object.values(round.products || {})) if (product.categoryId === payload.categoryId) product.categoryId = target;
-        round.categories = round.categories.filter(item => item.categoryId !== payload.categoryId);
-        round.revision = context.revision + 1;
-        persistRoundState(database, round, context);
-      }
-      return { categoryId: payload.categoryId, deleted: true, migratedTo: target };
-    }
-    const patch = payload.patch || {};
-    const next = { name: patch.name ?? current.name, parentId: patch.parentId ?? current.parent_id,
-      sortOrder: patch.sortOrder ?? current.sort_order, isActive: patch.isActive ?? Boolean(current.is_active),
-      keywords: patch.keywords ?? current.keywords ?? '', confirmed: patch.confirmed ?? current.confirmed ?? 1 };
-    if (next.parentId === payload.categoryId) throw new CommandError('VALIDATION', '分类不能以上级为自己。', { field: 'patch.parentId', retryable: false });
-    let cursor = next.parentId ? database.prepare('SELECT parent_id FROM category WHERE category_id=?').get(next.parentId) : null;
-    const seen = new Set([payload.categoryId]);
-    while (cursor) {
-      if (seen.has(cursor.parent_id)) throw new CommandError('VALIDATION', '分类上级不能形成循环。', { field: 'patch.parentId', retryable: false });
-      seen.add(cursor.parent_id);
-      cursor = cursor.parent_id ? database.prepare('SELECT parent_id FROM category WHERE category_id=?').get(cursor.parent_id) : null;
-    }
-    database.prepare(`UPDATE category SET name=?,parent_id=?,sort_order=?,is_active=?,keywords=?,confirmed=?,updated_at=? WHERE category_id=?`)
-      .run(next.name, next.parentId, next.sortOrder, next.isActive ? 1 : 0, next.keywords, next.confirmed ? 1 : 0, now, payload.categoryId);
-    const autoMatch = (!next.parentId || patch.keywords !== undefined || patch.confirmed !== undefined)
-      ? applyCategoryKeywordRules(database, now) : { matched: 0, conflicts: 0 };
     const round = loadRound(database);
-    if (round && ['open', 'paused'].includes(round.state)) {
-      const category = round.categories.find(item => item.categoryId === payload.categoryId);
-      if (category) Object.assign(category, { name: next.name, sortOrder: next.sortOrder });
-      for (const item of round.categories) {
-        const fresh = database.prepare('SELECT parent_id, name FROM category WHERE category_id=?').get(item.categoryId);
-        if (fresh) { item.parentId = fresh.parent_id; item.name = fresh.name; }
-      }
-      round.revision = context.revision + 1;
-      persistRoundState(database, round, context);
-    }
-    return { categoryId: payload.categoryId, name: next.name, autoMatch };
+    return CategoryService.applyUpdateCategory(database, {
+      payload, context, now, round, persistRoundState, applyKeywordRules: applyCategoryKeywordRules
+    });
   }
   function editLedger(payload, context) {
     assertWrite('editLedger');

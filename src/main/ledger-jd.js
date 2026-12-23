@@ -5,7 +5,7 @@ const { Decimal, CommandError } = X;
 const L1 = {
   球拍: ['雷霆AXFORCE','力量型HYPERPOWER','锋影BLADEX','战戟HALBERTEC','风暴WINDSTORM','控制型HYPERCONTROL','网球拍','胜利羽毛球拍'],
   服装: ['男装','女装','男裤','女裤女裙','童装','男套装','女套装','紧身衣','羽绒','儿童套装'],
-  鞋: ['鞋类','匹克球鞋','童鞋','尤尼克斯鞋'], 羽毛球线: ['羽毛球线','大盘线','L10'], 配件: ['配件','包类','球类','帽子']
+  鞋: ['鞋类','匹克球鞋','童鞋','尤尼克斯鞋'], 羽毛球线: ['羽毛球线','大盘线','L10'], 配件: ['配件','包类','球类','帽子','羽毛球']
 };
 async function previewJd(fileData, fileName) {
   const ExcelJS = require('exceljs');
@@ -42,14 +42,41 @@ async function previewJd(fileData, fileName) {
     rowIssues: rows.flatMap(row => row.issues.map(issue => ({ rowNumber: row.rowNumber, ...issue }))), rows
   };
 }
+const DEFAULT_L1_ORDER = ['球拍', '服装', '鞋', '羽毛球线', '配件', '其他'];
 function category(db, now, name, parentId, source, confirmed = 1, autoMatchedTo = null) {
-  const found = source
-    ? db.prepare('SELECT category_id FROM category WHERE source_name=? AND is_active=1').get(source)
-    : db.prepare("SELECT category_id FROM category WHERE name=? AND parent_id IS NULL AND is_active=1").get(name);
+  const CategoryService = require('../domain/category-service');
+  if (source) {
+    const active = db.prepare('SELECT category_id FROM category WHERE source_name=? AND is_active=1 ORDER BY rowid DESC LIMIT 1').get(source);
+    if (active) return active.category_id;
+    // L-007：已删除/合并的 JD 二级来源重导入不复活；若指定过迁移/合并目标则由目标承接。
+    const inactive = db.prepare('SELECT merged_into FROM category WHERE source_name=? AND is_active=0 ORDER BY rowid DESC LIMIT 1').get(source);
+    if (inactive) {
+      if (inactive.merged_into && db.prepare('SELECT 1 FROM category WHERE category_id=? AND is_active=1').get(inactive.merged_into)) {
+        return inactive.merged_into;
+      }
+      return null;
+    }
+    // 首次出现的 JD 二级来源：避免与父级一级同名（如「羽毛球线/羽毛球线」），同名已有活跃二级则复用。
+    const parentRow = parentId ? db.prepare('SELECT name FROM category WHERE category_id=? AND is_active=1').get(parentId) : null;
+    if (parentRow && parentRow.name === name) return null;
+    const existingSame = db.prepare('SELECT category_id FROM category WHERE parent_id=? AND name=? AND is_active=1 LIMIT 1').get(parentId, name);
+    if (existingSame) {
+      db.prepare('UPDATE category SET source_name=COALESCE(source_name,?), updated_at=? WHERE category_id=?').run(source, now, existingSame.category_id);
+      return existingSame.category_id;
+    }
+    const subId = `CAT-${X.randomUUID()}`;
+    const sortOrder = CategoryService.insertSortOrderFor(db, parentId, name);
+    db.prepare('INSERT INTO category(category_id,name,parent_id,sort_order,is_active,source_name,confirmed,auto_matched_to,created_at,updated_at) VALUES (?,?,?,?,1,?,?,?,?,?)')
+      .run(subId, name, parentId, sortOrder, source, confirmed, autoMatchedTo, now, now);
+    return subId;
+  }
+  const found = db.prepare("SELECT category_id FROM category WHERE name=? AND parent_id IS NULL AND is_active=1").get(name);
   if (found) return found.category_id;
   const id = `CAT-${X.randomUUID()}`;
-  db.prepare('INSERT INTO category(category_id,name,parent_id,sort_order,is_active,source_name,confirmed,auto_matched_to,created_at,updated_at) VALUES (?,?,?,0,1,?,?,?,?,?)')
-    .run(id, name, parentId, source, confirmed, autoMatchedTo, now, now);
+  const sortOrder = CategoryService.insertSortOrderFor(db, null, name);
+  db.prepare('INSERT INTO category(category_id,name,parent_id,sort_order,is_active,source_name,confirmed,auto_matched_to,created_at,updated_at) VALUES (?,?,NULL,?,1,NULL,?,NULL,?,?)')
+    .run(id, name, sortOrder, confirmed, now, now);
+  CategoryService.normalizeSiblingOrder(db, null);
   return id;
 }
 // PRD §3：人工确认的关键词规则优先于默认推荐表；多匹配保留待处理冲突，不擅自覆盖。
@@ -76,8 +103,10 @@ function buildImportItems(db, now, preview) {
     let categoryId = old?.category_id ?? null;
     if (!manual.categoryId && d.categoryPath) {
       const parentId = category(db, now, top, null, null);
-      categoryId = category(db, now, d.categoryPath, parentId, d.categoryPath, 0, keyword.conflict || (keyword.parentId || null));
+      const subId = category(db, now, d.categoryPath, parentId, d.categoryPath, 0, keyword.conflict || (keyword.parentId || null));
+      categoryId = subId || parentId;
     }
+    if (categoryId && !db.prepare('SELECT 1 FROM category WHERE category_id=? AND is_active=1').get(categoryId)) categoryId = null;
     const path = categoryId ? db.prepare("SELECT CASE WHEN p.name IS NULL THEN c.name ELSE p.name||'/'||c.name END AS path FROM category c LEFT JOIN category p ON p.category_id=c.parent_id WHERE c.category_id=?").get(categoryId)?.path ?? null : null;
     // 标品算实物；非标品(服务/护管等)待人工确认
     const kind = old && old.product_kind !== 'unknown' ? old.product_kind : d.goodsType === '标品' ? 'physical' : 'unknown';

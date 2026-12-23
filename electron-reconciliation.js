@@ -9,7 +9,8 @@ window.CANONICAL_UI_MODE = true;
   const id = () => globalThis.crypto?.randomUUID?.() || `reconcile-${Date.now()}-${Math.random().toString(16).slice(2)}`;
   const embedded = window.parent !== window;
   const api = !embedded ? window.shishu : null;
-  let revision = 0, model = null, query = '', categoryId = '', statusFilter = 'all', showAll = true;
+  let revision = 0, model = null, query = '', categoryId = '', catL1 = '', statusFilter = 'all', showAll = true;
+  (function injectCatStyle(){ if (document.getElementById('re-cat-style')) return; const s=document.createElement('style'); s.id='re-cat-style'; s.textContent='html body .category-filters.cat-row{height:auto!important;min-height:0!important;max-height:none!important;flex-wrap:wrap!important;overflow:visible!important;gap:6px!important;padding:8px 12px!important}html body .re-cat-line{display:flex;align-items:center;flex-wrap:wrap;gap:6px;width:100%!important;flex:1 1 100%!important}html body .re-cat-line button{min-height:30px!important;padding:3px 10px!important;font-size:.8rem;border-radius:6px}'; document.head.append(s); })();
   const pending = new Map();
   const readOnly = () => !model?.round || model.round.state !== 'open';
   function feedback(message, error = false) {
@@ -138,8 +139,12 @@ window.CANONICAL_UI_MODE = true;
     }
     const products=model.products||[], categories=model.categories||[], round=model.round;
     const total=model.summary?.totalSkus ?? 0;
+    const catTree=model.categoryTree||categories||[];
+    const catById=new Map(catTree.map(item=>[item.categoryId,item]));
+    const chainOf=id=>{const chain=[];let cur=catById.get(id);const seen=new Set();while(cur&&!seen.has(cur.categoryId)){seen.add(cur.categoryId);chain.unshift(cur.categoryId);cur=cur.parentId?catById.get(cur.parentId):null;}return chain;};
     const rows=products.filter(product=>{
-      if(categoryId&&product.categoryId!==categoryId)return false;
+      const filterCatId=categoryId||catL1;
+      if(filterCatId&&!(product.categoryId&&chainOf(product.categoryId).includes(filterCatId)))return false;
       if(statusFilter==='review'&&product.reviewState!=='pending')return false;
       if(statusFilter==='open'&&product.coverageState!=='unseen')return false;
       if(statusFilter==='reviewed'&&product.reviewState!=='approved')return false;
@@ -162,10 +167,16 @@ window.CANONICAL_UI_MODE = true;
     if($('#statDiffItems'))$('#statDiffItems').textContent=integer(model.summary?.pendingSkuCount);
     $('#body').innerHTML=rows.map(product=>{
       const canReview=!readOnly()&&(product.allowedActions||[]).includes('reviewItem')&&typeof product.reviewFingerprint==='string'&&product.reviewFingerprint.length>0;
-      return `<tr><td><span class="flag">${esc(statusLabel(product))}</span></td><td class="code">${esc(product.barcode||'—')}</td><td>${esc(product.categoryName||'未填品类')}</td><td class="num">${milli(product.ledgerQtyMilli)}</td><td class="num">${product.countedPhysicalUnits==null?'未盘':integer(product.countedPhysicalUnits)}</td><td class="num">${milli(product.differenceQtyMilli)}</td><td>${esc(product.productName)}<small>${esc(product.skuCode||product.productId)}</small></td><td>${esc(product.reviewState||'—')}${product.pendingReasons?.length?`<small>${esc(product.pendingReasons.join('；'))}</small>`:''}</td><td>${canReview?`<button type="button" data-act="review" data-id="${esc(product.productId)}">审核 / 标注</button><button type="button" data-act="count" data-id="${esc(product.productId)}">修正实盘</button>`:'<span class="muted">只读 / 当前不可审核</span>'}</td></tr>`;
+      return `<tr><td><span class="flag">${esc(statusLabel(product))}</span></td><td class="code">${esc(product.barcode||'—')}</td><td>${esc(product.categoryPath||product.categoryName||'未填品类')}</td><td class="num">${milli(product.ledgerQtyMilli)}</td><td class="num">${product.countedPhysicalUnits==null?'未盘':integer(product.countedPhysicalUnits)}</td><td class="num">${milli(product.differenceQtyMilli)}</td><td>${esc(product.productName)}<small>${esc(product.skuCode||product.productId)}</small></td><td>${esc(product.reviewState||'—')}${product.pendingReasons?.length?`<small>${esc(product.pendingReasons.join('；'))}</small>`:''}</td><td>${canReview?`<button type="button" data-act="review" data-id="${esc(product.productId)}">审核 / 标注</button><button type="button" data-act="count" data-id="${esc(product.productId)}">修正实盘</button>`:'<span class="muted">只读 / 当前不可审核</span>'}</td></tr>`;
     }).join('')||'<tr><td colspan="9" style="text-align:center;height:130px">没有符合条件的商品。</td></tr>';
     $('.filters').innerHTML=[['all','全部'],['review','待复核'],['open','未盘'],['reviewed','已审核']].map(([key,label])=>`<button type="button" data-status="${key}" class="${statusFilter===key?'active':''}" aria-pressed="${statusFilter===key}">${label}</button>`).join('');
-    $('.category-filters').innerHTML=`<span class="cat-label">品类</span><select class="cat-select" id="canonical-category"><option value="">全部品类</option>${categories.map(category=>`<option value="${esc(category.categoryId)}" ${category.categoryId===categoryId?'selected':''}>${esc(category.name)}</option>`).join('')}</select>`;
+    if (catL1 && !catById.has(catL1)) catL1='';
+    if (categoryId && !catById.has(categoryId)) categoryId='';
+    const activeL1=catL1||(categoryId?catById.get(categoryId)?.parentId:'')||'';
+    const reL1=catTree.filter(c=>!c.parentId);
+    const reL2=catTree.filter(c=>c.parentId&&(!catL1||c.parentId===catL1));
+    const eBtn=(key,label,level,active)=>`<button type="button" class="cat-btn ${active?'active':''}" data-e-cat="${esc(key)}" data-level="${level}" aria-pressed="${active}">${esc(label)}</button>`;
+    $('.category-filters').innerHTML=`<div class="re-cat-line"><span class="cat-label">一级</span>${eBtn('', '全部一级', '1', !catL1)}${reL1.map(c=>eBtn(c.categoryId,c.name,'1',activeL1===c.categoryId)).join('')}<button type="button" data-e-cat-manage="1" class="quiet">管理分类</button></div><div class="re-cat-line"><span class="cat-label">二级</span>${eBtn('', '全部二级', '2', !categoryId)}${reL2.map(c=>eBtn(c.categoryId,c.name,'2',categoryId===c.categoryId)).join('')}</div>`;
     const progress=$('.progress b'); if(progress)progress.textContent=`${integer(model.summary?.completeSkuCount)} / ${integer(model.summary?.physicalSkus)} 款`;
     const track=$('.track i'); if(track)track.style.width='0%';
     const end=$('.end');
@@ -238,6 +249,13 @@ window.CANONICAL_UI_MODE = true;
     const button=event.target.closest('button');if(!button)return;
     if(button.dataset.closeEvents!==undefined){$('#ask').close();return;}
     if(button.matches('.filters [data-status]')){statusFilter=button.dataset.status;render();return;}
+    if(button.dataset.eCatManage!==undefined){if(embedded)window.parent.postMessage({channel:'shishu-ui-bridge',kind:'open-category'},'*');return;}
+    if(button.dataset.eCat!==undefined){
+      const idVal=button.dataset.eCat;
+      if(button.dataset.level==='1'){catL1=(catL1===idVal?'':idVal);categoryId='';}
+      else{categoryId=idVal;}
+      render();return;
+    }
     if(button.id==='events'){void openEvents();return;}
     if(button.id==='history'){navigate('records');return;}
     if(button.id==='scan'){navigate('scan');return;}

@@ -8,6 +8,7 @@
   const milli = value => value == null ? '待核' : (Number(value) / 1000).toLocaleString('zh-CN', { maximumFractionDigits:3 });
   const int = value => value == null ? '未盘' : Number(value).toLocaleString('zh-CN');
   const time = value => value ? String(value).replace('T',' ').replace(/\.\d+Z?$/,'') : '时间未提供';
+  const shortTime = value => { if (!value) return '—'; const m = String(value).match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}:\d{2})/); return m ? `${m[2]}-${m[3]} ${m[4]}` : String(value).slice(5, 16).replace('T', ' '); };
   function pendingFeatures(items, id = '') {
     return `<aside${id ? ` id="${esc(id)}"` : ''} class="callout" role="note"><strong>适配状态：这不是原六页操作流程的完整恢复；以下功能尚未接入 canonical IPC。</strong><ul>${items.map(item => `<li>${esc(item)}</li>`).join('')}</ul></aside>`;
   }
@@ -49,6 +50,8 @@
   let feedbackTimer = 0;
   let busy = false;
   let inventoryCategoryFilter = '';
+  let inventoryCatL1 = '';
+  const catUi = { open: false, activeL1Id: '', editId: '', deleteId: '', mergeSourceId: '', dragId: null, dragParent: '' }; /* CATEGORY_COMPONENT_V1 */
   let inventoryLocationFilter = '__all__';
   let inventorySortMode = 'default';
   let inventoryPage = 1;
@@ -268,9 +271,16 @@
     if (!response.data || response.data.roundId !== roundId) throw new Error('readRound 未返回所选轮次的冻结数据。');
     return response.data;
   }
+  function pushReconcileModel() {
+    const frame = byId('reconcile-frame');
+    if (frame?.contentWindow && models.reconciliation) {
+      frame.contentWindow.postMessage({ channel: 'shishu-ui-bridge', kind: 'model', model: models.reconciliation, revision }, '*');
+    }
+  }
   async function readAll() {
     const entries = await Promise.all(Object.entries(viewForPage).map(async ([page, view]) => [page, await read(view)]));
     models = Object.fromEntries(entries);
+    pushReconcileModel();
     return models;
   }
   async function refreshAfterWrite(successText, response) {
@@ -416,7 +426,10 @@
   const inventoryCellUnits = value => value == null ? '待核' : Number(value).toLocaleString('zh-CN');
   function inventoryRowsForDisplay(model) {
     let rows = [...(model?.products || [])];
-    if (inventoryCategoryFilter) rows = rows.filter(product => inventoryCategoryKey(product) === inventoryCategoryFilter);
+    if (inventoryCategoryFilter) {
+      const chainOf = categoryChainBuilder(model?.categoryTree || model?.categories || []);
+      rows = rows.filter(product => product.categoryId && chainOf(product.categoryId).includes(inventoryCategoryFilter));
+    }
     if (inventoryLocationFilter === '__unassigned__') {
       rows = rows.filter(product => (product.locationBreakdown || []).some(item => item.isUnassigned === true));
     } else if (inventoryLocationFilter === '__assigned__') {
@@ -442,16 +455,14 @@
     const locations = model?.locations || [];
     const allProducts = model?.products || [];
     const rows = inventoryRowsForDisplay(model);
-    const categories = new Map();
-    for (const category of model?.categories || []) categories.set(category.categoryId, {key:category.categoryId, label:category.name || category.categoryId, sortOrder:category.sortOrder ?? 0, count:0});
-    for (const product of allProducts) {
-      const key = inventoryCategoryKey(product);
-      const current = categories.get(product.categoryId) || {key, label:inventoryCategoryName(product), sortOrder:Number.MAX_SAFE_INTEGER, count:0};
-      current.count += 1;
-      categories.set(key, current);
-    }
-    const categoryRows = [...categories.values()].sort((a,b) => a.sortOrder - b.sortOrder || a.label.localeCompare(b.label, 'zh-CN'));
-    const categoryButton = (key, label, count) => `<button type="button" class="cat-btn${inventoryCategoryFilter === key ? ' active' : ''}" data-action="stock-category-filter" data-id="${esc(key)}" aria-pressed="${inventoryCategoryFilter === key}">${esc(label)} <b>${int(count)}</b></button>`;
+    const catList = model?.categoryTree || model?.categories || [];
+    const chainOfInv = categoryChainBuilder(catList);
+    const invL1 = catList.filter(item => !item.parentId);
+    const invL2 = catList.filter(item => item.parentId && (!inventoryCatL1 || item.parentId === inventoryCatL1));
+    const invCount = id => allProducts.filter(product => product.categoryId && chainOfInv(product.categoryId).includes(id)).length;
+    const invBtn = (key, label, count, level) => { const active = level === 'l1' ? inventoryCatL1 === key : inventoryCategoryFilter === key && Boolean(key); return `<button type="button" class="cat-btn${active ? ' active' : ''}" data-action="stock-cat-filter" data-id="${esc(key)}" data-level="${level}" aria-pressed="${active}">${esc(label)} <b>${int(count)}</b></button>`; };
+    const inventoryCatRow1 = `<div class="cat-row cat-buttons" role="group" aria-label="一级分类筛选"><span class="cat-label">一级</span>${invBtn('', '全部一级', allProducts.length, 'l1')}${invL1.map(item => invBtn(item.categoryId, item.name, invCount(item.categoryId), 'l1')).join('')}<button type="button" class="quiet cat-manage-inline" data-action="cat-manage-open">管理分类</button></div>`;
+    const inventoryCatRow2 = `<div class="cat-row cat-buttons" role="group" aria-label="二级分类筛选"><span class="cat-label">二级</span>${invBtn('', '全部二级', inventoryCatL1 ? invCount(inventoryCatL1) : allProducts.length, 'l2')}${invL2.map(item => invBtn(item.categoryId, item.name, invCount(item.categoryId), 'l2')).join('')}</div>`;
     const locationOptions = locations.map(location => `<option value="${esc(location.locationId)}" ${inventoryLocationFilter === location.locationId ? 'selected' : ''}>${esc(location.name)}</option>`).join('');
     const productOptions = (model?.products || []).filter(item => item.productKind === 'physical').map(item => `<option value="${esc(item.productId)}">${esc(item.productName)} · ${esc(item.productId)}</option>`).join('');
     const transferLocationOptions = `<option value="">选择货位</option><option value="__unassigned__">未分配货位</option>${locations.map(location => `<option value="${esc(location.locationId)}">${esc(location.name)}</option>`).join('')}`;
@@ -466,7 +477,7 @@
       const kind = product.productKind === 'service' ? '服务项' : statusLabel(product);
       return `<tr data-stock-row="${esc(product.productId)}" data-sku="${esc(product.productId)}" tabindex="-1"><td class="stock-check"><span class="stock-row-number">${int(first + index + 1)}</span></td><td class="code barcode-cell">${esc(product.barcode || '—')}</td><td class="code stock-desktop" title="${esc(product.skuCode || product.productId)}">${esc(product.skuCode || '—')}</td><td class="stock-name" title="${esc(name)}">${esc(name)}<div class="stock-mobile-data"><span>${esc(product.skuCode || product.productId)} · ${esc(product.barcode || '—')}</span><span>${esc(locationsText)} · 当前实际 ${inventoryCellUnits(product.actualPhysicalUnits)}</span></div><small class="stock-row-note">${esc(kind)} · ${esc(reviewLabel(product.reviewState))}</small></td><td class="stock-desktop" title="${esc(category)}">${esc(category)}</td><td class="stock-desktop" title="${esc(locationsText)}">${esc(locationsText)}</td><td class="num stock-desktop">${milli(product.ledgerQtyMilli)}</td><td class="num stock-desktop"><strong>${inventoryCellUnits(product.actualPhysicalUnits)}</strong></td><td class="stock-row-actions"><button type="button" class="stock-text-action" data-action="stock-transfer" data-product-id="${esc(product.productId)}">转移货位</button><button type="button" class="stock-text-action" disabled title="商品资料编辑 canonical 命令尚未接入">改信息 · 待接</button></td><td class="num stock-extra">${money(product.retailPriceCents)}</td><td class="num stock-extra" title="readModel 未提供门店会员价">待接</td><td class="num stock-extra">${money(product.costPriceCents)}</td><td class="num stock-extra" title="readModel 未提供冻结金额结果；不在 renderer 计算">待接</td></tr>`;
     }).join('');
-    byId('inventory').innerHTML = `<div class="stock-screen-head"><h1 id="inventory-title" tabindex="-1">实际库存</h1><details class="stock-tools"><summary aria-label="更多设置">⋯ 更多 / 设置</summary><div class="stock-tools-panel"><label class="file-label is-disabled" title="导入只在账面库存页通过 canonical 预览/确认"><span>导入 Excel 表格 · 请到账面库存页</span><input type="file" accept=".xlsx,.csv,.tsv" disabled></label><button type="button" disabled title="通用工作台导出命令尚未映射">导出 Excel (.xlsx) · 待接</button><button type="button" disabled title="备份命令尚未接入">备份全部数据 (.json) · 待接</button><label class="file-label is-disabled" title="恢复命令尚未接入"><span>恢复备份 · 待接</span><input type="file" accept=".json" disabled></label><button type="button" disabled title="货位档案维护命令尚未接入">管理货位 · 待接</button><button type="button" disabled title="品类维护命令尚未接入">新增品类 · 待接</button><button type="button" data-action="stock-toggle-money" aria-pressed="${inventoryShowMoney}">${inventoryShowMoney ? '隐藏金额列' : '显示金额列'}</button><label class="filter-select" for="stock-sort">排序<select id="stock-sort"><option value="default" ${inventorySortMode === 'default' ? 'selected' : ''}>默认顺序</option><option value="category" ${inventorySortMode === 'category' ? 'selected' : ''}>按品类</option><option value="large" disabled>差异最大优先 · 待 readModel 排序字段</option><option value="small" disabled>差异最小优先 · 待 readModel 排序字段</option></select></label><form id="inventory-export-form" class="entry"><label>导出货位<select name="locationId"><option value="__all__">全部货位</option><option value="__unassigned__">未分配货位</option>${locations.map(location => `<option value="${esc(location.locationId)}">${esc(location.name)}</option>`).join('')}</select></label><button type="submit">按货位导出 Excel (.xlsx)</button></form><button type="button" data-action="reset-operational">手动测试清理</button><small>测试清理调用专用 operational-data 命令；不调用全库清空。此操作需二次确认。</small><div class="more-category-totals"><section class="category-totals"><div class="section-cap"><h2>按品类汇总</h2></div><p class="muted">readModel 尚未提供按品类的库存数量摘要；此处不由 renderer 汇总库存。</p></section></div><button type="button" data-export disabled title="原工作台通用导出入口尚未映射">工作台导出 · 待接</button><button type="button" data-action="backup" disabled>备份 · 待接</button><button type="button" data-action="restore" disabled>恢复 · 待接</button></div></details></div><div class="inventory-dashboard"><div class="inventory-main"><div class="filter-bar stock-filter-bar"><form id="inventory-search" class="page-search" role="search"><input id="inventory-search-text" name="query" type="search" aria-label="搜索实际库存" value="${esc(filterQuery)}" placeholder="品名、款号或条码"><button type="submit">搜索</button></form><span class="row-stats">商品 ${int(summary.totalSkus)} · 完整覆盖 ${int(summary.completeSkuCount)} · 部分覆盖 ${int(summary.partialSkuCount)} · 未分配实际 ${int(summary.unassignedPhysicalUnits)} 件</span><label class="filter-select" for="stock-location">货位<select id="stock-location"><option value="__all__" ${inventoryLocationFilter === '__all__' ? 'selected' : ''}>全部货位</option><option value="__unassigned__" ${inventoryLocationFilter === '__unassigned__' ? 'selected' : ''}>未分配货位</option><option value="__assigned__" ${inventoryLocationFilter === '__assigned__' ? 'selected' : ''}>已分配货位</option>${locationOptions}</select></label></div><div class="tab-row" role="group" aria-label="实际库存说明"><span class="cat-label">实际库存</span><span class="muted">SQLite readModel 的长期实际余额；活动轮次扫码实盘与长期实际分开。当前 readModel 未提供全店实际件数摘要。</span></div><div class="cat-row cat-buttons" role="group" aria-label="按品类筛选"><span class="cat-label">品类</span>${categoryButton('', '全部品类', allProducts.length)}${categoryRows.map(category => categoryButton(category.key, category.label, category.count)).join('')}</div><div class="table-wrap stock-table ${inventoryShowMoney ? 'show-money' : ''}" role="region" aria-label="实际库存列表" tabindex="0"><table id="stock-grid"><thead><tr><th class="stock-check">序号</th><th>条码</th><th class="stock-desktop">款号</th><th>品名</th><th class="stock-desktop">品类</th><th class="stock-desktop">货位</th><th class="stock-desktop num">账面数量</th><th class="stock-desktop num">当前实际</th><th>操作</th><th class="num stock-extra">零售价</th><th class="num stock-extra">门店会员价</th><th class="num stock-extra">进货价</th><th class="num stock-extra">实际金额</th></tr></thead><tbody>${rowHtml || `<tr><td colspan="${inventoryShowMoney ? 13 : 9}" class="empty">${allProducts.length ? '当前筛选下没有商品' : '暂无商品行；请先在账面库存页预览并确认导入。'}</td></tr>`}</tbody></table></div>${inventoryPager(rows.length, first, first + visible.length, pageCount)}</div></div><section class="ledger-review"><h2>长期实际库存调整</h2><p class="muted">按货位写入独立库存 posting；不改写活动轮次冻结账面、实盘或历史。</p><form id="inventory-adjust-form" class="entry"><label>商品<select name="productId" required><option value="">选择商品</option>${productOptions}</select></label><label>货位<select name="locationId"><option value="__unassigned__">未分配货位</option>${locationOptions}</select></label><label>增减件数<input name="deltaUnits" type="number" step="1" required></label><label>原因<input name="reason" maxlength="2000" required></label><button type="submit">保存库存修正</button></form></section>${inventoryTransferForm(productOptions, transferLocationOptions)}`;
+    byId('inventory').innerHTML = `<div class="stock-screen-head"><h1 id="inventory-title" tabindex="-1">实际库存</h1><details class="stock-tools"><summary aria-label="更多设置">⋯ 更多 / 设置</summary><div class="stock-tools-panel"><label class="file-label is-disabled" title="导入只在账面库存页通过 canonical 预览/确认"><span>导入 Excel 表格 · 请到账面库存页</span><input type="file" accept=".xlsx,.csv,.tsv" disabled></label><button type="button" disabled title="通用工作台导出命令尚未映射">导出 Excel (.xlsx) · 待接</button><button type="button" disabled title="备份命令尚未接入">备份全部数据 (.json) · 待接</button><label class="file-label is-disabled" title="恢复命令尚未接入"><span>恢复备份 · 待接</span><input type="file" accept=".json" disabled></label><button type="button" disabled title="货位档案维护命令尚未接入">管理货位 · 待接</button><button type="button" data-action="cat-manage-open">管理分类</button><button type="button" data-action="stock-toggle-money" aria-pressed="${inventoryShowMoney}">${inventoryShowMoney ? '隐藏金额列' : '显示金额列'}</button><label class="filter-select" for="stock-sort">排序<select id="stock-sort"><option value="default" ${inventorySortMode === 'default' ? 'selected' : ''}>默认顺序</option><option value="category" ${inventorySortMode === 'category' ? 'selected' : ''}>按品类</option><option value="large" disabled>差异最大优先 · 待 readModel 排序字段</option><option value="small" disabled>差异最小优先 · 待 readModel 排序字段</option></select></label><form id="inventory-export-form" class="entry"><label>导出货位<select name="locationId"><option value="__all__">全部货位</option><option value="__unassigned__">未分配货位</option>${locations.map(location => `<option value="${esc(location.locationId)}">${esc(location.name)}</option>`).join('')}</select></label><button type="submit">按货位导出 Excel (.xlsx)</button></form><button type="button" data-action="reset-operational">手动测试清理</button><small>测试清理调用专用 operational-data 命令；不调用全库清空。此操作需二次确认。</small><div class="more-category-totals"><section class="category-totals"><div class="section-cap"><h2>按品类汇总</h2></div><p class="muted">readModel 尚未提供按品类的库存数量摘要；此处不由 renderer 汇总库存。</p></section></div><button type="button" data-export disabled title="原工作台通用导出入口尚未映射">工作台导出 · 待接</button><button type="button" data-action="backup" disabled>备份 · 待接</button><button type="button" data-action="restore" disabled>恢复 · 待接</button></div></details></div><div class="inventory-dashboard"><div class="inventory-main"><div class="filter-bar stock-filter-bar"><form id="inventory-search" class="page-search" role="search"><input id="inventory-search-text" name="query" type="search" aria-label="搜索实际库存" value="${esc(filterQuery)}" placeholder="品名、款号或条码"><button type="submit">搜索</button></form><span class="row-stats">商品 ${int(summary.totalSkus)} · 完整覆盖 ${int(summary.completeSkuCount)} · 部分覆盖 ${int(summary.partialSkuCount)} · 未分配实际 ${int(summary.unassignedPhysicalUnits)} 件</span><label class="filter-select" for="stock-location">货位<select id="stock-location"><option value="__all__" ${inventoryLocationFilter === '__all__' ? 'selected' : ''}>全部货位</option><option value="__unassigned__" ${inventoryLocationFilter === '__unassigned__' ? 'selected' : ''}>未分配货位</option><option value="__assigned__" ${inventoryLocationFilter === '__assigned__' ? 'selected' : ''}>已分配货位</option>${locationOptions}</select></label></div><div class="tab-row" role="group" aria-label="实际库存说明"><span class="cat-label">实际库存</span><span class="muted">SQLite readModel 的长期实际余额；活动轮次扫码实盘与长期实际分开。当前 readModel 未提供全店实际件数摘要。</span></div>${inventoryCatRow1}${inventoryCatRow2}<div class="table-wrap stock-table ${inventoryShowMoney ? 'show-money' : ''}" role="region" aria-label="实际库存列表" tabindex="0"><table id="stock-grid"><thead><tr><th class="stock-check">序号</th><th>条码</th><th class="stock-desktop">款号</th><th>品名</th><th class="stock-desktop">品类</th><th class="stock-desktop">货位</th><th class="stock-desktop num">账面数量</th><th class="stock-desktop num">当前实际</th><th>操作</th><th class="num stock-extra">零售价</th><th class="num stock-extra">门店会员价</th><th class="num stock-extra">进货价</th><th class="num stock-extra">实际金额</th></tr></thead><tbody>${rowHtml || `<tr><td colspan="${inventoryShowMoney ? 13 : 9}" class="empty">${allProducts.length ? '当前筛选下没有商品' : '暂无商品行；请先在账面库存页预览并确认导入。'}</td></tr>`}</tbody></table></div>${inventoryPager(rows.length, first, first + visible.length, pageCount)}</div></div><section class="ledger-review"><h2>长期实际库存调整</h2><p class="muted">按货位写入独立库存 posting；不改写活动轮次冻结账面、实盘或历史。</p><form id="inventory-adjust-form" class="entry"><label>商品<select name="productId" required><option value="">选择商品</option>${productOptions}</select></label><label>货位<select name="locationId"><option value="__unassigned__">未分配货位</option>${locationOptions}</select></label><label>增减件数<input name="deltaUnits" type="number" step="1" required></label><label>原因<input name="reason" maxlength="2000" required></label><button type="submit">保存库存修正</button></form></section>${inventoryTransferForm(productOptions, transferLocationOptions)}`;
     byId('inventory').insertAdjacentHTML('beforeend', pendingFeatures(['原页商品资料编辑、货位管理和新增品类控件保留为待接；商品货位转移已接入 canonical transferLocation。', '差异排序、按品类数量汇总、会员价与实际金额需要 canonical readModel 字段；不在 renderer 推算。', '工作台通用导入/导出/备份/恢复入口仍禁用，导入请走账面库存页。']));
   }
   function renderScan() {
@@ -496,17 +507,19 @@
     const catTree = model?.categoryTree || [];
     const l1 = catTree.filter(item => !item.parentId);
     const l2 = catTree.filter(item => item.parentId && (!scanCatL1 || item.parentId === scanCatL1));
+    const scanChainOf = categoryChainBuilder(catTree);
     const filtered = flow.filter(entry => {
       if (scanStatus && entry.status !== scanStatus) return false;
-      if (scanCatL1 && !String(entry.categoryPath || '').split('/').includes(l1.find(item => item.categoryId === scanCatL1)?.name || '\u0000')) return false;
-      if (scanCatL2 && !String(entry.categoryPath || '').split('/').includes(l2.find(item => item.categoryId === scanCatL2)?.name || '\u0000')) return false;
+      const chainOfScan = scanChainOf(entry.categoryId);
+      if (scanCatL1 && !(chainOfScan.length ? chainOfScan.includes(scanCatL1) : String(entry.categoryPath || '').split('/').includes(l1.find(item => item.categoryId === scanCatL1)?.name || '\u0000'))) return false;
+      if (scanCatL2 && !(chainOfScan.length ? chainOfScan.includes(scanCatL2) : String(entry.categoryPath || '').split('/').includes(l2.find(item => item.categoryId === scanCatL2)?.name || '\u0000'))) return false;
       if (query && !`${entry.barcodeRaw} ${entry.skuCode || ''} ${entry.productName || ''} ${entry.categoryPath || ''} ${entry.note || ''}`.toLocaleLowerCase().includes(query)) return false;
       return true;
     });
     const columns = ['序号', '条码', '款号', '品名', '品类', '账面数量', '本次数量', '同码累计', '当前差异', '零售价', '进货价', '状态', '备注', '时间', '操作'];
     const isScanned = round?.state === 'paused';
     const stageLabel = round ? (isScanned ? '已扫完' : round.state === 'open' ? '扫码中' : round.state) : '无活动轮次';
-    const rows = filtered.map(entry => `<tr data-scan-entry="${esc(entry.entryId)}" class="${entry.deletedAt ? 'scan-deleted' : ''} ${entry.seq === lastSeq && !entry.deletedAt ? 'scan-latest' : ''}" title="${entry.deletedAt ? '已删除，可恢复；禁止直接编辑' : '双击编辑'}"><td class="num">${int(entry.seq)}</td><td class="code barcode-cell">${esc(entry.barcodeRaw || '—')}</td><td class="code">${esc(entry.skuCode || '—')}</td><td class="stock-name">${esc(entry.productName || '陌生商品（待补录）')}</td><td title="${esc(entry.categoryPath || '')}">${esc(entry.categoryPath || '—')}</td><td class="num">${ledgerQtyText(entry.bookQtyMilli)}${entry.hasLedger ? '' : '（无账面）'}</td><td class="num">${int(entry.quantity)}</td><td class="num">${int(entry.cumulativeQty)}</td><td class="num ${entry.differenceQtyMilli < 0 ? 'neg' : entry.differenceQtyMilli > 0 ? 'pos' : ''}">${milli(entry.differenceQtyMilli)}</td><td class="num">${ledgerMoneyText(entry.retailPriceCents)}</td><td class="num">${ledgerMoneyText(entry.costPriceCents)}</td><td>${esc(entry.status)}</td><td>${esc(entry.note || '')}</td><td class="scan-row-time">${esc(time(entry.occurredAt))}</td><td>${entry.deletedAt ? `<button type="button" data-action="scan-restore" data-entry-id="${esc(entry.entryId)}" ${busy ? 'disabled' : ''}>恢复</button>` : `<button type="button" data-action="scan-delete" data-entry-id="${esc(entry.entryId)}" ${busy ? 'disabled' : ''}>删除</button>`}</td></tr>`).join('');
+    const rows = filtered.map(entry => `<tr data-scan-entry="${esc(entry.entryId)}" class="${entry.deletedAt ? 'scan-deleted' : ''} ${entry.seq === lastSeq && !entry.deletedAt ? 'scan-latest' : ''}" title="${entry.deletedAt ? '已删除，可恢复；禁止直接编辑' : '双击编辑'}"><td class="num">${int(entry.seq)}</td><td class="code barcode-cell">${esc(entry.barcodeRaw || '—')}</td><td class="code">${esc(entry.skuCode || '—')}</td><td class="stock-name">${esc(entry.productName || '陌生商品（待补录）')}</td><td title="${esc(entry.categoryPath || '')}">${esc(entry.categoryPath || '—')}</td><td class="num">${ledgerQtyText(entry.bookQtyMilli)}${entry.hasLedger ? '' : '（无账面）'}</td><td class="num">${int(entry.quantity)}</td><td class="num">${int(entry.cumulativeQty)}</td><td class="num ${entry.differenceQtyMilli < 0 ? 'neg' : entry.differenceQtyMilli > 0 ? 'pos' : ''}">${milli(entry.differenceQtyMilli)}</td><td class="num">${ledgerMoneyText(entry.retailPriceCents)}</td><td class="num">${ledgerMoneyText(entry.costPriceCents)}</td><td>${esc(entry.status)}</td><td>${esc(entry.note || '')}</td><td class="scan-row-time" title="${esc(time(entry.occurredAt))}">${esc(shortTime(entry.occurredAt))}</td><td>${entry.deletedAt ? `<button type="button" data-action="scan-restore" data-entry-id="${esc(entry.entryId)}" ${busy ? 'disabled' : ''}>恢复</button>` : `<button type="button" data-action="scan-delete" data-entry-id="${esc(entry.entryId)}" ${busy ? 'disabled' : ''}>删除</button>`}</td></tr>`).join('');
     const feedbackState = !round ? '请先在账面库存页导入并确认账簿，以创建 SQLite 轮次。'
       : round.state === 'completed' ? '本轮已结束，扫码录入为只读。'
         : !scopes.length ? '当前 readModel 未提供可用盘点范围。' : '';
@@ -517,7 +530,7 @@
       const selected = String(editEntry.categoryId || '') === item.categoryId;
       return `<option value="${esc(item.categoryId)}" ${selected ? 'selected' : ''}>${esc(item.path || item.name)}</option>`;
     }).join('')}</select></label><label>零售价（元）<input name="retailPrice" type="number" min="0" step="0.01" value="${editEntry.retailPriceCents == null ? '' : (editEntry.retailPriceCents / 100).toFixed(2)}" ${canEdit ? '' : 'disabled'}></label><label>进货价（元）<input name="costPrice" type="number" min="0" step="0.01" value="${editEntry.costPriceCents == null ? '' : (editEntry.costPriceCents / 100).toFixed(2)}" ${canEdit ? '' : 'disabled'}></label><label>账面数量（件）<input name="bookQty" type="number" min="0" step="0.001" value="${esc(ledgerQtyText(editEntry.bookQtyMilli))}" ${canEdit ? '' : 'disabled'}></label></div><label class="ledger-edit-reason">修改原因<input name="reason" maxlength="2000" placeholder="修改商品信息、价格或账面数量时必填"></label><div class="actions"><button type="submit" class="primary" ${busy ? 'disabled' : ''}>保存</button><button type="button" data-action="scan-edit-close">取消</button></div></form></dialog>` : '';
-    byId('scanner').innerHTML = `<div class="scan-taskbar"><strong>扫码录入</strong><span>${round ? `第 ${esc(round.roundId)} 轮 · ${esc(round.name)} · ${stageLabel}` : '当前没有活动轮次'}</span><span>每扫一件新增一条流水，序号稳定递增，最新置顶。</span></div><div class="scan-layout"><div class="scan-main-col"><section class="scan-hero"><div class="scan-work-row"><form class="scan-main-form" id="scan-form"><label class="scan-input-label" for="barcode">条码</label><input id="barcode" class="scan-main-input" name="barcodeRaw" inputmode="text" autocomplete="off" maxlength="500" required autofocus placeholder="扫码枪扫这里，或输入条码按回车" ${scanAvailable ? '' : 'disabled'}><button type="submit" class="primary scan-main-btn" ${scanAvailable ? '' : 'disabled'}>记一行</button></form><button type="button" class="hold-main-btn" data-action="holds" ${round?.state === 'open' ? '' : 'disabled'}>挂单未核实 / 新建挂单</button><button type="button" class="scan-big-btn" disabled title="语音逐字段方案未实测，暂不宣称完成">语音补信息 · 待接</button><button type="button" class="scan-big-btn" disabled title="微信拖图识别方案未实测，暂不宣称完成">图片补信息 · 待接</button></div><div class="scan-progress-strip"><span>已扫 <b>${int(summary.scannedSkus)}</b> / 应盘 SKU <b>${int(summary.ledgerSkus)}</b></span><span>剩余未扫 SKU <b>${int(summary.remainingSkus)}</b></span><span>实盘件数 <b>${int(summary.physicalUnits)}</b></span><span>扫码次数 <b>${int(summary.scanCount)}</b></span>${summary.deletedCount ? `<span>已删除 <b>${int(summary.deletedCount)}</b> 行</span>` : ''}${round ? `<button type="button" data-action="scan-toggle-stage" class="primary" ${busy ? 'disabled' : ''}>${isScanned ? '还没扫完 · 返回扫码' : '扫完了 · 去差异对账'}</button>` : ''}${isScanned ? `<button type="button" data-action="scan-finish" ${busy ? 'disabled' : ''}>结束盘点</button>` : ''}</div><details class="more-settings" open><summary aria-label="扫码范围与货位">挂单 / 手动追加范围与货位</summary><div class="more-settings-panel"><label>盘点范围<select id="scan-scope" ${scanAvailable ? '' : 'disabled'}>${scopeOptions}</select></label><label>扫码货位<select id="scan-location" ${scanAvailable && scanScopeSelection ? '' : 'disabled'}>${locationOptions}</select></label></div><small>扫码录入默认记入当前轮次，不依赖范围/货位；挂单与手动追加仍沿用原范围选择。</small></details><section class="scan-compact-editor"><h3>手动追加已知商品计数</h3><p class="muted">保留原有手动追加功能，不改变扫码流水的序号与查询口径。</p><form class="entry scan-count-entry" id="scan-count-form"><label>商品<select name="productId" required ${countAvailable ? '' : 'disabled'}>${productOptions}</select></label><label>数量<input name="quantity" type="number" min="1" max="99999" step="1" value="1" required ${countAvailable ? '' : 'disabled'}></label><button type="submit" class="primary" ${countAvailable ? '' : 'disabled'}>追加已知商品计数</button></form></section>${feedbackState ? `<p class="callout" role="status">${esc(feedbackState)}</p>` : ''}</section><section class="scan-compact-log" aria-label="扫码录入流水"><div class="scan-metric-heading"><strong>扫码录入流水（15 列）</strong><small>共 ${int(flow.length)} 条 · 当前显示 ${int(filtered.length)} 条</small></div><form id="scan-search-form" class="page-search" role="search"><input id="scan-search-text" name="query" type="search" aria-label="搜索扫码流水" value="${esc(scanQuery)}" placeholder="条码、款号、品名或品类"><button type="submit">搜索</button>${scanQuery ? '<button type="button" class="quiet" data-action="scan-clear">清除</button>' : ''}</form><div class="cat-row cat-buttons" role="group" aria-label="一级分类"><span class="cat-label">一级</span>${catButton('', '全部一级', 'l1')}${l1.map(item => catButton(item.categoryId, item.name, 'l1')).join('')}</div><div class="cat-row cat-buttons" role="group" aria-label="二级分类"><span class="cat-label">二级</span>${catButton('', '全部二级', 'l2')}${l2.map(item => catButton(item.categoryId, item.name, 'l2')).join('')}</div><div class="scan-filter-row"><label>状态<select id="scan-status"><option value="">全部状态</option>${['相符','盘盈','盘亏','陌生商品','新补录','已删除'].map(item => `<option value="${item}" ${scanStatus === item ? 'selected' : ''}>${item}</option>`).join('')}</select></label><span class="muted">筛选不阻止扫码；连续扫码保持输入框焦点。</span></div><div class="scan-table-wrap"><table class="scan-table scan-flow-table"><thead><tr>${columns.map(col => `<th${['账面数量','本次数量','同码累计','当前差异','零售价','进货价'].includes(col) ? ' class="num"' : ''}>${col}</th>`).join('')}</tr></thead><tbody>${rows || `<tr><td colspan="15" class="empty">${flow.length ? '当前筛选下没有流水' : '尚无扫码流水；扫码枪扫条码或手输条码按回车即可新增。'}</td></tr>`}</tbody></table></div></section></div></div>${editDialogHtml}`;
+    byId('scanner').innerHTML = `<div class="scan-taskbar"><strong>扫码录入</strong><span>${round ? `第 ${esc(round.roundId)} 轮 · ${esc(round.name)} · ${stageLabel}` : '当前没有活动轮次'}</span><span>每扫一件新增一条流水，序号稳定递增，最新置顶。</span></div><div class="scan-layout"><div class="scan-main-col"><section class="scan-hero"><div class="scan-work-row"><form class="scan-main-form" id="scan-form"><label class="scan-input-label" for="barcode">条码</label><input id="barcode" class="scan-main-input" name="barcodeRaw" inputmode="text" autocomplete="off" maxlength="500" required autofocus placeholder="扫码枪扫这里，或输入条码按回车" ${scanAvailable ? '' : 'disabled'}><button type="submit" class="primary scan-main-btn" ${scanAvailable ? '' : 'disabled'}>记一行</button></form><button type="button" class="hold-main-btn" data-action="holds" ${round?.state === 'open' ? '' : 'disabled'}>挂单未核实 / 新建挂单</button><button type="button" class="scan-big-btn" data-action="scan-voice-open" title="逐字段语音录入款号/品名/品类/价格/备注">语音补信息</button><button type="button" class="scan-big-btn" data-action="scan-image-open" title="拖入/粘贴/选择标签图片补录信息">图片补信息</button></div><div class="scan-progress-strip"><span>已扫 <b>${int(summary.scannedSkus)}</b> / 应盘 SKU <b>${int(summary.ledgerSkus)}</b></span><span>剩余未扫 SKU <b>${int(summary.remainingSkus)}</b></span><span>实盘件数 <b>${int(summary.physicalUnits)}</b></span><span>扫码次数 <b>${int(summary.scanCount)}</b></span>${summary.deletedCount ? `<span>已删除 <b>${int(summary.deletedCount)}</b> 行</span>` : ''}${round ? `<button type="button" data-action="scan-toggle-stage" class="primary" ${busy ? 'disabled' : ''}>${isScanned ? '还没扫完 · 返回扫码' : '扫完了 · 去差异对账'}</button>` : ''}${isScanned ? `<button type="button" data-action="scan-finish" ${busy ? 'disabled' : ''}>结束盘点</button>` : ''}</div><div class="scan-secondary-row"><details class="more-settings" open><summary aria-label="扫码范围与货位">盘点范围 / 货位</summary><div class="more-settings-panel"><label>盘点范围<select id="scan-scope" ${scanAvailable ? '' : 'disabled'}>${scopeOptions}</select></label><label>扫码货位<select id="scan-location" ${scanAvailable && scanScopeSelection ? '' : 'disabled'}>${locationOptions}</select></label></div><small>扫码录入默认记入当前轮次，不依赖范围/货位；挂单与手动追加仍沿用原范围选择。</small></details><section class="scan-compact-editor" aria-label="手动追加已知商品计数"><form class="entry scan-count-entry" id="scan-count-form"><label>商品<select name="productId" required ${countAvailable ? '' : 'disabled'}>${productOptions}</select></label><label>数量<input name="quantity" type="number" min="1" max="99999" step="1" value="1" required ${countAvailable ? '' : 'disabled'}></label><button type="submit" class="primary" ${countAvailable ? '' : 'disabled'}>追加已知商品计数</button></form></section></div>${feedbackState ? `<p class="callout" role="status">${esc(feedbackState)}</p>` : ''}</section><section class="scan-compact-log" aria-label="扫码录入流水"><div class="scan-metric-heading"><strong>扫码录入流水（15 列）</strong><small>共 ${int(flow.length)} 条 · 当前显示 ${int(filtered.length)} 条</small></div><form id="scan-search-form" class="page-search" role="search"><input id="scan-search-text" name="query" type="search" aria-label="搜索扫码流水" value="${esc(scanQuery)}" placeholder="条码、款号、品名或品类"><button type="submit">搜索</button>${scanQuery ? '<button type="button" class="quiet" data-action="scan-clear">清除</button>' : ''}</form><div class="cat-row cat-buttons" role="group" aria-label="一级分类"><span class="cat-label">一级</span>${catButton('', '全部一级', 'l1')}${l1.map(item => catButton(item.categoryId, item.name, 'l1')).join('')}</div><div class="cat-row cat-buttons" role="group" aria-label="二级分类"><span class="cat-label">二级</span>${catButton('', '全部二级', 'l2')}${l2.map(item => catButton(item.categoryId, item.name, 'l2')).join('')}</div><div class="scan-filter-row"><label>状态<select id="scan-status"><option value="">全部状态</option>${['相符','盘盈','盘亏','陌生商品','新补录','已删除'].map(item => `<option value="${item}" ${scanStatus === item ? 'selected' : ''}>${item}</option>`).join('')}</select></label><button type="button" class="quiet" data-action="cat-manage-open">管理分类</button><span class="muted">筛选不阻止扫码；连续扫码保持输入框焦点。</span></div><div class="scan-table-wrap"><table class="scan-table scan-flow-table"><thead><tr>${columns.map(col => `<th${['账面数量','本次数量','同码累计','当前差异','零售价','进货价'].includes(col) ? ' class="num"' : ''}>${col}</th>`).join('')}</tr></thead><tbody>${rows || `<tr><td colspan="15" class="empty">${flow.length ? '当前筛选下没有流水' : '尚无扫码流水；扫码枪扫条码或手输条码按回车即可新增。'}</td></tr>`}</tbody></table></div></section></div></div>${editDialogHtml}${scanVoiceDialogHtml()}${scanImageDialogHtml()}`;
   }
 
   function getBusinessEvents(data) {
@@ -625,6 +638,9 @@
     return `<dialog id="ledger-edit-dialog"><form id="ledger-edit-form" class="ledger-edit-form"><div class="dialog-head"><h2>授权修改 · ${esc(product.productName || '商品')}</h2><button type="button" data-action="ledger-dialog-close" data-id="ledger-edit-dialog">取消</button></div><p class="muted">条码 ${esc(product.barcode || '—')}；修改商品信息、价格与账面数量需先解锁，改动写入字段级留痕并实时联动 03/05。原始导入行保持不变。</p><input type="hidden" name="productId" value="${esc(product.productId)}"><div class="ledger-edit-grid"><label>款号<input name="skuCode" value="${esc(product.skuCode || '')}"></label><label>品名<input name="productName" value="${esc(product.productName || '')}" required></label><label>一级品类<select id="ledger-edit-cat1" name="categoryL1"><option value="">不指定</option>${l1.map(item => `<option value="${esc(item.categoryId)}" ${item.categoryId === cat1Id ? 'selected' : ''}>${esc(item.name)}</option>`).join('')}</select></label><label>二级品类<select id="ledger-edit-cat2" name="categoryId"><option value="">不指定</option>${l2.filter(item => !cat1Id || item.parentId === cat1Id).map(item => `<option value="${esc(item.categoryId)}" ${item.categoryId === cat2Id ? 'selected' : ''}>${esc(item.name)}</option>`).join('')}</select></label><label>商品类型<select name="goodsType"><option value="">保留原值（${esc(product.goodsType || '未标注')}）</option><option value="标品">标品</option><option value="非标品">非标品</option></select></label><label>属性<select name="attribute"><option value="">保留原值（${esc(product.attribute || '未标注')}）</option><option value="实物">实物</option><option value="服务">服务</option><option value="课程">课程</option><option value="其他">其他</option></select></label><label>账面数量（件）<input name="bookQty" type="number" min="0" step="0.001" value="${esc(ledgerQtyText(product.ledgerQtyMilli))}" required></label><label>零售价（元）<input name="retailPrice" type="number" min="0" step="0.01" value="${product.retailPriceCents == null ? '' : (product.retailPriceCents / 100).toFixed(2)}"></label><label>会员价（元）<input name="memberPrice" type="number" min="0" step="0.01" value="${product.memberPriceCents == null ? '' : (product.memberPriceCents / 100).toFixed(2)}"></label><label>进货价（元）<input name="costPrice" type="number" min="0" step="0.01" value="${product.costPriceCents == null ? '' : (product.costPriceCents / 100).toFixed(2)}"></label><label>备注<input name="note" value="${esc(product.note || '')}"></label><label class="ledger-edit-reason">修改原因（数量/价格变动必填）<input name="reason" maxlength="2000" placeholder="例如：实盘核对、商品调价"></label></div><div class="actions"><button type="submit" class="primary">保存修改</button><button type="button" data-action="ledger-dialog-close" data-id="ledger-edit-dialog">取消</button></div></form></dialog>`;
   }
   function ledgerCategoryDialogHtml() {
+    return '';
+  }
+  function ledgerCategoryDialogHtmlLegacy() {
     const catNameOf = id => ledgerCategoryTree().find(item => item.categoryId === id)?.name || id;
     const rows = ledgerCategoryTree().map(item => `<tr><td>${esc(item.path || item.name)}</td><td>${esc(item.keywords || '—')}</td><td>${item.confirmed ? '已确认' : '推荐待确认'}</td><td>${esc(item.sourceName || '手工')}</td><td>${item.autoMatchedTo ? (String(item.autoMatchedTo).startsWith('CONFLICT:') ? `冲突待处理：${esc(String(item.autoMatchedTo).slice(9).split(',').map(catNameOf).join(' / '))}` : `自动匹配：${esc(catNameOf(item.autoMatchedTo))}`) : '—'}</td></tr>`).join('');
     return `<dialog id="ledger-category-dialog"><div class="dialog-head"><h2>两级分类管理</h2><button type="button" data-action="ledger-dialog-close" data-id="ledger-category-dialog">关闭</button></div><p class="muted">第一排一级，第二排对应二级；在一级设置名称/款号关键词（逗号分隔），保存后自动匹配未确认的 JD 二级分类，人工确认优先、多匹配标冲突待处理；删除分类前先迁移商品与下级，不删商品、不改历史快照。</p><div class="table-wrap"><table><thead><tr><th>分类层级</th><th>关键词</th><th>状态</th><th>来源</th><th>自动匹配</th></tr></thead><tbody>${rows || '<tr><td colspan="5" class="empty">暂无分类</td></tr>'}</tbody></table></div><form id="ledger-category-create-form" class="entry"><strong>新增分类</strong><label>上一级<select name="parentId"><option value="">无（一级分类）</option>${ledgerLevel1().map(item => `<option value="${esc(item.categoryId)}">${esc(item.name)}</option>`).join('')}</select></label><label>名称<input name="name" maxlength="200" required></label><label>名称/款号关键词<input name="keywords" maxlength="1000"></label><button type="submit">新增</button></form><form id="ledger-category-update-form" class="entry"><strong>改名 / 关键词 / 确认</strong><label>分类<select name="categoryId">${ledgerCategoryOptionList(false)}</select></label><label>名称<input name="name" maxlength="200"></label><label>名称/款号关键词<input name="keywords" maxlength="1000"></label><label>上一级<select name="parentId">${ledgerCategoryOptionList(true)}</select></label><label><input type="checkbox" name="confirmed" value="1"> 人工确认</label><button type="submit">保存分类</button></form><form id="ledger-category-delete-form" class="entry"><strong>删除分类</strong><label>分类<select name="categoryId">${ledgerCategoryOptionList(false)}</select></label><label>迁移至<select name="migrateToCategoryId">${ledgerCategoryOptionList(true)}</select></label><button type="submit">删除并迁移</button></form></dialog>`;
@@ -678,7 +694,7 @@
       const cmpHtml = cmp ? `<section class="ledger-review"><h2>批次对比 · ${esc(cmp.sourceName)}</h2><p class="muted">以该批次冻结快照为基准，与当前账面（含授权修正）逐商品对比；新增 ${int(cmp.summary.added)} · 移除 ${int(cmp.summary.removed)} · 数量变动 ${int(cmp.summary.quantityChanged)} · 价格变动 ${int(cmp.summary.priceChanged)} · 无变化 ${int(cmp.summary.unchanged)}。</p><div class="table-wrap"><table><thead><tr><th>条码</th><th>品名</th><th>变动类型</th><th>账面数量（原→现）</th><th>零售价（原→现）</th><th>进货价（原→现）</th></tr></thead><tbody>${cmp.rows.map(row => `<tr><td class="code">${esc(row.barcode || '—')}</td><td>${esc(row.productName || '—')}</td><td>${esc(cmpStatus[row.status] || row.status)}</td><td class="num">${ledgerQtyText(row.beforeQtyMilli)} → ${ledgerQtyText(row.afterQtyMilli)}</td><td class="num">${ledgerMoneyText(row.beforeRetailCents)} → ${ledgerMoneyText(row.afterRetailCents)}</td><td class="num">${ledgerMoneyText(row.beforeCostCents)} → ${ledgerMoneyText(row.afterCostCents)}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">该批次快照与当前账面完全一致。</td></tr>'}</tbody></table></div></section>` : '';
       bodyHtml = `<section class="ledger-review"><h2>导入批次记录</h2><p class="muted">来源文件、时间、行数与异常排除均取自 SQLite 导入批次；原始行留痕不随账面修正改变。</p><div class="table-wrap"><table><thead><tr><th>导入时间</th><th>来源文件</th><th>总行数</th><th>接收行数</th><th>待核 / 排除</th><th>异常行</th><th>已跳过 / 待确认</th><th>状态</th></tr></thead><tbody>${batches.map(batch => `<tr><td>${esc(time(batch.importedAt))}</td><td>${esc(batch.sourceName)}</td><td class="num">${int(batch.rowCount)}</td><td class="num">${int(batch.acceptedRowCount)}</td><td class="num">${int(batch.pendingRowCount)} / ${int(batch.excludedRows)}</td><td class="num">${int(batch.issueRows)}</td><td class="num">${int(batch.skippedRows)} / ${int(batch.unskippedRows)}</td><td>${esc(batch.status)}</td></tr>`).join('') || '<tr><td colspan="8" class="empty">暂无导入批次。</td></tr>'}</tbody></table></div></section>${batches.length ? `<form id="ledger-compare-form" class="entry"><label>选择导入批次与当前账面对比<select id="ledger-compare-batch" name="batchId" required><option value="">请选择批次</option>${batchOptions}</select></label><button type="submit" ${busy ? 'disabled' : ''}>对比当前账面</button>${ledgerCompareBatchId ? '<button type="button" data-action="ledger-compare-clear" class="quiet">清除对比</button>' : ''}</form>${cmpHtml}` : ''}`;
     } else {
-      bodyHtml = `<div class="cat-row cat-buttons" role="group" aria-label="一级分类"><span class="cat-label">一级</span>${catButton('', '全部一级', allProducts.length, 'l1')}${l1.map(item => catButton(item.categoryId, item.name, catCount(item.categoryId), 'l1')).join('')}</div><div class="cat-row cat-buttons" role="group" aria-label="二级分类"><span class="cat-label">二级</span>${catButton('', '全部二级', allProducts.length, 'l2')}${l2.map(item => catButton(item.categoryId, item.name, subCount(item.categoryId), 'l2')).join('')}</div><div class="table-wrap stock-table ledger-table"><table><thead><tr>${columns.concat(compareExtra).map(col => `<th${['账面数量','零售价','会员价','进货价','本次数量','当前差异'].includes(col) ? ' class="num"' : ''}>${col}</th>`).join('')}</tr></thead><tbody>${rowHtml || `<tr><td colspan="${colSpan}" class="empty">${allProducts.length ? '当前筛选下没有商品' : '暂无账面商品行；可选择京东 SaaS .xlsx 文件生成预览。'}</td></tr>`}</tbody></table></div><div class="ledger-pager">${ledgerPagerHtml(products.length, products.length ? first + 1 : 0, Math.min(first + ledgerPageSize, products.length))}</div>`;
+      bodyHtml = `<div class="cat-row cat-buttons" role="group" aria-label="一级分类"><span class="cat-label">一级</span>${catButton('', '全部一级', allProducts.length, 'l1')}${l1.map(item => catButton(item.categoryId, item.name, catCount(item.categoryId), 'l1')).join('')}<button type="button" class="quiet cat-manage-inline" data-action="cat-manage-open">管理分类</button></div><div class="cat-row cat-buttons" role="group" aria-label="二级分类"><span class="cat-label">二级</span>${catButton('', '全部二级', allProducts.length, 'l2')}${l2.map(item => catButton(item.categoryId, item.name, subCount(item.categoryId), 'l2')).join('')}</div><div class="table-wrap stock-table ledger-table"><table><thead><tr>${columns.concat(compareExtra).map(col => `<th${['账面数量','零售价','会员价','进货价','本次数量','当前差异'].includes(col) ? ' class="num"' : ''}>${col}</th>`).join('')}</tr></thead><tbody>${rowHtml || `<tr><td colspan="${colSpan}" class="empty">${allProducts.length ? '当前筛选下没有商品' : '暂无账面商品行；可选择京东 SaaS .xlsx 文件生成预览。'}</td></tr>`}</tbody></table></div><div class="ledger-pager">${ledgerPagerHtml(products.length, products.length ? first + 1 : 0, Math.min(first + ledgerPageSize, products.length))}</div>`;
     }
     byId('ledger').innerHTML = `<div class="ledger-head screen-head"><div><h1 id="ledger-title" tabindex="-1">账面库存</h1><p class="muted">京东 SaaS 账簿为唯一日常账面输入；12 列、四视图、两级分类，授权修改实时联动 03/05 并留痕。</p></div><div class="ledger-auth"><button type="button" class="primary" data-action="ledger-auth" aria-pressed="${canEdit}">${canEdit ? '可修改 · 点击锁定' : '仅查看 · 点击解锁'}</button>${perm.hasPassword ? '<button type="button" class="quiet" data-action="ledger-change-password">修改密码</button>' : ''}</div></div><div class="filter-bar ledger-toolbar"><form id="ledger-search-form" class="page-search" role="search"><input id="ledger-search-text" name="query" type="search" aria-label="搜索账面库存" value="${esc(ledgerQuery)}" placeholder="品名、款号或条码"><button type="submit">搜索</button>${ledgerQuery ? '<button type="button" class="quiet" data-action="ledger-clear">清除</button>' : ''}</form><span class="row-stats">${esc(roundLabel)} · 当前结果 ${int(products.length)} 行</span><button type="button" class="quiet" data-action="ledger-category-manage">管理两级分类</button></div><div class="ledger-tabs tab-row" role="group" aria-label="账面库存视图">${viewTab('book','账面库存')}${viewTab('compare','账面/扫码比对')}${viewTab('detail','明细')}${viewTab('imports','导入记录')}</div><div class="ledger-controls"><form id="ledger-form" class="entry"><label class="file-label">导入京东 SaaS 账簿（.xlsx）<input id="ledger-file" name="file" type="file" accept=".xlsx" ${lastLedgerFile ? '' : 'required'} ${importLocked ? 'disabled' : ''}>${lastLedgerFile ? `<small class="meta">上次选择：${esc(lastLedgerFile.name)}；未另选文件时可继续重预览。</small>` : ''}</label><label>盘点轮次名称<input name="roundName" maxlength="120" placeholder="可选，默认使用文件名" value="${esc(lastLedgerRoundName)}" ${importLocked ? 'disabled' : ''}></label><button type="submit" ${importLocked ? 'disabled' : ''}>预览账簿</button></form></div>${previewHtml}${bodyHtml}${ledgerPermissionDialogHtml()}${ledgerEditDialogHtml()}${ledgerCategoryDialogHtml()}`;
   }
@@ -781,6 +797,7 @@
     try { await readAll(); }
     catch (error) { feedback(`SQLite 读取失败：${error.message}`, true); }
     renderCurrent();
+    pushReconcileModel();
   }
   function isKnownPhysicalProduct(product) {
     return product?.productKind === 'physical' && Array.isArray(product.pendingReasons) &&
@@ -797,6 +814,230 @@
       .some(value => String(value || '').toLocaleLowerCase().includes(input.toLocaleLowerCase())));
     return hits.length === 1 ? hits[0] : null;
   }
+  // 03 页语音 / 图片补信息：按 PRD §5 逐字段转写与确认入库；不自动修改数量，不伪造识别结果。
+  const VOICE_FIELDS = [
+    { key: 'skuCode', label: '款号', placeholder: '例如 LN-001' },
+    { key: 'productName', label: '品名', placeholder: '商品名称' },
+    { key: 'categoryText', label: '品类', placeholder: '例如 男裤 或 服装/男裤' },
+    { key: 'retailPrice', label: '零售价', placeholder: '元，例如 199.00' },
+    { key: 'costPrice', label: '进货价', placeholder: '元，例如 120.00' },
+    { key: 'note', label: '备注', placeholder: '补充说明' }
+  ];
+  let voiceRecognizer = null;
+  const emptyVoiceDraft = () => ({ skuCode: '', productName: '', categoryText: '', retailPrice: '', costPrice: '', note: '' });
+  let voiceState = { open: false, confirming: false, fieldIndex: 0, listening: false, status: '', targetEntryId: '', draft: emptyVoiceDraft() };
+  const emptyImageDraft = () => ({ barcode: '', productName: '', skuCode: '', categoryId: '', retailPrice: '', costPrice: '', note: '' });
+  let imageState = { open: false, dataUrl: '', fileName: '', status: '', targetEntryId: '', draft: emptyImageDraft() };
+
+  function activeScanEntries() {
+    return (models.scan?.scanFlow || []).filter(entry => !entry.deletedAt).slice().sort((a, b) => b.seq - a.seq);
+  }
+  function resolveToolTargetEntry(preferredId) {
+    const list = activeScanEntries();
+    return list.find(item => item.entryId === preferredId) || list[0] || null;
+  }
+  function toolTargetOptions(selectedId) {
+    const list = activeScanEntries();
+    if (!list.length) return '<option value="">暂无有效扫码流水（请先扫码一条再补信息）</option>';
+    return list.map(entry => `<option value="${esc(entry.entryId)}" ${entry.entryId === selectedId ? 'selected' : ''}>#${int(entry.seq)} · ${esc(entry.barcodeRaw)} · ${esc(entry.productName || '未命名')}</option>`).join('');
+  }
+  function draftToEntryIdFallback(entry) {
+    return entry ? entry.entryId : '';
+  }
+  function guessCategoryId(text, fallbackId) {
+    const clean = String(text || '').trim();
+    if (!clean) return fallbackId || '';
+    const cats = ledgerCategoryTree();
+    const exact = cats.find(item => item.name === clean || item.path === clean);
+    if (exact) return exact.categoryId;
+    const leaf = clean.split('/').pop().trim();
+    const byLeaf = cats.find(item => item.name === leaf);
+    return byLeaf ? byLeaf.categoryId : (fallbackId || '');
+  }
+
+  function scanVoiceDialogHtml() {
+    if (!voiceState.open) return '';
+    const target = resolveToolTargetEntry(voiceState.targetEntryId);
+    voiceState.targetEntryId = draftToEntryIdFallback(target);
+    const field = VOICE_FIELDS[voiceState.fieldIndex] || VOICE_FIELDS[0];
+    const currentValue = voiceState.draft[field.key] || '';
+    const statusText = voiceState.status || (voiceState.listening ? '正在监听当前字段…' : '未在监听；可点「开始监听」或直接手动输入');
+    const catOptions = `<option value="">不修改品类</option>${ledgerCategoryTree().map(item => `<option value="${esc(item.categoryId)}" ${guessCategoryId(voiceState.draft.categoryText, target?.categoryId) === item.categoryId ? 'selected' : ''}>${esc(item.path || item.name)}</option>`).join('')}`;
+    const progress = VOICE_FIELDS.map((item, index) => `<button type="button" class="quiet voice-step-chip ${index === voiceState.fieldIndex && !voiceState.confirming ? 'active' : ''}" data-action="scan-voice-jump" data-index="${index}">${esc(item.label)}：${esc(voiceState.draft[item.key] || '—')}</button>`).join('');
+    const body = voiceState.confirming
+      ? `<p class="muted">已退出监听并进入商品信息确认；核对或手动修改后点击「确认保存」才写入数据库，不会增加扫码次数或件数。</p><form id="scan-voice-confirm-form" class="ledger-edit-form"><input type="hidden" name="entryId" value="${esc(voiceState.targetEntryId)}"><div class="ledger-edit-grid"><label>款号<input name="skuCode" maxlength="200" value="${esc(voiceState.draft.skuCode)}"></label><label>品名<input name="productName" maxlength="300" value="${esc(voiceState.draft.productName)}"></label><label>品类<select name="categoryId">${catOptions}</select></label><label>零售价（元）<input name="retailPrice" type="number" min="0" step="0.01" value="${esc(voiceState.draft.retailPrice)}"></label><label>进货价（元）<input name="costPrice" type="number" min="0" step="0.01" value="${esc(voiceState.draft.costPrice)}"></label><label>备注<input name="note" maxlength="2000" value="${esc(voiceState.draft.note)}"></label></div><p class="muted">备注可直接保存；修改款号/品名/品类/价格需右上角已解锁「可修改」。价格留空表示不修改。</p><div class="actions"><button type="submit" class="primary">确认保存到所选流水商品</button><button type="button" data-action="scan-voice-back" class="quiet">返回逐字段修改</button></div></form>`
+      : `<div class="voice-current-box"><label><strong>当前字段 ${voiceState.fieldIndex + 1} / ${VOICE_FIELDS.length}：${esc(field.label)}</strong><input id="voice-current-input" data-field="${esc(field.key)}" value="${esc(currentValue)}" placeholder="${esc(field.placeholder)}" maxlength="1000"></label></div><div class="voice-progress-chips">${progress}</div><div class="actions voice-actions"><button type="button" data-action="scan-voice-toggle" class="primary">${voiceState.listening ? '暂停监听' : '开始监听'}</button><button type="button" data-action="scan-voice-clear" class="quiet">清空重录本字段</button><button type="button" data-action="scan-voice-next" class="primary">添加并进入下一项</button><button type="button" data-action="scan-voice-finish" class="quiet">说完了 · 去商品信息确认</button></div>`;
+    return `<dialog id="scan-voice-dialog" class="scan-tool-dialog"><div class="dialog-head"><h2>语音补信息 · 逐字段录入</h2><button type="button" data-action="scan-voice-close" class="quiet">关闭</button></div><p class="muted">按 PRD 逐字段处理款号、品名、品类、零售价、进货价、备注（不语音改数量）。支持实时转写、自动连续监听、逐字段跳转重录与手动编辑；识别不可用时请直接输入，保存前统一确认。</p><label class="scan-tool-target">应用到扫码流水<select id="voice-target-entry" ${voiceState.confirming ? 'disabled' : ''}>${toolTargetOptions(voiceState.targetEntryId)}</select></label><p class="voice-status" role="status">${esc(statusText)}</p>${body}</dialog>`;
+  }
+
+  function scanImageDialogHtml() {
+    if (!imageState.open) return '';
+    const target = resolveToolTargetEntry(imageState.targetEntryId);
+    imageState.targetEntryId = draftToEntryIdFallback(target);
+    const d = imageState.draft;
+    const catOptions = `<option value="">选择品类（可不选）</option>${ledgerCategoryTree().map(item => `<option value="${esc(item.categoryId)}" ${d.categoryId === item.categoryId ? 'selected' : ''}>${esc(item.path || item.name)}</option>`).join('')}`;
+    return `<dialog id="scan-image-dialog" class="scan-tool-dialog"><div class="dialog-head"><h2>图片补信息 · 标签 / 鞋盒</h2><button type="button" data-action="scan-image-close" class="quiet">关闭</button></div><p class="muted">支持电脑微信图片拖入、Ctrl+V 粘贴、文件选择。条码优先本机检测并校验目标条码；文字 OCR 若本机不可用则明确提示手动核对录入。确认后才保存，不自动改数量。</p><label class="scan-tool-target">应用到扫码流水<select id="image-target-entry">${toolTargetOptions(imageState.targetEntryId)}</select></label><div id="image-dropzone" class="scan-image-drop" tabindex="0"><div>将图片文件拖到这里，或在此聚焦后 Ctrl+V 粘贴</div><label class="file-label"><button type="button" class="quiet" data-action="scan-image-pick">选择图片文件</button><input id="scan-image-file" type="file" accept="image/*" style="display:none"></label>${imageState.dataUrl ? `<img src="${imageState.dataUrl}" alt="待识别商品标签预览" class="scan-image-preview">` : ''}<small class="muted">${esc(imageState.fileName || '')}</small></div><p class="voice-status" role="status">${esc(imageState.status || '尚未选择图片；可手动填写下方字段后直接保存。')}</p><div class="actions"><button type="button" data-action="scan-image-detect" ${imageState.dataUrl ? '' : 'disabled'}>识别图片条码</button></div><form id="scan-image-form" class="ledger-edit-form"><input type="hidden" name="entryId" value="${esc(imageState.targetEntryId)}"><div class="ledger-edit-grid"><label>识别/目标条码（核对）<input name="barcode" id="scan-image-barcode" maxlength="500" value="${esc(d.barcode)}" placeholder="条码须与流水一致才保存"></label><label>品名<input name="productName" maxlength="300" value="${esc(d.productName || target?.productName || '')}"></label><label>款号<input name="skuCode" maxlength="200" value="${esc(d.skuCode || target?.skuCode || '')}"></label><label>品类<select name="categoryId">${catOptions}</select></label><label>零售价（元）<input name="retailPrice" type="number" min="0" step="0.01" value="${esc(d.retailPrice || (target?.retailPriceCents != null ? (target.retailPriceCents / 100).toFixed(2) : ''))}"></label><label>进货价（元）<input name="costPrice" type="number" min="0" step="0.01" value="${esc(d.costPrice || (target?.costPriceCents != null ? (target.costPriceCents / 100).toFixed(2) : ''))}"></label><label>备注<input name="note" maxlength="2000" value="${esc(d.note || target?.note || '')}"></label></div><p class="muted">条码非空时必须与所选流水条码一致，防止把 A 商品标签误贴到 B 商品。价格留空表示不修改。</p><div class="actions"><button type="submit" class="primary">确认保存到所选流水商品</button></div></form></dialog>`;
+  }
+
+  function stopVoiceRecognition() {
+    voiceState.listening = false;
+    const rec = voiceRecognizer;
+    voiceRecognizer = null;
+    if (rec) { try { rec.onend = null; rec.stop(); } catch { /* ignore */ } }
+  }
+  function closeScanVoiceTool() {
+    stopVoiceRecognition();
+    voiceState.open = false;
+    voiceState.confirming = false;
+    ledgerCloseDialog('scan-voice-dialog');
+    renderScan();
+  }
+  function voiceCurrentInputValue() {
+    const input = byId('voice-current-input');
+    const field = VOICE_FIELDS[voiceState.fieldIndex] || VOICE_FIELDS[0];
+    return input ? input.value.trim() : (voiceState.draft[field.key] || '');
+  }
+  function startVoiceRecognition() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) {
+      voiceState.listening = false;
+      voiceState.status = '本机环境未提供 Web Speech 识别接口：可直接在下方输入框手动录入，逐字段流转与确认保存均可用。';
+      renderScan(); ledgerOpenDialog('scan-voice-dialog');
+      return;
+    }
+    stopVoiceRecognition();
+    try {
+      const rec = new SR();
+      voiceRecognizer = rec;
+      voiceState.listening = true;
+      voiceState.status = `正在监听「${VOICE_FIELDS[voiceState.fieldIndex].label}」，说完可点「添加并进入下一项」…`;
+      const baseText = voiceState.draft[VOICE_FIELDS[voiceState.fieldIndex].key] || '';
+      rec.lang = 'zh-CN'; rec.continuous = true; rec.interimResults = true;
+      let committed = baseText ? baseText + ' ' : '';
+      rec.onresult = event => {
+        let finalChunk = '', interim = '';
+        for (let i = event.resultIndex; i < event.results.length; i += 1) {
+          const text = event.results[i][0]?.transcript || '';
+          if (event.results[i].isFinal) finalChunk += text; else interim += text;
+        }
+        committed += finalChunk;
+        const value = (committed + interim).trim();
+        const fieldKey = VOICE_FIELDS[voiceState.fieldIndex]?.key;
+        if (fieldKey) voiceState.draft[fieldKey] = value;
+        const input = byId('voice-current-input');
+        if (input && document.activeElement !== input) input.value = value;
+      };
+      rec.onerror = event => {
+        voiceState.status = `语音识别服务返回错误（${event.error || '未知'}）：本机在线识别可能不可用，已切换手动输入；可直接在输入框打字。`;
+        voiceState.listening = false;
+        voiceRecognizer = null;
+        try { rec.stop(); } catch { /* ignore */ }
+        renderScan(); ledgerOpenDialog('scan-voice-dialog');
+      };
+      rec.onend = () => {
+        if (voiceState.listening && voiceRecognizer === rec) {
+          try { rec.start(); } catch { voiceState.listening = false; voiceState.status = '监听已结束，可点击「开始监听」继续。'; renderScan(); ledgerOpenDialog('scan-voice-dialog'); }
+        }
+      };
+      rec.start();
+      renderScan(); ledgerOpenDialog('scan-voice-dialog');
+      byId('voice-current-input')?.focus();
+    } catch (error) {
+      voiceState.listening = false;
+      voiceState.status = `语音识别启动失败（${error.message || error}），请使用手动输入。`;
+      renderScan(); ledgerOpenDialog('scan-voice-dialog');
+    }
+  }
+
+  function openScanVoiceTool() {
+    const target = resolveToolTargetEntry('');
+    voiceState = { open: true, confirming: false, fieldIndex: 0, listening: false, status: '', targetEntryId: draftToEntryIdFallback(target), draft: emptyVoiceDraft() };
+    renderScan();
+    ledgerOpenDialog('scan-voice-dialog');
+  }
+
+  function collectImageDraftFromForm() {
+    const form = byId('scan-image-form');
+    if (!form) return;
+    const data = new FormData(form);
+    for (const key of ['barcode', 'productName', 'skuCode', 'categoryId', 'retailPrice', 'costPrice', 'note']) {
+      imageState.draft[key] = String(data.get(key) ?? '').trim();
+    }
+    imageState.targetEntryId = String(data.get('entryId') || imageState.targetEntryId);
+  }
+
+  async function detectImageBarcode() {
+    if (!imageState.dataUrl) return;
+    if (!('BarcodeDetector' in window)) {
+      imageState.status = '本机环境未提供 BarcodeDetector 条码检测接口，文字 OCR 引擎亦未内置；请核对图片后手动填写条码与品名等字段。';
+      renderScan(); ledgerOpenDialog('scan-image-dialog');
+      return;
+    }
+    try {
+      const img = new Image();
+      img.src = imageState.dataUrl;
+      await img.decode();
+      let detector;
+      try { detector = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf', 'qr_code'] }); }
+      catch { detector = new BarcodeDetector(); }
+      const codes = await detector.detect(img);
+      if (!codes.length) {
+        imageState.status = '未在图片中识别到条码（模糊、反光或码制不支持）；文字 OCR 未内置，请对照图片手动填写字段。';
+      } else {
+        const value = String(codes[0].rawValue || '').trim();
+        if (imageState.draft.barcode && imageState.draft.barcode !== value) {
+          imageState.status = `检测到条码 ${value}，与已填条码 ${imageState.draft.barcode} 不一致；请核对图片后手动确认，未自动覆盖。`;
+        } else {
+          imageState.draft.barcode = value;
+          imageState.status = `本机条码检测成功：${value}（共检出 ${codes.length} 个码）。文字 OCR 未内置，其余字段请对照图片核对后保存。`;
+        }
+      }
+    } catch (error) {
+      imageState.status = `本机条码检测不可用（${error.message || error}），请对照图片手动录入条码。`;
+    }
+    renderScan(); ledgerOpenDialog('scan-image-dialog');
+  }
+
+  function readImageFile(file) {
+    if (!file || !String(file.type || '').startsWith('image/')) {
+      imageState.status = '请选择图片文件（PNG/JPG 等）。';
+      renderScan(); ledgerOpenDialog('scan-image-dialog');
+      return;
+    }
+    collectImageDraftFromForm();
+    imageState.fileName = file.name || '粘贴图片';
+    imageState.status = '图片已载入，正在检测条码…';
+    const reader = new FileReader();
+    reader.onload = async () => {
+      imageState.dataUrl = String(reader.result || '');
+      renderScan(); ledgerOpenDialog('scan-image-dialog');
+      await detectImageBarcode();
+    };
+    reader.onerror = () => { imageState.status = '图片读取失败，请换一张重试。'; renderScan(); ledgerOpenDialog('scan-image-dialog'); };
+    reader.readAsDataURL(file);
+  }
+
+  function openScanImageTool() {
+    const target = resolveToolTargetEntry('');
+    imageState = { open: true, dataUrl: '', fileName: '', status: '', targetEntryId: draftToEntryIdFallback(target), draft: emptyImageDraft() };
+    renderScan();
+    ledgerOpenDialog('scan-image-dialog');
+  }
+  function closeScanImageTool() {
+    imageState.open = false;
+    ledgerCloseDialog('scan-image-dialog');
+    renderScan();
+  }
+
+  async function saveScanToolPatch(entryId, patch, okMessage) {
+    const clean = {};
+    for (const [key, value] of Object.entries(patch)) if (value !== undefined) clean[key] = value;
+    if (!entryId) { feedback('请先选择要补信息的有效扫码流水。', true); return false; }
+    if (!Object.keys(clean).length) { feedback('没有需要保存的字段变化；如只需核对可关闭弹窗。', true); return false; }
+    const result = await mutate('editScanEntry', { entryId, patch: clean, reason: '03页语音/图片补信息' }, okMessage);
+    return Boolean(result);
+  }
+
   async function submitScan(event) {
     event.preventDefault();
     if (busy) return;
@@ -1098,6 +1339,7 @@
       send({kind:'model', model, revision});
       return;
     }
+    if (message.kind === 'open-category') { openCategoryManager(); return; }
     if (message.kind === 'navigate') {
       const page = message.page === 'workbench' ? 'floor' : message.page === 'reconcile' ? 'reconciliation' : message.page;
       if (viewForPage[page]) await navigateAndRefresh(page);
@@ -1148,6 +1390,234 @@
       }
     }
   }
+  // ===== 公共两级分类管理组件（02/03/04 共用；06 快照只读不受影响） =====
+  function categoryChainBuilder(list) {
+    const byId = new Map((list || []).map(item => [item.categoryId, item]));
+    return id => {
+      const chain = [];
+      const seen = new Set();
+      let cursor = byId.get(id);
+      while (cursor && !seen.has(cursor.categoryId)) {
+        seen.add(cursor.categoryId);
+        chain.unshift(cursor.categoryId);
+        cursor = cursor.parentId ? byId.get(cursor.parentId) : null;
+      }
+      return chain;
+    };
+  }
+  function sharedCategoryTree() {
+    return models.ledger?.categoryTree || models.inventory?.categoryTree || models.scan?.categoryTree || [];
+  }
+  function categoryProductCounts(tree) {
+    const chainOf = categoryChainBuilder(tree);
+    const byProduct = new Map();
+    for (const list of [models.inventory?.products || [], models.ledger?.products || [], models.scan?.products || []]) {
+      for (const p of list) {
+        if (!p?.productId) continue;
+        const prev = byProduct.get(p.productId);
+        if (!prev || (p.categoryId && !prev.categoryId)) byProduct.set(p.productId, p);
+      }
+    }
+    const counts = new Map(tree.map(item => [item.categoryId, 0]));
+    for (const product of byProduct.values()) {
+      for (const id of chainOf(product.categoryId)) counts.set(id, (counts.get(id) || 0) + 1);
+    }
+    return { counts, productTotal: byProduct.size };
+  }
+  function catOptionList(items, selected, labelFn) {
+    return items.map(item => `<option value="${esc(item.categoryId)}" ${item.categoryId === selected ? 'selected' : ''}>${esc(labelFn ? labelFn(item) : item.name)}</option>`).join('');
+  }
+  function ensureCategoryDialogRoot() {
+    let dialog = byId('ledger-category-dialog');
+    if (!dialog) {
+      dialog = document.createElement('dialog');
+      dialog.id = 'ledger-category-dialog';
+      dialog.className = 'cat-dialog';
+      document.body.append(dialog);
+      dialog.addEventListener('close', () => { catUi.open = false; });
+      dialog.addEventListener('cancel', () => { catUi.open = false; });
+    }
+    return dialog;
+  }
+  function captureCatDrafts() {
+    const drafts = {};
+    for (const formId of ['ledger-category-create-form', 'ledger-category-update-form', 'ledger-category-delete-form', 'ledger-category-merge-form']) {
+      const form = byId(formId);
+      if (!form) continue;
+      const values = {};
+      for (const field of form.elements) {
+        if (!field.name) continue;
+        values[field.name] = field.type === 'checkbox' ? field.checked : field.value;
+      }
+      drafts[formId] = values;
+    }
+    return drafts;
+  }
+  function restoreCatDrafts(drafts) {
+    if (!drafts) return;
+    for (const [formId, values] of Object.entries(drafts)) {
+      const form = byId(formId);
+      if (!form) continue;
+      for (const field of form.elements) {
+        if (!field.name || !(field.name in values)) continue;
+        if (field.type === 'checkbox') field.checked = Boolean(values[field.name]);
+        else {
+          if (field.tagName === 'SELECT' && ![...field.options].some(o => o.value === values[field.name])) continue;
+          field.value = values[field.name];
+        }
+      }
+    }
+  }
+  function openCategoryManager(preselectId = '') {
+    const dialog = ensureCategoryDialogRoot();
+    catUi.open = true;
+    const tree = sharedCategoryTree();
+    if (preselectId) {
+      const item = tree.find(c => c.categoryId === preselectId);
+      if (item) {
+        catUi.editId = item.categoryId;
+        catUi.activeL1Id = item.parentId || item.categoryId;
+        catUi.deleteId = item.categoryId;
+      }
+    } else if (!catUi.activeL1Id || !tree.some(c => c.categoryId === catUi.activeL1Id && !c.parentId)) {
+      catUi.activeL1Id = tree.find(c => !c.parentId)?.categoryId || '';
+    }
+    renderCategoryManager();
+    ledgerOpenDialog('ledger-category-dialog');
+  }
+  function closeCategoryManager() {
+    catUi.open = false;
+    catUi.dragId = null;
+    ledgerCloseDialog('ledger-category-dialog');
+  }
+  function catStatusNote(text, isError = false) {
+    const node = byId('cat-dialog-status');
+    if (node) { node.textContent = text || ''; node.classList.toggle('warn', Boolean(isError)); }
+  }
+  function renderCategoryManager(preserveDrafts = false) {
+    const dialog = byId('ledger-category-dialog');
+    if (!dialog || !catUi.open) return;
+    const tree = sharedCategoryTree();
+    const l1 = tree.filter(c => !c.parentId);
+    const canEdit = ledgerCanEdit();
+    const drafts = preserveDrafts ? captureCatDrafts() : null;
+    const prevStatus = byId('cat-dialog-status')?.textContent || '';
+    const scrollBox = dialog.querySelector('.cat-dialog-scroll');
+    const prevScroll = scrollBox ? scrollBox.scrollTop : 0;
+
+    const activeL1 = l1.find(c => c.categoryId === catUi.activeL1Id) || l1[0] || null;
+    catUi.activeL1Id = activeL1 ? activeL1.categoryId : '';
+    const l2OfActive = activeL1 ? tree.filter(c => c.parentId === activeL1.categoryId) : [];
+    const editItem = tree.find(c => c.categoryId === catUi.editId) || tree[0] || null;
+    catUi.editId = editItem ? editItem.categoryId : '';
+    const delItem = tree.find(c => c.categoryId === catUi.deleteId) || editItem || null;
+    catUi.deleteId = delItem ? delItem.categoryId : '';
+    const mergeItem = tree.find(c => c.categoryId === catUi.mergeSourceId) || editItem || null;
+    catUi.mergeSourceId = mergeItem ? mergeItem.categoryId : '';
+
+    const { counts, productTotal } = categoryProductCounts(tree);
+    const l1Chips = l1.map((item, index) => `<div class="cat-sort-chip${catUi.activeL1Id === item.categoryId ? ' active' : ''}" draggable="true" data-cat-drag="1" data-cat-id="${esc(item.categoryId)}" data-cat-parent="" title="拖拽调整一级顺序；也可点右侧箭头">
+      <span class="cat-grip" aria-hidden="true">⋮⋮</span><button type="button" class="cat-chip-label" data-action="cat-select-l1" data-id="${esc(item.categoryId)}">${esc(item.name)}<small>${int(counts.get(item.categoryId) || 0)}</small></button><span class="cat-step-btns"><button type="button" data-action="cat-reorder-step" data-id="${esc(item.categoryId)}" data-dir="-1" ${index === 0 ? 'disabled' : ''} title="上移一级">↑</button><button type="button" data-action="cat-reorder-step" data-id="${esc(item.categoryId)}" data-dir="1" ${index === l1.length - 1 ? 'disabled' : ''} title="下移一级">↓</button></span></div>`).join('');
+
+    const l2Rows = l2OfActive.map((item, index) => {
+      const conflict = String(item.autoMatchedTo || '').startsWith('CONFLICT:');
+      return `<div class="cat-l2-item" draggable="true" data-cat-drag="1" data-cat-id="${esc(item.categoryId)}" data-cat-parent="${esc(activeL1?.categoryId || '')}" title="拖拽调整同级二级顺序">
+      <span class="cat-grip" aria-hidden="true">⋮⋮</span><button type="button" class="cat-row-name" data-action="cat-edit-fill" data-id="${esc(item.categoryId)}" title="载入到下方改名/关键词表单">${esc(item.name)}</button><span class="cat-row-meta">${item.confirmed ? '已确认' : '推荐待确认'}${conflict ? ' · <b class="warn">关键词冲突待处理</b>' : ''} · 商品 ${int(counts.get(item.categoryId) || 0)} 件${item.keywords ? ` · 词：${esc(item.keywords)}` : ''}</span><span class="cat-step-btns"><button type="button" data-action="cat-reorder-step" data-id="${esc(item.categoryId)}" data-dir="-1" ${index === 0 ? 'disabled' : ''} title="上移二级">↑</button><button type="button" data-action="cat-reorder-step" data-id="${esc(item.categoryId)}" data-dir="1" ${index === l2OfActive.length - 1 ? 'disabled' : ''} title="下移二级">↓</button></span><span class="cat-move-inline"><select data-cat-move-select="${esc(item.categoryId)}" aria-label="将 ${esc(item.name)} 移动到其他一级"><option value="">移动到其它一级…</option>${catOptionList(l1.filter(p => p.categoryId !== item.parentId), '', p => p.name)}</select><button type="button" data-action="cat-move-apply" data-id="${esc(item.categoryId)}">移动</button></span></div>`;
+    }).join('');
+
+    const isEditL1 = editItem && !editItem.parentId;
+    const editParentSelect = isEditL1
+      ? `<input type="hidden" name="parentId" value=""><span class="cat-inline-note">一级分类（保持两级；如需并入其它一级请用下方「分类合并」）</span>`
+      : `<select name="parentId" aria-label="所属一级">${catOptionList(l1, editItem?.parentId || '', p => p.name)}</select>`;
+
+    const deleteIsL1 = Boolean(delItem && !delItem.parentId);
+    const deleteTargets = delItem ? (deleteIsL1 ? l1.filter(p => p.categoryId !== delItem.categoryId) : tree.filter(p => p.parentId && p.categoryId !== delItem.categoryId)) : [];
+    const deleteChildCount = delItem ? tree.filter(c => c.parentId === delItem.categoryId).length : 0;
+
+    const mergeIsL1 = Boolean(mergeItem && !mergeItem.parentId);
+    const mergeL2Targets = tree.filter(p => p.parentId && p.categoryId !== mergeItem?.categoryId);
+    const mergeL1Targets = l1.filter(p => p.categoryId !== mergeItem?.categoryId);
+    const mergeTargetOptions = mergeIsL1
+      ? catOptionList(mergeL1Targets, '', p => `${p.name}（一级 → 一级）`)
+      : `${mergeL2Targets.length ? `<optgroup label="合并到其它二级（并入名称与关键词）">${catOptionList(mergeL2Targets, '', p => p.path || `${p.parentId}/${p.name}`)}</optgroup>` : ''}${mergeL1Targets.length ? `<optgroup label="并入一级分类">${mergeL1Targets.map(p => `<option value="${esc(p.categoryId)}">${esc(p.name)}（并入一级）</option>`).join('')}</optgroup>` : ''}`;
+
+    const logs = models.ledger?.categoryChangeLogs || [];
+    const logRows = logs.map(log => `<tr><td>${esc(shortTime(log.createdAt))}</td><td>${esc(catActionLabel(log.action))}</td><td>${esc(log.summary || '')}</td></tr>`).join('');
+
+    dialog.innerHTML = `<div class="cat-dialog-head"><div><h2>两级分类管理</h2><p class="muted">第一排一级，第二排对应二级；默认顺序：球拍、服装、鞋、羽毛球线、配件、其他。拖拽卡片或点 ↑↓ 排序，重启后保持。</p></div><div class="cat-head-actions"><span class="cat-perm-pill ${canEdit ? 'ok' : 'locked'}">${canEdit ? '已解锁 · 可修改' : '仅查看（修改前请解锁）'}</span><button type="button" class="quiet" data-action="cat-open-auth">${canEdit ? '锁定' : '解锁编辑'}</button><button type="button" class="quiet" data-action="cat-refresh">刷新</button><button type="button" data-action="cat-close">关闭</button></div></div>
+      <div class="cat-dialog-scroll">
+      <p id="cat-dialog-status" class="cat-dialog-status" role="status">${esc(prevStatus)}</p>
+      <section class="cat-panel"><div class="cat-panel-title"><strong>一级分类（拖拽排序 · 点击名称查看其下二级）</strong><span class="muted">全部商品 ${int(productTotal)} 款</span></div><div class="cat-sort-list" id="cat-l1-drag-list">${l1Chips || '<span class="muted">暂无一级分类</span>'}</div></section>
+      <section class="cat-panel"><div class="cat-panel-title"><strong>二级分类 · 所属一级：${activeL1 ? esc(activeL1.name) : '—'}</strong><button type="button" class="quiet" data-action="cat-create-sub-preset" ${activeL1 ? '' : 'disabled'}>＋ 在此一级下新增二级</button></div><div class="cat-l2-list" id="cat-l2-drag-list">${l2Rows || '<p class="muted" style="margin:6px 0">该一级下暂无二级分类；可在下方「新增分类」添加。</p>'}</div></section>
+      <div class="cat-forms-grid">
+        <form id="ledger-category-create-form" class="cat-subform"><h3>新增分类</h3><label>上一级<select name="parentId"><option value="">无（新增一级）</option>${catOptionList(l1, catUi.createParentId || '', p => p.name)}</select></label><label>名称<input name="name" maxlength="200" required placeholder="分类名称"></label><label>关键词<input name="keywords" maxlength="1000" placeholder="逗号分隔，可选"></label><button type="submit" class="primary">新增分类</button></form>
+        <form id="ledger-category-update-form" class="cat-subform"><h3>改名 / 移动 / 关键词</h3><label>选择分类<select name="categoryId" data-cat-role="edit-select">${catOptionList(tree, editItem?.categoryId || '', p => p.path || p.name)}</select></label><label>名称<input name="name" maxlength="200" value="${esc(editItem?.name || '')}" required></label><label>关键词<input name="keywords" maxlength="1000" value="${esc(editItem?.keywords || '')}"></label><label>所属一级（二级可移动）<span class="cat-edit-parent">${editParentSelect}</span></label><label class="cat-check-label"><input type="checkbox" name="confirmed" value="1" ${editItem?.confirmed ? 'checked' : ''}> 人工已确认（优先于关键词自动匹配）</label><button type="submit" class="primary">保存修改</button></form>
+        <form id="ledger-category-delete-form" class="cat-subform"><h3>删除 / 迁移（不删商品）</h3><label>删除分类<select name="categoryId" data-cat-role="delete-select">${catOptionList(tree, delItem?.categoryId || '', p => p.path || p.name)}</select></label><div class="cat-impact-note">影响商品 <b>${int(delItem ? counts.get(delItem.categoryId) || 0 : 0)}</b> 件${deleteIsL1 ? `；下级二级 <b>${deleteChildCount}</b> 个${''}` : ''}。${deleteIsL1 ? '选目标一级时，下级二级随之迁到目标下（同名自动合并，绝不提升为一级）；不选目标时下级二级一并停用。' : '商品只会解除或迁移品类引用，历史快照不受影响。'}</div><label>迁移至<select name="migrateToCategoryId">${`<option value="">${deleteIsL1 ? '不迁移：商品解绑、子二级停用（均保留商品）' : '不迁移：解除商品与该品类关联（商品保留）'}</option>`}${catOptionList(deleteTargets, '', p => deleteIsL1 ? p.name : (p.path || p.name))}</select></label><button type="submit">删除并按所选迁移</button></form>
+        <form id="ledger-category-merge-form" class="cat-subform"><h3>分类合并（重导不复活）</h3><label>源分类<select name="categoryId" data-cat-role="merge-select">${catOptionList(tree, mergeItem?.categoryId || '', p => p.path || p.name)}</select></label><label>合并目标<select name="migrateToCategoryId">${mergeTargetOptions || '<option value="">无可用目标</option>'}</select></label><p class="muted cat-mini-note">源分类商品与关键词并入目标；一级合并时其下级二级迁到目标一级下。之后重新导入 JD 账簿不会把已合并源分类复活。</p><button type="submit">确认合并到所选目标</button></form>
+      </div>
+      <details class="cat-audit-details" open><summary>分类变更回溯记录（最近 ${logs.length} 条）</summary><div class="table-wrap cat-log-wrap"><table><thead><tr><th>时间</th><th>动作</th><th>内容</th></tr></thead><tbody>${logRows || '<tr><td colspan="3" class="empty">暂无分类变更记录</td></tr>'}</tbody></table></div></details>
+      </div>`;
+    restoreCatDrafts(drafts);
+    if (preserveDrafts) {
+      // 表单未指定 create parentId 草稿时沿用用户当前选择
+    }
+    if (scrollBox) dialog.querySelector('.cat-dialog-scroll').scrollTop = prevScroll;
+    if (!dialog.open) ledgerOpenDialog('ledger-category-dialog');
+  }
+  function catActionLabel(action) {
+    return ({ create: '新增', update: '修改/移动', delete: '删除迁移', merge: '合并', reorder: '排序' })[action] || action || '—';
+  }
+  async function runCategoryAction(payload, successText) {
+    if (!ledgerCanEdit()) {
+      catStatusNote('当前为「仅查看」，请先点右上角「解锁编辑」。', true);
+      return null;
+    }
+    if (busy) { catStatusNote('正在提交上一项操作，请稍候。', true); return null; }
+    const result = await mutate('updateCategory', payload, successText);
+    if (result) {
+      renderCategoryManager(true);
+      catStatusNote(successText || '分类已保存，已联动 02–05 页面。');
+      if (payload.action === 'create') {
+        const form = byId('ledger-category-create-form');
+        if (form) { form.elements.name.value = ''; form.elements.keywords.value = ''; }
+      }
+    } else {
+      renderCategoryManager(true);
+      const feedbackText = byId('feedback')?.textContent || '';
+      catStatusNote(feedbackText || '保存未成功：可能存在同名分类、未解锁或层级不符，请核对后重试。', true);
+    }
+    return result;
+  }
+  async function catReorderStep(categoryId, dir) {
+    const tree = sharedCategoryTree();
+    const item = tree.find(c => c.categoryId === categoryId);
+    if (!item) return;
+    const siblings = tree.filter(c => (c.parentId || null) === (item.parentId || null));
+    const idx = siblings.findIndex(c => c.categoryId === categoryId);
+    const next = idx + dir;
+    if (idx < 0 || next < 0 || next >= siblings.length) return;
+    const ids = siblings.map(c => c.categoryId);
+    [ids[idx], ids[next]] = [ids[next], ids[idx]];
+    await runCategoryAction({ action: 'reorder', parentId: item.parentId || null, orderedIds: ids }, '分类顺序已保存，重启后保持。');
+  }
+  async function submitCatDragReorder(targetId, clientX, clientY) {
+    const sourceId = catUi.dragId;
+    const sourceParent = catUi.dragParent || '';
+    if (!sourceId || sourceId === targetId) return;
+    const container = byId(sourceParent ? 'cat-l2-drag-list' : 'cat-l1-drag-list');
+    if (!container) return;
+    const nodes = [...container.querySelectorAll('[data-cat-drag]')];
+    if (nodes.some(n => n.dataset.catParent !== sourceParent)) return;
+    const ordered = nodes.map(n => n.dataset.catId).filter(id => id !== sourceId);
+    const targetIndex = ordered.indexOf(targetId);
+    if (targetIndex < 0) return;
+    const targetEl = nodes.find(n => n.dataset.catId === targetId);
+    const rect = targetEl?.getBoundingClientRect();
+    const after = rect ? (sourceParent ? (clientY > rect.top + rect.height / 2) : (clientX > rect.left + rect.width / 2)) : false;
+    ordered.splice(after ? targetIndex + 1 : targetIndex, 0, sourceId);
+    await runCategoryAction({ action: 'reorder', parentId: sourceParent || null, orderedIds: ordered }, '拖拽排序已保存，重启后保持。');
+  }
+
   function ledgerOpenDialog(id) { const dialog = byId(id); if (dialog && !dialog.open) dialog.showModal(); }
   function ledgerCloseDialog(id) { byId(id)?.close(); }
   function ledgerYuanToCents(value) {
@@ -1176,7 +1646,7 @@
     if (action !== 'lock') payload.password = String(data.get('password') || '');
     if (action === 'change') payload.newPassword = String(data.get('newPassword') || '');
     const result = await mutate('editPermission', payload, action === 'lock' ? '已锁定为「仅查看」。' : action === 'change' ? '管理密码已修改。' : '已解锁为「可修改」，跨页共享。');
-    if (result) { ledgerCloseDialog('ledger-permission-dialog'); renderLedger(); }
+    if (result) { ledgerCloseDialog('ledger-permission-dialog'); renderLedger(); if (catUi.open) renderCategoryManager(false); }
   }
   async function submitLedgerEdit(event) {
     event.preventDefault();
@@ -1222,35 +1692,62 @@
   }
   async function submitLedgerCategoryCreate(event) {
     event.preventDefault();
-    const data = new FormData(event.target);
-    const payload = { action: 'create', name: String(data.get('name') || '').trim(),
-      parentId: String(data.get('parentId') || '') || null, keywords: String(data.get('keywords') || '').trim() };
-    const result = await mutate('updateCategory', payload, '分类已新增。');
-    if (result) renderLedger();
+    const form = event.target;
+    const data = new FormData(form);
+    const name = String(data.get('name') || '').trim();
+    if (!name) return catStatusNote('请填写分类名称。', true);
+    catUi.createParentId = String(data.get('parentId') || '') || '';
+    const result = await runCategoryAction({ action: 'create', name, parentId: catUi.createParentId || null, keywords: String(data.get('keywords') || '').trim() }, '分类已新增，排序插入对应位置。');
+    if (result) { const form2 = byId('ledger-category-create-form'); if (form2) { form2.elements.name.value = ''; form2.elements.keywords.value = ''; form2.elements.parentId.value = catUi.createParentId; } }
   }
   async function submitLedgerCategoryUpdate(event) {
     event.preventDefault();
     const data = new FormData(event.target);
-    const patch = {
-      keywords: String(data.get('keywords') || '').trim(),
-      parentId: String(data.get('parentId') || '') || null
-    };
-    if (data.get('confirmed') === '1') patch.confirmed = true;
+    const categoryId = String(data.get('categoryId') || '');
+    const current = sharedCategoryTree().find(item => item.categoryId === categoryId);
+    if (!current) return catStatusNote('所选分类已不存在，请刷新。', true);
+    catUi.editId = categoryId;
+    const patch = {};
     const newName = String(data.get('name') || '').trim();
-    if (newName) patch.name = newName;
-    const payload = { categoryId: String(data.get('categoryId') || ''), patch };
-    const result = await mutate('updateCategory', payload, '分类已更新。');
-    if (result) renderLedger();
+    if (!newName) return catStatusNote('分类名称不能为空。', true);
+    if (newName !== current.name) patch.name = newName;
+    const newKeywords = String(data.get('keywords') || '').trim();
+    if (newKeywords !== String(current.keywords || '').trim()) patch.keywords = newKeywords;
+    if (current.parentId) {
+      const newParentId = String(data.get('parentId') || '') || current.parentId;
+      if (newParentId !== current.parentId) patch.parentId = newParentId;
+    }
+    const newConfirmed = data.get('confirmed') === '1';
+    if (newConfirmed !== Boolean(current.confirmed)) patch.confirmed = newConfirmed;
+    if (!Object.keys(patch).length) { catStatusNote('内容没有变化，未提交修改。'); return; }
+    await runCategoryAction({ categoryId, patch }, '分类已更新，02–05 已同步联动。');
   }
   async function submitLedgerCategoryDelete(event) {
     event.preventDefault();
     const data = new FormData(event.target);
     const categoryId = String(data.get('categoryId') || '');
     const migrateToCategoryId = String(data.get('migrateToCategoryId') || '') || null;
-    if (categoryId === migrateToCategoryId) return feedback('迁移目标不能是待删除分类本身。', true);
-    if (!window.confirm('确认删除该分类并将商品/下级迁移至所选分类？商品不会被删除，历史快照保持不变。')) return;
-    const result = await mutate('updateCategory', { action: 'delete', categoryId, migrateToCategoryId }, '分类已删除并完成迁移。');
-    if (result) renderLedger();
+    if (categoryId === migrateToCategoryId) return catStatusNote('迁移目标不能是待删除分类本身。', true);
+    const item = sharedCategoryTree().find(c => c.categoryId === categoryId);
+    if (!item) return catStatusNote('分类不存在，请刷新。', true);
+    const targetName = migrateToCategoryId ? (sharedCategoryTree().find(c => c.categoryId === migrateToCategoryId)?.name || '') : '';
+    if (!window.confirm(migrateToCategoryId
+      ? `确认删除「${item.path || item.name}」并把商品/下级迁移到「${targetName}」？商品不会被删除，06 历史快照不变。`
+      : `确认删除「${item.path || item.name}」且不做迁移？商品本身保留（解除品类引用）${!item.parentId ? '，其下级二级会一并停用、不会升为一级' : ''}。`)) return;
+    await runCategoryAction({ action: 'delete', categoryId, migrateToCategoryId }, '分类已删除并妥善处理商品与子分类。');
+  }
+  async function submitLedgerCategoryMerge(event) {
+    event.preventDefault();
+    const data = new FormData(event.target);
+    const categoryId = String(data.get('categoryId') || '');
+    const migrateToCategoryId = String(data.get('migrateToCategoryId') || '');
+    if (!migrateToCategoryId) return catStatusNote('请选择合并目标分类。', true);
+    if (categoryId === migrateToCategoryId) return catStatusNote('源分类与合并目标不能相同。', true);
+    const src = sharedCategoryTree().find(c => c.categoryId === categoryId);
+    const dst = sharedCategoryTree().find(c => c.categoryId === migrateToCategoryId);
+    if (!src || !dst) return catStatusNote('源分类或目标分类已不存在，请刷新。', true);
+    if (!window.confirm(`确认将「${src.path || src.name}」合并到「${dst.path || dst.name}」？商品与关键词将并入目标，源分类停用，之后重导账簿不会复活源分类。`)) return;
+    await runCategoryAction({ action: 'merge', categoryId, migrateToCategoryId }, '分类已合并，商品与关键词已并入目标。');
   }
 
   function ledgerOpenPermissionDialog(mode = 'auto') {
@@ -1285,6 +1782,12 @@
       return;
     }
     if (action === 'stock-category-filter') { inventoryCategoryFilter = button.dataset.id || ''; inventoryPage = 1; renderInventory(); return; }
+    if (action === 'stock-cat-filter') {
+      const id = button.dataset.id || '';
+      if (button.dataset.level === 'l1') { inventoryCatL1 = id; inventoryCategoryFilter = id; }
+      else inventoryCategoryFilter = id;
+      inventoryPage = 1; renderInventory(); return;
+    }
     if (action === 'stock-toggle-money') { inventoryShowMoney = !inventoryShowMoney; renderInventory(); return; }
     if (action === 'stock-page') { const target = Number(button.dataset.id); if (Number.isSafeInteger(target) && target > 0) { inventoryPage = target; renderInventory(); } return; }
     if (['floor','inventory','scan','ledger','records','reconciliation'].includes(action)) { event.preventDefault(); void navigateAndRefresh(action); return; }
@@ -1307,6 +1810,50 @@
       renderScan(); return;
     }
     if (action === 'scan-clear') { scanQuery = ''; renderScan(); return; }
+    if (action === 'scan-voice-open') { openScanVoiceTool(); return; }
+    if (action === 'scan-voice-close') { closeScanVoiceTool(); return; }
+    if (action === 'scan-voice-toggle') {
+      if (voiceState.listening) { stopVoiceRecognition(); voiceState.status = '已暂停监听；可手动修改文本，或点击继续监听。'; renderScan(); ledgerOpenDialog('scan-voice-dialog'); }
+      else startVoiceRecognition();
+      return;
+    }
+    if (action === 'scan-voice-clear') { voiceState.draft[VOICE_FIELDS[voiceState.fieldIndex].key] = ''; renderScan(); ledgerOpenDialog('scan-voice-dialog'); byId('voice-current-input')?.focus(); return; }
+    if (action === 'scan-voice-next') {
+      const fieldKey = VOICE_FIELDS[voiceState.fieldIndex].key;
+      voiceState.draft[fieldKey] = voiceCurrentInputValue();
+      const wasListening = voiceState.listening;
+      stopVoiceRecognition();
+      if (voiceState.fieldIndex < VOICE_FIELDS.length - 1) voiceState.fieldIndex += 1;
+      voiceState.status = voiceState.fieldIndex === VOICE_FIELDS.length - 1 && fieldKey === VOICE_FIELDS[VOICE_FIELDS.length - 1].key
+        ? '已到最后一项备注；可修改后点「说完了 · 去商品信息确认」。' : '已记录上一字段，当前：' + VOICE_FIELDS[voiceState.fieldIndex].label + '。';
+      renderScan(); ledgerOpenDialog('scan-voice-dialog');
+      if (wasListening) startVoiceRecognition(); else byId('voice-current-input')?.focus();
+      return;
+    }
+    if (action === 'scan-voice-finish') {
+      voiceState.draft[VOICE_FIELDS[voiceState.fieldIndex].key] = voiceCurrentInputValue();
+      stopVoiceRecognition();
+      voiceState.confirming = true;
+      voiceState.status = '已结束监听，进入商品信息确认（尚未写入数据库）。';
+      renderScan(); ledgerOpenDialog('scan-voice-dialog');
+      return;
+    }
+    if (action === 'scan-voice-back') { voiceState.confirming = false; renderScan(); ledgerOpenDialog('scan-voice-dialog'); return; }
+    if (action === 'scan-voice-jump') {
+      voiceState.draft[VOICE_FIELDS[voiceState.fieldIndex].key] = voiceCurrentInputValue();
+      const nextIndex = Math.max(0, Math.min(VOICE_FIELDS.length - 1, Number(button.dataset.index) || 0));
+      const wasListening = voiceState.listening;
+      voiceState.fieldIndex = nextIndex;
+      stopVoiceRecognition();
+      renderScan(); ledgerOpenDialog('scan-voice-dialog');
+      if (wasListening) startVoiceRecognition(); else byId('voice-current-input')?.focus();
+      return;
+    }
+    if (action === 'scan-image-open') { openScanImageTool(); return; }
+    if (action === 'scan-image-close') { closeScanImageTool(); return; }
+    if (action === 'scan-image-pick') { event.preventDefault(); byId('scan-image-file')?.click(); return; }
+    if (action === 'scan-image-detect') { collectImageDraftFromForm(); void detectImageBarcode(); return; }
+
     if (action === 'scan-edit-close') { scanEditEntryId = ''; renderScan(); return; }
     if (action === 'ledger-view') { ledgerView = button.dataset.id || 'book'; ledgerPage = 1; renderLedger(); return; }
     if (action === 'ledger-skip-issue') {
@@ -1326,8 +1873,36 @@
     if (action === 'ledger-page') { const target = Number(button.dataset.id); if (Number.isSafeInteger(target) && target > 0) { ledgerPage = target; renderLedger(); } return; }
     if (action === 'ledger-auth') { ledgerOpenPermissionDialog('auto'); return; }
     if (action === 'ledger-change-password') { ledgerOpenPermissionDialog('change'); return; }
-    if (action === 'ledger-category-manage') { if (!ledgerCanEdit()) return feedback('分类管理需先解锁为「可修改」。', true); ledgerOpenDialog('ledger-category-dialog'); return; }
-    if (action === 'ledger-dialog-close') { ledgerCloseDialog(button.dataset.id || ''); return; }
+    if (action === 'ledger-category-manage') { openCategoryManager(); return; }
+    if (action === 'cat-manage-open') { openCategoryManager(button.dataset.id || ''); return; }
+    if (action === 'cat-close') { closeCategoryManager(); return; }
+    if (action === 'cat-open-auth') {
+      if (currentPage !== 'ledger') void navigateAndRefresh('ledger').then(() => ledgerOpenPermissionDialog('auto'));
+      else ledgerOpenPermissionDialog('auto');
+      return;
+    }
+    if (action === 'cat-refresh') { void readAll().then(() => { renderCategoryManager(true); catStatusNote('已重新读取最新分类数据。'); }).catch(e => catStatusNote(e.message, true)); return; }
+    if (action === 'cat-select-l1') { catUi.activeL1Id = button.dataset.id || ''; catUi.createParentId = catUi.activeL1Id; renderCategoryManager(true); return; }
+    if (action === 'cat-edit-fill') { catUi.editId = button.dataset.id || ''; renderCategoryManager(false); return; }
+    if (action === 'cat-reorder-step') { void catReorderStep(button.dataset.id || '', Number(button.dataset.dir || 1)); return; }
+    if (action === 'cat-move-apply') {
+      const id = button.dataset.id || '';
+      const sel = document.querySelector(`[data-cat-move-select="${CSS.escape(id)}"]`);
+      const newParent = sel?.value || '';
+      if (!newParent) return catStatusNote('请先选择要移动到的目标一级分类。', true);
+      void runCategoryAction({ categoryId: id, patch: { parentId: newParent } }, '二级分类已移动到其他一级下，02–05 已联动。');
+      return;
+    }
+    if (action === 'cat-create-sub-preset') {
+      const form = byId('ledger-category-create-form');
+      if (form) { form.elements.parentId.value = catUi.activeL1Id || ''; catUi.createParentId = catUi.activeL1Id || ''; form.elements.name.focus(); }
+      return;
+    }
+    if (action === 'ledger-dialog-close') {
+      if (button.dataset.id === 'ledger-category-dialog') closeCategoryManager();
+      else ledgerCloseDialog(button.dataset.id || '');
+      return;
+    }
     if (action === 'ledger-clear') { ledgerQuery=''; void readAll().then(renderCurrent).catch(error=>feedback(`SQLite 搜索失败：${error.message}`,true)); return; }
     if (action === 'discard-ledger-preview') { if (blockNewLedgerImport()) return; ledgerPreviewSerial++; preview=null; lastLedgerFile=null; lastLedgerRoundName=''; renderLedger(); feedback('已放弃账簿预览；未写入。'); return; }
     if (action === 'reset-operational') { void resetOperationalData(); return; }
@@ -1363,6 +1938,61 @@
       renderScan(); return;
     }
     if (form.id === 'scan-edit-form') { void submitScanEdit(event); return; }
+    if (form.id === 'scan-voice-confirm-form') {
+      event.preventDefault();
+      const data = new FormData(form);
+      const patch = {};
+      const sku = String(data.get('skuCode') || '').trim();
+      const name = String(data.get('productName') || '').trim();
+      const catId = String(data.get('categoryId') || '');
+      const retailRaw = String(data.get('retailPrice') || '').trim();
+      const costRaw = String(data.get('costPrice') || '').trim();
+      if (sku) patch.skuCode = sku;
+      if (name) patch.productName = name;
+      if (catId) patch.categoryId = catId;
+      for (const [raw, key] of [[retailRaw, 'retailPriceCents'], [costRaw, 'costPriceCents']]) {
+        if (!raw) continue;
+        const cents = ledgerYuanToCents(raw);
+        if (!Number.isSafeInteger(cents) || cents < 0) { feedback('价格须为非负金额（最多两位小数）。', true); return; }
+        patch[key] = cents;
+      }
+      const vnote = String(data.get('note') || '').trim();
+      if (vnote) patch.note = vnote;
+      void saveScanToolPatch(String(byId('voice-target-entry')?.value || data.get('entryId') || ''), patch, '语音补录信息已确认保存并同步各页。').then(ok => { if (ok) closeScanVoiceTool(); });
+      return;
+    }
+    if (form.id === 'scan-image-form') {
+      event.preventDefault();
+      const data = new FormData(form);
+      const entryId = String(byId('image-target-entry')?.value || data.get('entryId') || '');
+      const entry = activeScanEntries().find(item => item.entryId === entryId);
+      if (!entry) { feedback('所选扫码流水不存在或已删除。', true); return; }
+      const barcode = String(data.get('barcode') || '').trim();
+      if (barcode && barcode !== String(entry.barcodeRaw)) {
+        feedback(`图片条码 ${barcode} 与所选流水条码 ${entry.barcodeRaw} 不一致，已阻止保存以防串商品。`, true);
+        return;
+      }
+      const patch = {};
+      const name = String(data.get('productName') || '').trim();
+      const sku = String(data.get('skuCode') || '').trim();
+      const catId = String(data.get('categoryId') || '');
+      if (name && name !== String(entry.productName || '')) patch.productName = name;
+      if (sku && sku !== String(entry.skuCode || '')) patch.skuCode = sku;
+      if (catId && catId !== String(entry.categoryId || '')) patch.categoryId = catId;
+      for (const [field, key] of [['retailPrice', 'retailPriceCents'], ['costPrice', 'costPriceCents']]) {
+        const raw = String(data.get(field) || '').trim();
+        if (!raw) continue;
+        const cents = ledgerYuanToCents(raw);
+        if (!Number.isSafeInteger(cents) || cents < 0) { feedback('价格须为非负金额（最多两位小数）。', true); return; }
+        const current = key === 'retailPriceCents' ? entry.retailPriceCents : entry.costPriceCents;
+        if (cents !== current) patch[key] = cents;
+      }
+      const note = String(data.get('note') || '').trim();
+      if (note !== String(entry.note || '')) patch.note = note;
+      void saveScanToolPatch(entryId, patch, '图片补录信息已确认保存并同步各页。').then(ok => { if (ok) closeScanImageTool(); });
+      return;
+    }
+
     if (form.id === 'scan-count-form') { void submitKnownCount(event); return; }
     if (form.id === 'hold-create') { void submitHold(event); return; }
     if (form.id === 'ledger-form') { void submitLedger(event); return; }
@@ -1371,6 +2001,7 @@
     if (form.id === 'ledger-category-create-form') { void submitLedgerCategoryCreate(event); return; }
     if (form.id === 'ledger-category-update-form') { void submitLedgerCategoryUpdate(event); return; }
     if (form.id === 'ledger-category-delete-form') { void submitLedgerCategoryDelete(event); return; }
+    if (form.id === 'ledger-category-merge-form') { void submitLedgerCategoryMerge(event); return; }
     if (form.id === 'inventory-export-form') { void exportStock(event); return; }
     if (form.id === 'inventory-transfer-form') { void transferInventory(event); return; }
     if (form.id === 'inventory-adjust-form') { void adjustInventory(event); return; }
@@ -1395,10 +2026,16 @@
       renderScan();
     }
     else if (target.id === 'scan-location') { scanLocationSelection = target.value; renderScan(); }
+    else if (target.id === 'voice-target-entry') { voiceState.targetEntryId = target.value; }
+    else if (target.id === 'image-target-entry') { collectImageDraftFromForm(); imageState.targetEntryId = target.value; }
+    else if (target.id === 'scan-image-file') { const file = target.files?.[0]; target.value = ''; if (file) readImageFile(file); }
     else if (target.id === 'scan-status') { scanStatus = target.value || ''; renderScan(); }
     else if (target.id === 'stock-location') { inventoryLocationFilter = target.value || '__all__'; inventoryPage = 1; renderInventory(); }
     else if (target.id === 'stock-page-size') { const size = Number(target.value); if ([20,50,100].includes(size)) { inventoryPageSize = size; inventoryPage = 1; renderInventory(); } }
     else if (target.id === 'stock-sort' && ['default','category'].includes(target.value)) { inventorySortMode = target.value; inventoryPage = 1; renderInventory(); }
+    else if (target.dataset?.catRole === 'edit-select') { catUi.editId = target.value || ''; renderCategoryManager(false); }
+    else if (target.dataset?.catRole === 'delete-select') { catUi.deleteId = target.value || ''; renderCategoryManager(true); }
+    else if (target.dataset?.catRole === 'merge-select') { catUi.mergeSourceId = target.value || ''; renderCategoryManager(true); }
     else if (target.id === 'ledger-edit-cat1') {
       const cat2 = byId('ledger-edit-cat2');
       if (cat2) cat2.innerHTML = `<option value="">不指定</option>${ledgerLevel2(target.value).map(item =>
@@ -1442,6 +2079,56 @@
     });
     document.addEventListener('submit', onSubmit);
     document.addEventListener('change', onChange);
+    ensureCategoryDialogRoot();
+    document.addEventListener('dragstart', event => {
+      const item = event.target?.closest?.('[data-cat-drag]');
+      if (!item) return;
+      catUi.dragId = item.dataset.catId || '';
+      catUi.dragParent = item.dataset.catParent || '';
+      if (event.dataTransfer) { event.dataTransfer.effectAllowed = 'move'; try { event.dataTransfer.setData('text/plain', catUi.dragId); } catch {} }
+      item.classList.add('cat-dragging');
+    });
+    document.addEventListener('dragover', event => {
+      const item = event.target?.closest?.('[data-cat-drag]');
+      if (!item || !catUi.dragId || (item.dataset.catParent || '') !== catUi.dragParent) return;
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+      for (const el of document.querySelectorAll('[data-cat-drag].cat-drag-over')) if (el !== item) el.classList.remove('cat-drag-over');
+      item.classList.add('cat-drag-over');
+    });
+    document.addEventListener('drop', event => {
+      const item = event.target?.closest?.('[data-cat-drag]');
+      if (!item || !catUi.dragId) return;
+      event.preventDefault();
+      if ((item.dataset.catParent || '') !== catUi.dragParent) return;
+      const sx = event.clientX, sy = event.clientY, targetId = item.dataset.catId;
+      item.classList.remove('cat-drag-over');
+      void submitCatDragReorder(targetId, sx, sy);
+    });
+    document.addEventListener('dragend', () => {
+      catUi.dragId = null;
+      for (const el of document.querySelectorAll('[data-cat-drag].cat-dragging,[data-cat-drag].cat-drag-over')) el.classList.remove('cat-dragging', 'cat-drag-over');
+    });
+
+    document.addEventListener('dragover', event => {
+      if (event.target?.closest?.('#image-dropzone')) { event.preventDefault(); if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'; }
+    });
+    document.addEventListener('drop', event => {
+      if (!event.target?.closest?.('#image-dropzone')) return;
+      event.preventDefault(); event.stopPropagation();
+      const files = Array.from(event.dataTransfer?.files || []);
+      const file = files.find(item => String(item.type || '').startsWith('image/')) || files[0];
+      if (file) readImageFile(file);
+    });
+    document.addEventListener('paste', event => {
+      if (!imageState.open) return;
+      const items = Array.from(event.clipboardData?.items || []);
+      const imageItem = items.find(item => item.kind === 'file' && String(item.type || '').startsWith('image/'));
+      if (!imageItem) return;
+      const file = imageItem.getAsFile();
+      if (file) { event.preventDefault(); readImageFile(file); }
+    });
+
     window.addEventListener('message', bridgeMessage);
     document.addEventListener('keydown', onKeydown);
     window.addEventListener('popstate', () => {

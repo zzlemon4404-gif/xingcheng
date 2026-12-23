@@ -9,7 +9,8 @@ const integerQuantityGuards = require('./migrations/003-integer-quantity-guards-
 const ledgerPage = require('./migrations/004-ledger-page');
 const ledgerIssueMatch = require('./migrations/005-ledger-issue-and-category-match');
 const scanFlow = require('./migrations/006-scan-flow');
-const MIGRATIONS = [initialSchema, archiveTombstoneSchema, integerQuantityGuards, ledgerPage, ledgerIssueMatch, scanFlow];
+const categoryLifecycle = require('./migrations/007-category-lifecycle');
+const MIGRATIONS = [initialSchema, archiveTombstoneSchema, integerQuantityGuards, ledgerPage, ledgerIssueMatch, scanFlow, categoryLifecycle];
 const APPLICATION_ID = 0x53484953; // ASCII "SHIS"
 
 function ensureDirectory(filePath) {

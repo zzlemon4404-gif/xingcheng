@@ -106,8 +106,8 @@ test('已注册 v1-v3 迁移在内存 SQLite 中创建索引、整数保护及�
   const db = openDatabase(':memory:');
   t.after(() => db.close());
 
-  assert.equal(db.pragma('user_version', { simple: true }), 6);
-  assert.deepEqual(db.prepare('SELECT version FROM schema_migrations ORDER BY version').all().map(row => row.version), [1, 2, 3, 4, 5, 6]);
+  assert.equal(db.pragma('user_version', { simple: true }), 7);
+  assert.deepEqual(db.prepare('SELECT version FROM schema_migrations ORDER BY version').all().map(row => row.version), [1, 2, 3, 4, 5, 6, 7]);
 
   const tableNames = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map(row => row.name));
   for (const table of ['location_transfer_event', 'round_product_coverage', 'archive_deletion', 'inventory_round_state']) {
@@ -147,7 +147,7 @@ test('隔离 v2 SQLite：迁移预检失败原子保留，修复后应用、重�
   temp.db.prepare("UPDATE inventory_balance SET quantity_units = 42 WHERE product_id = 'P-SYNTH'").run();
   temp.db.close();
   temp.db = openDatabase(temp.filePath);
-  assert.equal(temp.db.pragma('user_version', { simple: true }), 6);
+  assert.equal(temp.db.pragma('user_version', { simple: true }), 7);
   assert.equal(temp.db.prepare("SELECT quantity_units FROM inventory_balance WHERE product_id='P-SYNTH'").get().quantity_units, 42);
   assert.equal(temp.db.prepare("SELECT quantity_units FROM product_location_balance WHERE product_id='P-SYNTH'").get().quantity_units, 42);
   assert.equal(temp.db.prepare("SELECT quantity_milli FROM ledger_snapshot_item WHERE product_id='P-SYNTH'").get().quantity_milli, 42000);
@@ -177,7 +177,7 @@ test('隔离 v2 SQLite：迁移预检失败原子保留，修复后应用、重�
 
   temp.db.close();
   temp.db = openDatabase(temp.filePath);
-  assert.deepEqual(temp.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all().map(row => row.version), [1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(temp.db.prepare('SELECT version FROM schema_migrations ORDER BY version').all().map(row => row.version), [1, 2, 3, 4, 5, 6, 7]);
   assert.equal(sqliteObjects(temp.db, 'trigger', 'trg_v3_').length, GUARDED_TABLES.length * 2);
   assert.deepEqual(temp.db.pragma('foreign_key_check'), []);
 });

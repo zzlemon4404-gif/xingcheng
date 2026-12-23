@@ -24,7 +24,7 @@ const FIELDS = Object.freeze({
   transferLocation: [...MUTATION_FIELDS, 'productId', 'fromLocationId', 'toLocationId', 'physicalQtyUnits', 'roundId', 'scopeId'],
   recordMovement: [...MUTATION_FIELDS, 'roundId', 'scopeId', 'locationId', 'sourceLocationId', 'targetLocationId', 'productId', 'barcodeRaw', 'movementType', 'quantity', 'originalEventId', 'physicalAt', 'ledgerAt', 'sourceDocumentKey', 'isInCountProjection', 'evidenceNote'],
   updateProduct: [...MUTATION_FIELDS, 'productId', 'patch'],
-  updateCategory: [...MUTATION_FIELDS, 'categoryId', 'patch', 'action', 'name', 'parentId', 'keywords', 'confirmed', 'migrateToCategoryId'],
+  updateCategory: [...MUTATION_FIELDS, 'categoryId', 'patch', 'action', 'name', 'parentId', 'keywords', 'confirmed', 'migrateToCategoryId', 'orderedIds', 'reason'],
   editLedger: [...MUTATION_FIELDS, 'productId', 'patch', 'reason'],
   editPermission: [...MUTATION_FIELDS, 'action', 'password', 'newPassword'],
   skipLedgerIssue: [...MUTATION_FIELDS, 'batchId', 'rowNumber', 'reason'],
@@ -180,20 +180,31 @@ function validateCommandPayload(command, payload) {
       if (payload.action === 'create') {
         requiredString(payload.name, 'name', { max: 200 });
         nullableId(payload.parentId, 'parentId', false);
-        optionalString(payload.keywords, 'keywords', { max: 1000 });
+        if (payload.keywords !== undefined && payload.keywords !== null && (typeof payload.keywords !== 'string' || payload.keywords.length > 1000)) fail('字段「keywords」格式或长度不正确。', 'keywords');
+        if (payload.sortOrder !== undefined) integer(payload.sortOrder, 'sortOrder');
         if (payload.confirmed !== undefined && typeof payload.confirmed !== 'boolean') fail('字段「confirmed」必须为布尔值。', 'confirmed');
       } else if (payload.action === 'delete') {
+        requiredString(payload.categoryId, 'categoryId', { max: 200 });
+        nullableId(payload.migrateToCategoryId, 'migrateToCategoryId', false);
+      } else if (payload.action === 'reorder') {
+        nullableId(payload.parentId, 'parentId', false);
+        if (!Array.isArray(payload.orderedIds) || payload.orderedIds.length === 0 || payload.orderedIds.length > 5000) {
+          fail('字段「orderedIds」必须是非空分类 ID 数组。', 'orderedIds');
+        }
+        for (const id of payload.orderedIds) requiredString(id, 'orderedIds', { max: 200 });
+      } else if (payload.action === 'merge') {
         requiredString(payload.categoryId, 'categoryId', { max: 200 });
         nullableId(payload.migrateToCategoryId, 'migrateToCategoryId', false);
       } else {
         requiredString(payload.categoryId, 'categoryId', { max: 200 });
         if (payload.patch !== undefined) {
-          validatePatch(payload.patch, new Set(['name', 'parentId', 'sortOrder', 'isActive', 'keywords', 'confirmed', 'mergedInto']), 'patch');
+          validatePatch(payload.patch, new Set(['name', 'parentId', 'sortOrder', 'isActive', 'keywords', 'confirmed']), 'patch');
           if (payload.patch.name !== undefined) requiredString(payload.patch.name, 'patch.name', { max: 200 });
+          if (payload.patch.parentId !== undefined) nullableId(payload.patch.parentId, 'patch.parentId', true);
           if (payload.patch.sortOrder !== undefined) integer(payload.patch.sortOrder, 'patch.sortOrder');
           if (payload.patch.isActive !== undefined && typeof payload.patch.isActive !== 'boolean') fail('字段「patch.isActive」必须为布尔值。', 'patch.isActive');
           if (payload.patch.confirmed !== undefined && typeof payload.patch.confirmed !== 'boolean') fail('字段「patch.confirmed」必须为布尔值。', 'patch.confirmed');
-          optionalString(payload.patch.keywords, 'patch.keywords', { max: 1000 });
+          if (payload.patch.keywords !== undefined && payload.patch.keywords !== null && (typeof payload.patch.keywords !== 'string' || payload.patch.keywords.length > 1000)) fail('字段「patch.keywords」格式或长度不正确。', 'patch.keywords');
         }
       }
       break;
@@ -224,7 +235,7 @@ function validateCommandPayload(command, payload) {
       optionalString(payload.reason, 'reason', { max: 2000 });
       validatePatch(payload.patch, new Set(['quantity', 'note', 'productName', 'skuCode', 'categoryId', 'retailPriceCents', 'costPriceCents', 'bookQtyMilli', 'attribute']), 'patch');
       if (payload.patch.quantity !== undefined) integer(payload.patch.quantity, 'quantity', { min: 1, max: 99999 });
-      if (payload.patch.note !== undefined && payload.patch.note !== null) optionalString(payload.patch.note, 'patch.note', { max: 2000 });
+      if (payload.patch.note !== undefined && payload.patch.note !== null) { if (typeof payload.patch.note !== 'string' || payload.patch.note.length > 2000) fail('字段「patch.note」格式或长度不正确。', 'patch.note'); }
       if (payload.patch.productName !== undefined) requiredString(payload.patch.productName, 'patch.productName', { max: 300 });
       if (payload.patch.attribute !== undefined) enumValue(payload.patch.attribute, new Set(['实物', '服务', '课程', '其他']), 'patch.attribute');
       if (payload.patch.bookQtyMilli !== undefined) integer(payload.patch.bookQtyMilli, 'patch.bookQtyMilli');
