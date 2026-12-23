@@ -935,7 +935,9 @@ function prepareFinishRound(round, currentBalances = {}, { confirmedScopeIds, co
     // 以 05 核对记录（reviews 已核）或授权实盘确认（reconcileItems.physicalConfirmed）为准。
     const locationKnown = product.locationKnowledge === 'known';
     const reconcileItem = (round.reconcileItems || {})[productId] || {};
-    const reconcileTrusted = rowCurrentReview || reconcileItem.physicalConfirmed === true;
+    // 账实相符（diff=0）按 05 定版「相符无需逐条核对」视为可信实盘，结束盘点时同步
+    const matchedBook = row.physicalQtyUnits !== null && row.expectedQtyMilli !== null && row.physicalQtyUnits * MILLI_PER_UNIT === row.expectedQtyMilli;
+    const reconcileTrusted = rowCurrentReview || reconcileItem.physicalConfirmed === true || matchedBook;
     const trustedPhysical = locationKnown ? allLocationsCovered && rowCurrentReview : reconcileTrusted;
     const canSync = inProductScope(round, productId) && product.productKind === 'physical' &&
       product.identityStatus === 'verified' && trustedPhysical &&
