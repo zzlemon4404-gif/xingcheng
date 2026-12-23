@@ -352,3 +352,7 @@ html.embedded-reconciliation #desktop .category-filters,
 .r05-check.is-strong{border-color:#111;color:#111}
 .r05-check.is-on{background:#111;border-color:#111;color:#fff}
 span.r05-check{cursor:default}
+
+/* 隐藏开发说明与作废入口 */
+#r05-upstream{display:none!important}
+#void{display:none!important}
