@@ -1702,3 +1702,12 @@ body > .bar .nav button.nav-clear:hover,#desktop > header nav button.nav-clear:h
 .cat-quick-add{display:flex;gap:8px;margin-top:10px}
 .cat-quick-add input{flex:1;height:34px;border:1px solid #c8c8c8;border-radius:6px;padding:4px 10px;font-size:13px}
 .cat-quick-add button{height:34px;padding:0 14px;border-radius:6px}
+
+/* 分类行内直接新增（＋） */
+.cat-inline-add{display:none;align-items:center;gap:4px}
+.cat-inline-add.show{display:inline-flex}
+.cat-inline-add input{height:28px;border:1px solid #c8c8c8;border-radius:6px;padding:2px 8px;font-size:12px;width:150px}
+.cat-inline-add button{height:28px;padding:0 8px;font-size:12px;border-radius:6px}
+.cat-plus{height:28px;padding:0 10px;border:1px dashed #b8b8b8;border-radius:6px;background:#fff;color:#444;cursor:pointer;font-size:13px}
+.cat-plus:hover{border-color:#111;color:#111}
+.cat-manage-inline{display:none!important}
