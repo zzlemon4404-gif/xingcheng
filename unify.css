@@ -1617,3 +1617,29 @@ body > .bar .nav button.nav-clear:hover,#desktop > header nav button.nav-clear:h
 #scanner .scan-table th:nth-child(14){width:96px!important}
 #scanner .scan-table th:nth-child(15){width:76px!important}
 #scanner .scan-table td{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* 行高定版：去掉历史 56px 强制行高，表格行随内容紧凑 */
+.shell table td, #desktop .wrap td, .table-wrap td, #scanner .scan-table td { height:auto !important; min-height:0 !important; padding:4px 8px !important; }
+/* 02 实际库存 13 列列宽定版（清单表不横向溢出） */
+#inventory #stock-grid { table-layout: fixed !important; width: 100% !important; }
+#inventory #stock-grid th:nth-child(1){width:36px!important}
+#inventory #stock-grid th:nth-child(2){width:120px!important}
+#inventory #stock-grid th:nth-child(3){width:80px!important}
+#inventory #stock-grid th:nth-child(4){width:auto!important}
+#inventory #stock-grid th:nth-child(5){width:104px!important}
+#inventory #stock-grid th:nth-child(6){width:70px!important}
+#inventory #stock-grid th:nth-child(7){width:56px!important}
+#inventory #stock-grid th:nth-child(8),#inventory #stock-grid th:nth-child(9),#inventory #stock-grid th:nth-child(10),#inventory #stock-grid th:nth-child(11){width:64px!important}
+#inventory #stock-grid th:nth-child(12){width:84px!important}
+#inventory #stock-grid th:nth-child(13){width:96px!important}
+/* 06 盘点记录 11 列列宽定版 */
+#records .records-11col table, #records table { table-layout: fixed !important; width: 100% !important; }
+#records .records-11col th:nth-child(1){width:auto!important}
+#records .records-11col th:nth-child(2){width:92px!important}
+#records .records-11col th:nth-child(3){width:60px!important}
+#records .records-11col th:nth-child(4){width:62px!important}
+#records .records-11col th:nth-child(5){width:70px!important}
+#records .records-11col th:nth-child(6),#records .records-11col th:nth-child(7){width:70px!important}
+#records .records-11col th:nth-child(8){width:60px!important}
+#records .records-11col th:nth-child(9),#records .records-11col th:nth-child(10){width:92px!important}
+#records .records-11col th:nth-child(11){width:156px!important}
