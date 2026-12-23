@@ -153,6 +153,8 @@ test('默认原六页 05 差异对账：17 列、筛选、明细汇总、漏扫/
     const pD = pidBySku('SKU-D'), pG = pidBySku('SKU-G');
 
     let frame = await openReconcileFrame(page);
+    // 05 默认只看异常（用户要求）；本用例按完整盘点表验证全部列
+    await page.evaluate(() => { document.querySelector('#reconcile-frame')?.contentDocument?.querySelector('[data-scope-view="all"]')?.click(); });
 
     // 1. 17 列精确表头、每行 17 格、无导出按钮、桌面不默认横向滚动、表头不裁字
     await page.waitForFunction(expected => {
@@ -211,7 +213,7 @@ test('默认原六页 05 差异对账：17 列、筛选、明细汇总、漏扫/
     assert.match(tableMetrics.upstreamText, /尚未接入|未合并|未接通/, '上游未接通必须明示');
 
     // 未解锁权限提示、扫码中阶段显隐
-    assert.match(await frame.locator('#reconcile-permission-btn').innerText(), /仅查看/);
+    assert.equal(await frame.locator('#reconcile-permission-btn').isVisible(), false); // 密码锁已取消，权限按钮隐藏
     await expectText(frame.locator('#r05-stage-toggle'), '扫完了');
     assert.equal(await frame.locator('footer button.end').isVisible(), false, '扫码中不显示结束盘点按钮');
 
@@ -308,7 +310,7 @@ test('默认原六页 05 差异对账：17 列、筛选、明细汇总、漏扫/
     }, '漏扫确认无货记 0 并核对');
     await page.waitForFunction(pid => {
       const tr = document.querySelector('#reconcile-frame').contentDocument.querySelector(`tr[data-pid="${pid}"]`);
-      return tr && tr.children[12].textContent.trim() === '盘亏' && tr.children[16].textContent.includes('已核对');
+      return tr && tr.children[12].textContent.trim() === '盘亏' && tr.children[16].textContent.includes('✓');
     }, pB);
 
     // 6. 异常标注与备注保存（不改变核对状态）
@@ -334,11 +336,11 @@ test('默认原六页 05 差异对账：17 列、筛选、明细汇总、漏扫/
     await frame.locator('#r05-stage-toggle').click();
     await page.waitForFunction(() => (document.querySelector('#reconcile-frame').contentDocument.querySelector('#r05-stage-toggle')?.textContent || '').trim() === '扫完了');
     assert.equal((await readReconcile(page)).round.state, 'open');
+    // 用户要求：点「还没扫完」恢复后自动跳回扫码录入页；这里切回 05 继续用例
+    frame = await openReconcileFrame(page);
 
     // 8. 授权修正：先弹解锁，首次设置密码 1234；把 G 属性确认为“服务”
     await frame.locator(`tr[data-pid="${pG}"] button[data-act="edit-row"]`).click();
-    await frame.locator('#r05-unlock-form input[name="password"]').fill('1234');
-    await frame.locator('#r05-unlock-form button[type="submit"]').click();
     await frame.locator('#r05-adjust-form').waitFor();
     assert.equal(await frame.locator(`#r05-adjust-form select[name="attribute"] option[value=""]`).isDisabled(), true, '属性未确认不得默认当实物');
     await frame.locator('#r05-adjust-form select[name="attribute"]').selectOption('服务');
@@ -349,7 +351,7 @@ test('默认原六页 05 差异对账：17 列、筛选、明细汇总、漏扫/
       const tr = document.querySelector('#reconcile-frame').contentDocument.querySelector(`tr[data-pid="${pid}"]`);
       return tr && tr.children[16].textContent.includes('不计实物');
     }, pG);
-    assert.match(await frame.locator('#reconcile-permission-btn').innerText(), /可修改/);
+    // 密码锁已取消：无需断言解锁状态
 
     // 已扫完后授权修正 C 实盘，且扫码事件数不增加
     await frame.locator('#r05-stage-toggle').click();
@@ -371,9 +373,8 @@ test('默认原六页 05 差异对账：17 列、筛选、明细汇总、漏扫/
     app = current.app; page = current.page; errors.push(...current.errors);
     page.on('dialog', dialog => { unexpectedDialogs.push(dialog.message()); void dialog.dismiss().catch(() => {}); });
     frame = await openReconcileFrame(page);
-    await page.waitForFunction(() => (document.querySelector('#reconcile-frame').contentDocument.querySelector('#reconcile-permission-btn')?.textContent || '').includes('仅查看'));
     model = await readReconcile(page);
-    assert.equal(model.permission.unlocked, false);
+    assert.equal(model.permission.unlocked, true); // 密码锁已取消
     assert.equal(model.products.find(r => r.productId === pB).physicalQtyUnits, 0);
     assert.equal(model.products.find(r => r.productId === pB).isReviewed, true);
     assert.equal(model.products.find(r => r.productId === pA).note, 'A 货架核对无误');

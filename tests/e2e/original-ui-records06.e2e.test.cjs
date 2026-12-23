@@ -195,7 +195,7 @@ test('默认原六页 06 盘点记录：11列列表、筛选、四标签只读�
     await page.waitForSelector('#records .records-11col table');
     await rows.first().locator('[data-action="records-reopen"]').click();
     await page.waitForSelector('#records-reopen-dialog[open]');
-    await page.fill('#records-reopen-form input[name="password"]', '1234');
+    // 密码锁已按用户要求取消：重开无需密码
     await page.screenshot({ path: path.join(evidenceDir, '06-records-reopen-dialog.png'), fullPage: true });
     await page.click('#records-reopen-form button[type="submit"]');
     await page.waitForFunction(() => {

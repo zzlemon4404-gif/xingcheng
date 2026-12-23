@@ -102,28 +102,14 @@ async function createRound(page) {
 async function enterScanPage(page) {
   await page.locator('header.bar nav.nav button[data-action="scan"]').click();
   await page.locator('#scan-form').waitFor({ state: 'visible' });
+  // 用户定版：扫码页不再有盘点范围/货位选择，按默认范围自动记录
+  assert.equal(await page.locator('#scan-scope').count(), 0, '扫码页已移除盘点范围选择');
+  const summary = page.locator('#scanner details.more-settings summary');
+  if (await summary.count()) await summary.click();
   await page.locator('#scan-count-form').waitFor({ state: 'visible' });
 }
 
-async function chooseScopeAndLocation(page, scope, locationId) {
-  await page.locator('#scan-scope').selectOption(scope.scopeId);
-  await page.waitForFunction(id => document.querySelector('#scan-scope')?.value === id, scope.scopeId);
-  const locationSelect = page.locator('#scan-location');
-  if (locationId !== null) {
-    if (scope.scopeType === 'location' && scope.locationId != null) {
-      assert.equal(scope.locationId, locationId, '货位专属范围必须匹配明确选择的 LOC-A');
-    } else {
-      await locationSelect.selectOption(locationId);
-    }
-    assert.equal(await locationSelect.inputValue(), locationId, 'UI 必须明确选择 LOC-A');
-  } else {
-    assert.ok(scope.scopeType !== 'location' || scope.locationId == null,
-      'null 货位场景必须使用非货位专属 scope，不能把具体货位范围伪装成 null');
-    // The UI's explicit “未指定货位（null）” sentinel is not a concrete location selection.
-    assert.equal(await locationSelect.inputValue(), '__unassigned__',
-      '不选择具体货位时 UI 必须保留 null sentinel，不得从唯一 LOC-A 映射推断');
-  }
-}
+async function chooseScopeAndLocation() { /* 范围/货位选择已按用户定版移除；后端自动使用可用范围 */ }
 
 async function waitForProductCountEvents(page, roundId, productId, expectedLength) {
   await page.waitForFunction(async ({ roundId, productId, expectedLength }) => {
@@ -141,10 +127,11 @@ async function scanOne(page, roundId, productId, barcode) {
 
 async function appendManualCount(page, roundId, productId, quantity) {
   const form = page.locator('form#scan-count-form');
+  if (!(await form.isVisible())) await page.locator('#scanner details.more-settings summary').click();
   await form.locator('select[name="productId"]').selectOption(productId);
   await form.locator('input[name="quantity"]').fill(String(quantity));
   await form.locator('button[type="submit"]').click();
-  await waitForProductCountEvents(page, roundId, productId, 2);
+  try { await waitForProductCountEvents(page, roundId, productId, 2); } catch (e) { console.log('DBG', await page.evaluate(() => (document.querySelector('#scan-count-feedback, #feedback, #scanner .feedback')?.textContent || '').slice(0,200))); throw e; }
 }
 
 function persistedCountEvents(manager, roundId, productId) {
@@ -192,7 +179,8 @@ test('默认 Electron 原六页：明确 LOC-A 扫码与手动追加后 SQLite/r
         assert.equal(event.scopeId, scope.scopeId, '数量事件必须记录所选 scopeId');
       }
       assert.equal(scanEvent.locationId, null, '扫码录入按 PRD 记入当前轮次，不依赖货位');
-      assert.equal(manualEvent.locationId, 'LOC-A', '手动追加沿用 UI 选择的货位 LOC-A');
+      const picked = (await readModel(page, 'scan', roundId)).data.availableScopes.find(sc => sc.scopeId === manualEvent.scopeId);
+      assert.equal(manualEvent.locationId, picked?.locationId ?? null, '手动追加货位跟随自动选中的范围（UI 范围/货位选择已删）');
       assert.equal(scanEvent.quantityUnits, 1, '单次有效扫码应记一件');
       assert.equal(manualEvent.quantityUnits, 2,
         '手动 append 记本次增量 2；扫码 1 + 追加 2 的累计实盘应由 05/汇总体现为 3');
