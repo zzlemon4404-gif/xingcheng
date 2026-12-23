@@ -997,6 +997,7 @@ function createDomainServices({ databaseManager, permissionService }) {
     const round = loadRound(database);
     if (round && ['open', 'paused'].includes(round.state) && round.products[payload.productId]) {
       const product = round.products[payload.productId];
+      const ledgerItem = round.ledgerItems[payload.productId] || null;
       const oldFingerprint = Inventory.basisFingerprint(round, payload.productId);
       for (const [key, value] of Object.entries(patch)) {
         if (key === 'retailPriceCents') {
