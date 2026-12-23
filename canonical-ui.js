@@ -241,7 +241,9 @@
     if (!response?.ok) return banner(response?.error?.message || '读取当前轮次失败。');
     revision = response.revision;
     const round = response.data;
-    const finished = await window.shishu.finishRound(request({ roundId: round.roundId, confirmedScopeIds: round.scopes.map(scope => scope.scopeId), confirmed: true }));
+    const scanModel = await window.shishu.readModel({ view: 'scan', roundId: round.roundId });
+    const scopes = scanModel?.data?.availableScopes || active?.availableScopes || [];
+    const finished = await window.shishu.finishRound(request({ roundId: round.roundId, confirmedScopeIds: scopes.map(scope => scope.scopeId), confirmed: true }));
     if (Number.isSafeInteger(finished?.revision)) revision = finished.revision;
     if (!finished?.ok) { banner(finished?.error?.message || '结束轮次失败。'); return; }
     banner('整轮已结束；合格实物已同步，待核项和服务项均已保留。');

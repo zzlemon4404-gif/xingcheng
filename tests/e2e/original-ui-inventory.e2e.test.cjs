@@ -166,16 +166,16 @@ test('默认 Electron 原六页库存：SQLite 数据、原布局、筛选分页
       assert.equal(pagedIds.size, productCount, '三页应无遗漏地呈现全部 42 款 SQLite 商品');
 
       await page.locator('#stock-page-size').selectOption('50');
-      await page.locator('#inventory [data-action="stock-category-filter"][data-id=""]')
+      await page.locator('#inventory [data-action="stock-cat-filter"][data-level="l1"][data-id=""]')
         .click();
-      const categoryB = page.locator('#inventory [data-action="stock-category-filter"][data-id="CAT-B"]');
+      const categoryB = page.locator('#inventory [data-action="stock-cat-filter"][data-level="l1"][data-id="CAT-B"]');
       await categoryB.click();
       let filteredIds = await stockRowIds(page);
       assert.equal(filteredIds.length, 21, '按 CAT-B 筛选应只呈现该分类的 21 款商品');
       assert.ok(filteredIds.every(productId => Number(productId.slice(2)) > 21),
         '品类筛选结果必须全部来自 CAT-B');
 
-      await page.locator('#inventory [data-action="stock-category-filter"][data-id=""]')
+      await page.locator('#inventory [data-action="stock-cat-filter"][data-level="l1"][data-id=""]')
         .click();
       await page.locator('#stock-location').selectOption('LOC-A');
       filteredIds = await stockRowIds(page);
@@ -183,7 +183,7 @@ test('默认 Electron 原六页库存：SQLite 数据、原布局、筛选分页
       assert.ok(filteredIds.every(productId => Number(productId.slice(2)) % 2 === 1),
         '货位筛选结果必须与 SQLite 中 LOC-A 分配一致');
 
-      await page.locator('#inventory [data-action="stock-category-filter"][data-id="CAT-B"]')
+      await page.locator('#inventory [data-action="stock-cat-filter"][data-level="l1"][data-id="CAT-B"]')
         .click();
       filteredIds = await stockRowIds(page);
       assert.equal(filteredIds.length, 10, '品类与货位组合筛选应返回 CAT-B ∩ LOC-A 的 10 款商品');
@@ -202,7 +202,7 @@ test('默认 Electron 原六页库存：SQLite 数据、原布局、筛选分页
         .get('P-23').quantity_units, 23, 'UI 数值所对应的 SQLite 实际库存应为 23');
 
       await page.locator('#stock-location').selectOption('__all__');
-      await page.locator('#inventory [data-action="stock-category-filter"][data-id=""]')
+      await page.locator('#inventory [data-action="stock-cat-filter"][data-level="l1"][data-id=""]')
         .click();
       await page.locator('#inventory details.stock-tools summary').click();
 

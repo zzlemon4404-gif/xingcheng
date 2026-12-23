@@ -151,6 +151,8 @@ test('内部联调 E2E（canonical-ui，非原六页产品 E2E）：结轮历史
     check(finishedP1?.actualPhysicalUnits === 5,
       'finishRound 后无活动轮次 inventory readModel 未呈现已同步的 P-1=5 长期余额');
 
+    const unlocked = await invoke(page, 'editPermission', { action: 'unlock', password: '1234' }, revision);
+    revision = unlocked.revision;
     const renamed = await invoke(page, 'updateProduct', { productId: 'P-1', patch: { productName: '当前主档改名' } }, revision);
     revision = renamed.revision;
     const adjustment = await invoke(page, 'adjustInventoryBalance', {
@@ -166,7 +168,7 @@ test('内部联调 E2E（canonical-ui，非原六页产品 E2E）：结轮历史
 
     const frozen = await page.evaluate(roundId => window.shishu.readRound({ roundId }), roundId);
     check(frozen.ok === true, `结轮后 readRound 应返回冻结历史：${JSON.stringify(frozen.error)}`);
-    const archive = frozen.data?.archive || {};
+    const archive = frozen.data?.archiveSnapshot || frozen.data?.archive || {};
     const requiredViews = ['workbench', 'inventory', 'scan', 'ledger', 'reconcile', 'records'];
     const requiredEventGroups = ['countEvents', 'serviceEvents', 'businessEvents', 'reviewEvents',
       'locationTransferEvents', 'noteEvents', 'inventoryBalanceEvents'];
