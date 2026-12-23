@@ -1,0 +1,3 @@
+# Whole-Round Finish and Immutable History
+
+A counting round is paused or continued as needed but closed only as a whole; on finish, the application freezes the round's six-page history and linked events, then synchronizes only products with verified identity, complete confirmed coverage, current review, and no pending movements. We chose this over per-area posting to keep staff workflow simple and prevent partial coverage from overwriting store-wide actual stock; unresolved items may be archived without being posted. The pre-round actual baseline and post-finish actual result remain separate facts. Removing one history entry hides that archive but never rolls back actual stock or changes the ledger; test cleanup remains a distinct operation.

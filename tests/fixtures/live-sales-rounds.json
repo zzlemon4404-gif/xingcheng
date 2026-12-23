@@ -1,0 +1,191 @@
+{
+  "fixture": "synthetic-live-sales-rounds-v2",
+  "sourceRules": [
+    "docs/UNIFIED-LOGIC-AND-REMEDIATION.md §1, §2, §4, §6, §9",
+    "docs/PRD.md §4, §5, §8, §11.2",
+    "docs/LEGACY-REFERENCE.md B05-B06 and §6"
+  ],
+  "releaseConstraints": {
+    "jdLiveSalesIntegration": false,
+    "verifiedMovementEventId": "unique per distinct verified business movement",
+    "holdConversion": "sale links the original confirmed-hold event ID and must not apply its inventory decrement twice",
+    "roundFinish": "whole round only; region/category may be counted in segments",
+    "pendingArchive": true,
+    "unverifiedInventorySync": false,
+    "syncRequiresSkuFullCoverage": true
+  },
+  "unitContract": {
+    "ledgerQuantity": "decimal fixed-point; represented as integer milli-units where 1000 = 1 piece",
+    "physicalQuantity": "non-negative integer pieces",
+    "difference": "convert physical pieces to milli-units before comparing with ledger; avoid binary floating-point"
+  },
+  "cases": [
+    {
+      "id": "sale-before-scan",
+      "initialLedgerMilli": 10000,
+      "events": [
+        { "type": "sale", "eventId": "EVT-SALE-001", "qtyPieces": 2, "countCoverageAtEvent": "not-yet-counted", "sourceRef": "SALE-001" },
+        { "type": "scan", "qtyPieces": 8, "scope": "complete" }
+      ],
+      "expected": { "expectedMilli": 8000, "actualPieces": 8, "differenceMilli": 0, "coverage": "complete" }
+    },
+    {
+      "id": "sale-after-scan-of-counted-items",
+      "initialLedgerMilli": 10000,
+      "events": [
+        { "type": "scan", "qtyPieces": 11, "scope": "complete" },
+        { "type": "sale", "eventId": "EVT-SALE-002", "qtyPieces": 2, "countCoverageAtEvent": "already-counted", "sourceRef": "SALE-002" }
+      ],
+      "expected": { "expectedMilli": 8000, "actualPieces": 9, "differenceMilli": 1000, "coverage": "complete" }
+    },
+    {
+      "id": "sale-from-not-yet-counted-location",
+      "initialLedgerMilli": 10000,
+      "events": [
+        { "type": "scan", "qtyPieces": 5, "location": "A", "scope": "partial" },
+        { "type": "sale", "eventId": "EVT-SALE-003", "qtyPieces": 2, "location": "B", "countCoverageAtEvent": "not-yet-counted", "sourceRef": "SALE-003" },
+        { "type": "scan", "qtyPieces": 3, "location": "B", "scope": "complete" }
+      ],
+      "expected": { "expectedMilli": 8000, "actualPieces": 8, "differenceMilli": 0, "coverage": "complete" }
+    },
+    {
+      "id": "recount-after-sale-replaces-old-total",
+      "initialLedgerMilli": 10000,
+      "events": [
+        { "type": "scan", "qtyPieces": 11, "scope": "complete" },
+        { "type": "sale", "eventId": "EVT-SALE-004", "qtyPieces": 2, "countCoverageAtEvent": "already-counted", "sourceRef": "SALE-004" },
+        { "type": "adjustCount", "mode": "set-total", "qtyPieces": 9, "scope": "complete" }
+      ],
+      "expected": { "expectedMilli": 8000, "actualPieces": 9, "differenceMilli": 1000, "coverage": "complete" }
+    },
+    {
+      "id": "saved-hold-is-not-a-sale",
+      "initialLedgerMilli": 10000,
+      "events": [
+        { "type": "hold", "state": "saved", "qtyPieces": 2, "holdRef": "H-SYN-001" }
+      ],
+      "expected": { "expectedMilli": 10000, "physicalDeltaPieces": 0, "coverageUnchanged": true }
+    },
+    {
+      "id": "hold-taken-and-counted-then-billed-once",
+      "initialLedgerMilli": 10000,
+      "initialActualPieces": 11,
+      "events": [
+        { "type": "hold", "state": "taken-and-confirmed", "eventId": "EVT-HOLD-002", "qtyPieces": 2, "holdRef": "H-SYN-002", "countCoverageAtEvent": "already-counted" },
+        { "type": "sale", "eventId": "EVT-SALE-FROM-HOLD-002", "linkedEventId": "EVT-HOLD-002", "qtyPieces": 2, "sourceRef": "SALE-FROM-H-SYN-002" },
+        { "type": "sale-replay", "eventId": "EVT-SALE-FROM-HOLD-002", "linkedEventId": "EVT-HOLD-002", "qtyPieces": 2 }
+      ],
+      "expected": { "expectedMilli": 8000, "actualPieces": 9, "differenceMilli": 1000, "effectiveDecrementCount": 1, "saleLinksOriginalHoldEvent": true }
+    },
+    {
+      "id": "hold-taken-before-count-is-not-invented-as-scan",
+      "initialLedgerMilli": 10000,
+      "events": [
+        { "type": "hold", "state": "taken-and-confirmed", "eventId": "EVT-HOLD-003", "qtyPieces": 2, "holdRef": "H-SYN-003", "countCoverageAtEvent": "not-yet-counted" }
+      ],
+      "expected": { "expectedMilli": 8000, "physicalDeltaPieces": 0, "coverageRemainsUncounted": true }
+    },
+    {
+      "id": "return-with-unconfirmed-policy",
+      "initialLedgerMilli": 10000,
+      "initialActualPieces": 8,
+      "events": [
+        { "type": "return", "eventId": "EVT-RETURN-001", "qtyPieces": 1, "state": "received-saleability-unverified", "sourceRef": "RETURN-SYN-001" }
+      ],
+      "expected": { "movementStatus": "pending-review", "finalDifference": null, "automaticExpectedDeltaMilli": null }
+    },
+    {
+      "id": "duplicate-event-id-is-idempotent-but-equal-qty-sales-are-distinct",
+      "events": [
+        { "type": "sale", "eventId": "EVT-SALE-005", "qtyPieces": 1, "sourceRef": "SALE-005", "requestId": "REQ-005" },
+        { "type": "sale-replay", "eventId": "EVT-SALE-005", "qtyPieces": 1, "sourceRef": "SALE-005", "requestId": "REQ-005" },
+        { "type": "sale", "eventId": "EVT-SALE-006", "qtyPieces": 1, "sourceRef": "SALE-006", "requestId": "REQ-006" }
+      ],
+      "expected": { "uniqueVerifiedEvents": 2, "totalExpectedDeltaMilli": -2000, "duplicateEventAppliedOnce": true, "dedupeByBarcodeAndQtyAlone": false }
+    },
+    {
+      "id": "first-release-has-no-jd-live-sales-stream",
+      "events": [
+        { "type": "manual-verified-movement", "eventId": "EVT-MANUAL-001", "sourceRef": "STORE-REVIEWED-SALE-001", "qtyPieces": 1 }
+      ],
+      "expected": { "jdLiveSalesIntegration": false, "manualVerifiedEventAccepted": true, "requiresPosOrJdRealtimeFeed": false }
+    },
+    {
+      "id": "finish-whole-round-archives-pending-but-syncs-only-trusted-complete-inventory",
+      "previousActualBySku": { "SKU-PENDING": 4, "SKU-UNSCANNED": 7, "SKU-PARTIAL": 6, "SKU-COMPLETE-ZERO": 3 },
+      "events": [
+        { "type": "count", "sku": "SKU-COMPLETE", "coverage": "complete-all-locations", "qtyPieces": 5 },
+        { "type": "count", "sku": "SKU-PENDING", "coverage": "complete-all-locations", "qtyPieces": 5 },
+        { "type": "movement", "sku": "SKU-PENDING", "eventId": "EVT-PENDING-ROUND-001", "kind": "return", "status": "pending-review" },
+        { "type": "count", "sku": "SKU-PARTIAL", "coverage": "location-A-only", "qtyPieces": 2 },
+        { "type": "count", "sku": "SKU-COMPLETE-ZERO", "coverage": "complete-all-locations", "qtyPieces": 0 },
+        { "type": "finishRound", "scope": "whole-round" }
+      ],
+      "expected": {
+        "roundEnded": true,
+        "pendingItemsArchived": true,
+        "sync": {
+          "SKU-COMPLETE": { "action": "update", "actualPieces": 5 },
+          "SKU-PENDING": { "action": "preserve-previous", "actualPieces": 4, "reason": "unverified-movement" },
+          "SKU-UNSCANNED": { "action": "preserve-previous", "actualPieces": 7, "reason": "not-counted" },
+          "SKU-PARTIAL": { "action": "preserve-previous", "actualPieces": 6, "reason": "incomplete-location-coverage" },
+          "SKU-COMPLETE-ZERO": { "action": "update", "actualPieces": 0 }
+        }
+      }
+    },
+    {
+      "id": "region-and-category-are-counting-segments-not-round-finish-scopes",
+      "events": [
+        { "type": "count", "scope": "region", "scopeId": "REGION-A", "sku": "SKU-SEGMENT-001", "qtyPieces": 2 },
+        { "type": "count", "scope": "category", "scopeId": "SHOES", "sku": "SKU-SEGMENT-002", "qtyPieces": 3 },
+        { "type": "finishRound", "scope": "region", "attempt": true }
+      ],
+      "expected": { "segmentsSaved": true, "roundRemainsActive": true, "partialFinishAccepted": false, "onlyWholeRoundMayFinish": true }
+    },
+    {
+      "id": "same-sku-across-locations-requires-all-locations-before-sync",
+      "knownLocations": ["A", "B"],
+      "events": [
+        { "type": "count", "sku": "SKU-MULTI-001", "location": "A", "qtyPieces": 5, "coverage": "location-complete" },
+        { "type": "sync-preview", "sku": "SKU-MULTI-001" },
+        { "type": "count", "sku": "SKU-MULTI-001", "location": "B", "qtyPieces": 3, "coverage": "location-complete" },
+        { "type": "sync-preview", "sku": "SKU-MULTI-001" }
+      ],
+      "expected": { "beforeAllLocationsCovered": { "coverage": "partial", "syncAllowed": false }, "afterAllLocationsCovered": { "coverage": "complete", "actualPieces": 8, "syncAllowed": true } }
+    },
+    {
+      "id": "service-items-are-counted-separately-from-physical-inventory",
+      "events": [
+        { "type": "service-entry", "serviceId": "SERVICE-SYN-001", "qty": 3 }
+      ],
+      "expected": { "serviceCount": 3, "physicalStockCountContribution": 0, "inventoryVarianceContribution": 0, "inventorySyncContribution": 0 }
+    },
+    {
+      "id": "unknown-barcode-retains-scan-log-pending-review",
+      "events": [
+        { "type": "scan", "barcode": "UNKNOWN-SYN-001", "qtyPieces": 1, "eventId": "EVT-SCAN-UNKNOWN-001" }
+      ],
+      "expected": { "scanLogRetained": true, "reviewStatus": "pending-review", "autoCreateOrAssignSku": false, "finalDifference": null }
+    },
+    {
+      "id": "missing-price-does-not-block-verified-quantity",
+      "item": { "sku": "SKU-NO-PRICE", "price": null },
+      "events": [
+        { "type": "sale", "eventId": "EVT-SALE-NO-PRICE-001", "qtyPieces": 1, "verified": true }
+      ],
+      "expected": { "quantityMovementAccepted": true, "quantityDeltaPieces": -1, "amountStatus": "pending-price", "quantityBlocked": false }
+    },
+    {
+      "id": "unassigned-count-remains-in-whole-store-summary",
+      "events": [
+        { "type": "count", "sku": "SKU-UNASSIGNED-001", "location": null, "bucket": "unassigned", "qtyPieces": 2, "coverage": "verified" }
+      ],
+      "expected": { "unassignedPieces": 2, "wholeStoreSkuTotalPieces": 2, "wholeStoreSummaryIncludesUnassigned": true }
+    },
+    {
+      "id": "fixed-point-decimal-quantity-compares-without-float-rounding",
+      "values": { "ledgerDecimal": "1.250", "ledgerMilli": 1250, "actualPieces": 1, "actualMilli": 1000 },
+      "expected": { "differenceMilli": -250, "differenceDecimal": "-0.250", "usesBinaryFloatForArithmetic": false }
+    }
+  ]
+}

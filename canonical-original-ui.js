@@ -1,0 +1,1118 @@
+'use strict';
+
+(() => {
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const requestId = () => globalThis.crypto?.randomUUID?.() || `shishu-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  const byId = id => document.getElementById(id);
+  const money = cents => cents == null ? '待定' : (Number(cents) / 100).toLocaleString('zh-CN', { style:'currency', currency:'CNY' });
+  const milli = value => value == null ? '待核' : (Number(value) / 1000).toLocaleString('zh-CN', { maximumFractionDigits:3 });
+  const int = value => value == null ? '未盘' : Number(value).toLocaleString('zh-CN');
+  const time = value => value ? String(value).replace('T',' ').replace(/\.\d+Z?$/,'') : '时间未提供';
+  function pendingFeatures(items, id = '') {
+    return `<aside${id ? ` id="${esc(id)}"` : ''} class="callout" role="note"><strong>适配状态：这不是原六页操作流程的完整恢复；以下功能尚未接入 canonical IPC。</strong><ul>${items.map(item => `<li>${esc(item)}</li>`).join('')}</ul></aside>`;
+  }
+  const statusLabel = product => ({unseen:'未盘',partial:'部分已盘',complete:'完整已盘',needs_review:'待复核'})[product?.coverageState] || product?.coverageState || '—';
+  const reviewLabel = value => ({none:'未审核',pending:'待审核',approved:'已审核',rejected:'已驳回',invalidated:'审核已失效'})[value] || value || '—';
+  const SCENE_ZONES = [
+    {id:'racket',label:'球拍墙'}, {id:'shoes',label:'鞋墙'}, {id:'bags',label:'球包架'},
+    {id:'apparel',label:'服装墙'}, {id:'checkout',label:'收银台'}
+  ];
+  const viewForPage = {floor:'workbench',inventory:'inventory',scan:'scan',ledger:'ledger',reconciliation:'reconcile',records:'records'};
+  let revision = 0;
+  let currentPage = 'floor';
+  let models = {};
+  let filterQuery = '';
+  let ledgerQuery = '';
+  let preview = null;
+  let ledgerPreviewSerial = 0;
+  let unresolvedLedgerCommit = null;
+  let lastLedgerFile = null;
+  let lastLedgerRoundName = '';
+  let scene = null;
+  let selectedZone = '';
+  let selectedArchiveId = '';
+  let selectedArchiveModel = null;
+  let selectedArchiveRound = null;
+  let reconciliationStarted = false;
+  let feedbackTimer = 0;
+  let busy = false;
+  let inventoryCategoryFilter = '';
+  let inventoryLocationFilter = '__all__';
+  let inventorySortMode = 'default';
+  let inventoryPage = 1;
+  let inventoryPageSize = 20;
+  let inventoryShowMoney = false;
+  let scanScopeSelection = '';
+  let scanLocationSelection = '__unassigned__';
+  let unresolvedCountRequest = null;
+  let unresolvedHoldRequest = null;
+
+  function feedback(message, error = false) {
+    const node = byId('feedback');
+    if (!node) return;
+    node.textContent = message || '';
+    node.classList.toggle('error', Boolean(error));
+    node.hidden = !message;
+    clearTimeout(feedbackTimer);
+    if (message) feedbackTimer = setTimeout(() => { node.hidden = true; }, error ? 8000 : 5000);
+  }
+  function request(extra = {}) { return { requestId: requestId(), expectedRevision: revision, ...extra }; }
+  function countCommandLabel(command) { return command === 'scan' ? '扫码' : '手动计数'; }
+  function createCountRequest(command, fields, successText) {
+    if (unresolvedCountRequest) return null;
+    const pending = { command, payload: request(fields), successText, status: 'submitting', retrying: false };
+    unresolvedCountRequest = pending;
+    showPendingCountStatus(pending, `${countCommandLabel(command)}正在等待命令回执；新的扫码或手动计数暂不可提交。`, false);
+    return pending;
+  }
+  function settleCountRequest(pending) {
+    if (unresolvedCountRequest === pending) unresolvedCountRequest = null;
+  }
+  function showPendingCountStatus(pending, message, error = true) {
+    const node = byId('feedback');
+    if (!node) return;
+    node.textContent = message;
+    node.classList.toggle('error', Boolean(error));
+    node.hidden = false;
+    clearTimeout(feedbackTimer);
+    if (pending.status === 'submitting') return;
+    const retryButton = document.createElement('button');
+    retryButton.type = 'button';
+    retryButton.className = 'primary';
+    retryButton.textContent = '重放原操作';
+    retryButton.addEventListener('click', () => { void retryPendingCountRequest(pending); });
+    node.append(document.createTextNode(' '), retryButton);
+  }
+  function blockNewCountOperation() {
+    const pending = unresolvedCountRequest;
+    if (!pending) return false;
+    const label = countCommandLabel(pending.command);
+    const message = pending.status === 'submitting'
+      ? `上一笔${label}正在等待回执；新的扫码或手动计数暂不可提交。`
+      : `上一笔${label}结果待确认；新操作已暂停，请先重放原操作。`;
+    showPendingCountStatus(pending, message, pending.status !== 'submitting');
+    return true;
+  }
+  function reportCountRequestError(label, error, pending) {
+    const message = error?.message || error;
+    if (pending && unresolvedCountRequest === pending) {
+      pending.status = 'unresolved';
+      showPendingCountStatus(pending, `${label}提交状态待确认：${message}。新计数暂不可提交；请重放原操作以复用本次 requestId。`);
+      return;
+    }
+    feedback(`${label}未提交：${message}`, true);
+  }
+  async function sendCountRequest(pending) {
+    const response = await window.shishu[pending.command](pending.payload);
+    const refreshed = await refreshAfterWrite(pending.successText, response);
+    if (response?.ok === false || (response?.ok === true && refreshed)) {
+      settleCountRequest(pending);
+      return refreshed;
+    }
+    if (response?.ok !== true) {
+      pending.status = 'unresolved';
+      showPendingCountStatus(pending, `${countCommandLabel(pending.command)}未收到明确回执；新计数暂不可提交。请重放原操作以复用原 requestId 并确认结果。`);
+      return false;
+    }
+    pending.status = 'refresh-pending';
+    showPendingCountStatus(pending, `${countCommandLabel(pending.command)}已收到命令回执，但 SQLite readModel 刷新未完成；新计数暂不可提交。请重放原操作以复用原 requestId 并重试刷新。`);
+    return false;
+  }
+  async function retryPendingCountRequest(pending) {
+    if (unresolvedCountRequest !== pending || pending.status === 'submitting' || pending.retrying) return;
+    pending.status = 'submitting';
+    pending.retrying = true;
+    showPendingCountStatus(pending, `${countCommandLabel(pending.command)}原操作正在重放；新计数暂不可提交。`, false);
+    try { await sendCountRequest(pending); }
+    catch (error) { reportCountRequestError(countCommandLabel(pending.command), error, pending); }
+    finally { pending.retrying = false; }
+  }
+  function createHoldRequest(command, fields, successText, operationLabel) {
+    if (unresolvedHoldRequest) return null;
+    const pending = { command, payload: request(fields), successText, operationLabel, status: 'submitting', retrying: false };
+    unresolvedHoldRequest = pending;
+    showPendingHoldStatus(pending, `${operationLabel}正在等待命令回执；新的挂单或处理操作暂不可提交。`, false);
+    return pending;
+  }
+  function settleHoldRequest(pending) {
+    if (unresolvedHoldRequest === pending) unresolvedHoldRequest = null;
+  }
+  function showPendingHoldStatus(pending, message, error = true) {
+    const node = byId('feedback');
+    if (!node) return;
+    node.textContent = message;
+    node.classList.toggle('error', Boolean(error));
+    node.hidden = false;
+    clearTimeout(feedbackTimer);
+    if (pending.status === 'submitting') return;
+    const retryButton = document.createElement('button');
+    retryButton.type = 'button';
+    retryButton.className = 'primary';
+    retryButton.textContent = '重放原挂单操作';
+    retryButton.addEventListener('click', () => { void retryPendingHoldRequest(pending); });
+    node.append(document.createTextNode(' '), retryButton);
+  }
+  function blockNewHoldOperation() {
+    const pending = unresolvedHoldRequest;
+    if (!pending) return false;
+    const message = pending.status === 'submitting'
+      ? `上一笔${pending.operationLabel}正在等待回执；新的挂单或处理操作暂不可提交。`
+      : `上一笔${pending.operationLabel}结果待确认；新操作已暂停，请先重放原挂单操作。`;
+    showPendingHoldStatus(pending, message, pending.status !== 'submitting');
+    return true;
+  }
+  function reportHoldRequestError(error, pending) {
+    const message = error?.message || error;
+    if (pending && unresolvedHoldRequest === pending) {
+      pending.status = 'unresolved';
+      showPendingHoldStatus(pending, `${pending.operationLabel}提交状态待确认：${message}。新挂单或处理操作暂不可提交；请重放原操作以复用本次 requestId。`);
+      return;
+    }
+    feedback(`挂单操作未提交：${message}`, true);
+  }
+  async function sendHoldRequest(pending) {
+    const response = await window.shishu[pending.command](pending.payload);
+    const refreshed = await refreshAfterWrite(pending.successText, response);
+    if (response?.ok === false || (response?.ok === true && refreshed)) {
+      settleHoldRequest(pending);
+      if (response?.ok === true && refreshed && byId('detail')?.open) await showHolds();
+      return refreshed;
+    }
+    if (response?.ok !== true) {
+      pending.status = 'unresolved';
+      showPendingHoldStatus(pending, `${pending.operationLabel}未收到明确回执；新挂单或处理操作暂不可提交。请重放原操作以复用原 requestId 并确认结果。`);
+      return false;
+    }
+    pending.status = 'refresh-pending';
+    showPendingHoldStatus(pending, `${pending.operationLabel}已收到命令回执，但 SQLite readModel 刷新未完成；新操作暂不可提交。请重放原操作以复用原 requestId 并重试刷新。`);
+    return false;
+  }
+  async function retryPendingHoldRequest(pending) {
+    if (unresolvedHoldRequest !== pending || pending.status === 'submitting' || pending.retrying) return;
+    pending.status = 'submitting';
+    pending.retrying = true;
+    showPendingHoldStatus(pending, `${pending.operationLabel}原操作正在重放；新挂单或处理操作暂不可提交。`, false);
+    try { await sendHoldRequest(pending); }
+    catch (error) { reportHoldRequestError(error, pending); }
+    finally { pending.retrying = false; }
+  }
+  function showPendingLedgerCommitStatus(pending, message, error = true) {
+    pending.message = message;
+    const node = byId('feedback');
+    if (node) {
+      node.textContent = message;
+      node.classList.toggle('error', Boolean(error));
+      node.hidden = false;
+      clearTimeout(feedbackTimer);
+    }
+    if (currentPage === 'ledger') renderLedger();
+  }
+  function blockNewLedgerImport() {
+    const pending = unresolvedLedgerCommit;
+    if (!pending) return false;
+    const message = pending.status === 'submitting'
+      ? '上一笔账簿提交正在等待回执；新的预览或提交暂不可开始。'
+      : '上一笔账簿提交结果待确认；新导入已暂停，请先重放原提交请求。';
+    showPendingLedgerCommitStatus(pending, message, pending.status !== 'submitting');
+    return true;
+  }
+  function reportLedgerCommitError(error, pending) {
+    if (pending && unresolvedLedgerCommit === pending) {
+      pending.status = 'unresolved';
+      showPendingLedgerCommitStatus(pending,
+        `账簿提交状态待确认：${error?.message || error}。新导入暂不可开始；请重放原请求以复用本次 requestId。`);
+      return;
+    }
+    feedback(`账簿提交失败：${error?.message || error}`, true);
+  }
+  async function retryPendingLedgerCommit(pending) {
+    if (unresolvedLedgerCommit !== pending || pending.status === 'submitting' || pending.retrying || busy) return;
+    pending.status = 'submitting';
+    pending.retrying = true;
+    busy = true;
+    showPendingLedgerCommitStatus(pending, '账簿原提交请求正在重放；新导入暂不可开始。', false);
+    try { await sendLedgerCommit(pending); }
+    catch (error) { reportLedgerCommitError(error, pending); }
+    finally {
+      pending.retrying = false;
+      busy = false;
+      if (currentPage === 'ledger') renderLedger();
+    }
+  }
+  async function read(view, extra = {}) {
+    const query = view === 'ledger' ? ledgerQuery : filterQuery;
+    const response = await window.shishu.readModel({ view, ...(query && ['inventory','ledger','reconcile','workbench'].includes(view) ? {filters:{query}} : {}), ...extra });
+    if (Number.isSafeInteger(response?.revision)) revision = Math.max(revision, response.revision);
+    if (!response?.ok) throw new Error(response?.error?.message || `读取 ${view} 数据失败。`);
+    return response.data;
+  }
+  async function roundData(roundId) {
+    const response = await window.shishu.readRound({ roundId });
+    if (Number.isSafeInteger(response?.revision)) revision = Math.max(revision, response.revision);
+    if (!response?.ok) throw new Error(response?.error?.message || `读取历史轮次 ${roundId} 失败。`);
+    if (!response.data || response.data.roundId !== roundId) throw new Error('readRound 未返回所选轮次的冻结数据。');
+    return response.data;
+  }
+  async function readAll() {
+    const entries = await Promise.all(Object.entries(viewForPage).map(async ([page, view]) => [page, await read(view)]));
+    models = Object.fromEntries(entries);
+    return models;
+  }
+  async function refreshAfterWrite(successText, response) {
+    if (!response?.ok) {
+      feedback(`保存失败：${response?.error?.message || '数据库命令未通过。'}`, true);
+      return false;
+    }
+    if (Number.isSafeInteger(response.revision)) revision = Math.max(revision, response.revision);
+    try {
+      await readAll();
+      await refreshSelectedArchiveIfNeeded();
+      renderCurrent();
+      feedback(successText || '已保存；页面已从 SQLite readModel 重读。');
+      return true;
+    } catch (error) {
+      feedback(`操作已提交，但 SQLite readModel 刷新失败：${error.message}`, true);
+      return false;
+    }
+  }
+  async function mutate(command, args, successText) {
+    if (busy) return null;
+    busy = true;
+    try {
+      const response = await window.shishu[command](request(args));
+      const refreshed = await refreshAfterWrite(successText, response);
+      return response?.ok && refreshed ? response.data : null;
+    } catch (error) {
+      feedback(`保存失败：${error.message || error}`, true);
+      return null;
+    } finally { busy = false; }
+  }
+  function navTo(page) {
+    if (!viewForPage[page]) return;
+    if (currentPage === 'scan' && page !== 'scan') {
+      const unsent = byId('barcode')?.value.trim();
+      if (unsent && !window.confirm('条码尚未提交。离开扫码页并放弃这段输入吗？')) return;
+    }
+    currentPage = page;
+    for (const name of Object.keys(viewForPage)) {
+      const section = byId(name);
+      if (section) section.hidden = name !== page;
+    }
+    for (const button of document.querySelectorAll('header.bar nav.nav button[data-action]')) {
+      if (button.dataset.action === page) button.setAttribute('aria-current','page');
+      else button.removeAttribute('aria-current');
+    }
+    if (location.hash !== `#${page}`) history.pushState(null, '', `#${page}`);
+    if (page === 'reconciliation') loadReconciliationFrame();
+    renderCurrent();
+    window.scrollTo(0, page === 'floor' || page === 'scan' ? 0 : 0);
+    if (page === 'scan') setTimeout(() => byId('barcode')?.focus({preventScroll:true}), 0);
+  }
+  function loadReconciliationFrame() {
+    if (reconciliationStarted) return;
+    const frame = byId('reconcile-frame');
+    if (!frame) return;
+    reconciliationStarted = true;
+    frame.src = './reconciliation.html?embed=1&ui=6&v=28&round=';
+  }
+  function renderScene() {
+    const stage = byId('stage'), canvas = byId('scene'), map = byId('map');
+    if (!stage || !canvas || !map || typeof window.createScene !== 'function') return;
+    const quick = document.createElement('div');
+    quick.className = 'list-only-in-mobile';
+    quick.setAttribute('aria-label','按名称选区域');
+    stage.after(quick);
+    const buttons = (zones, hotspot = false) => zones.map(zone => `<button type="button"${hotspot ? ' class="hotspot"' : ''} data-action="zone" data-id="${esc(zone.id)}" aria-pressed="false">${esc(zone.label)}</button>`).join('');
+    quick.innerHTML = buttons(SCENE_ZONES);
+    map.innerHTML = buttons(SCENE_ZONES, true);
+    const markers = [...map.children];
+    const rotation = byId('view-rotation');
+    let scrubbing = false;
+    scene = window.createScene(canvas, (positions, state) => {
+      const angle = byId('view-angle');
+      if (angle) angle.textContent = `${state.zoom}% · ${state.angle}°`;
+      if (rotation && !scrubbing) rotation.value = state.angle;
+      if (rotation) rotation.style.setProperty('--progress', `${(Number(rotation.value) + 180) / 3.6}%`);
+      const reset = byId('reset-camera');
+      if (reset) reset.hidden = !selectedZone && state.zoom === 100 && state.angle === 0 && !state.panned;
+      for (const button of markers) {
+        const point = positions[button.dataset.id];
+        if (!point) { button.hidden = true; continue; }
+        const [x,y] = point;
+        button.hidden = x < 42 || x > state.W - 42 || y < 42 || y > state.H - 70;
+        button.style.left = `${x}px`; button.style.top = `${y}px`;
+      }
+    });
+    rotation?.addEventListener('pointerdown', () => { scrubbing = true; });
+    rotation?.addEventListener('input', () => scene?.orient(Number(rotation.value)));
+    for (const event of ['pointerup','pointercancel']) document.addEventListener(event, () => {
+      if (scrubbing) { scrubbing = false; scene?.refresh(); }
+    });
+    document.querySelector('[data-action="zoom-in"]')?.addEventListener('click', () => scene?.zoom(.2));
+    document.querySelector('[data-action="zoom-out"]')?.addEventListener('click', () => scene?.zoom(-.2));
+    document.querySelector('[data-action="overview"]')?.addEventListener('click', () => { selectedZone=''; scene?.reset(); renderFloor(); });
+    window.addEventListener('resize', () => scene?.refresh());
+  }
+  function selectZone(zoneId) {
+    selectedZone = zoneId;
+    scene?.focus(zoneId, true);
+    for (const button of document.querySelectorAll('#map [data-action="zone"], .list-only-in-mobile [data-action="zone"]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.id === zoneId));
+    }
+    renderFloor();
+  }
+  function renderFloor() {
+    const model = models.floor;
+    const summary = model?.summary || {};
+    const status = byId('status');
+    if (status) status.innerHTML = `<strong class="accent">完整覆盖 ${int(summary.completeSkuCount ?? 0)} 款</strong><span>部分覆盖 ${int(summary.partialSkuCount ?? 0)} 款</span><span>未盘 ${int(summary.unseenSkuCount ?? 0)} 款</span><span>待复核 ${int(summary.pendingSkuCount ?? 0)} 款</span><span class="note">${model?.round ? `第 ${esc(model.round.roundId)} 轮 · ${esc(model.round.name)} · ${esc(model.round.state)}` : 'SQLite 当前没有活动盘点轮次；货位布局仅表示固定 2.5D 场景。'}</span><span class="note">适配状态：这不是原工作台完整恢复。待接：2.5D 商品显示/定位与拖放转位、删除/恢复、原工作台扫码流程。</span>`;
+    const panel = byId('region-summary');
+    if (!panel) return;
+    panel.hidden = !selectedZone || selectedZone === 'checkout';
+    if (panel.hidden) return;
+    const location = (model?.locations || []).find(item => item.sceneRef === selectedZone);
+    const products = location ? (model?.products || []).filter(product => (product.locationBreakdown || []).some(row => row.locationId === location.locationId)) : [];
+    const label = SCENE_ZONES.find(item => item.id === selectedZone)?.label || selectedZone;
+    panel.innerHTML = `<button type="button" class="side-close" data-action="region-close" aria-label="关闭区域概况">×</button><h2>${esc(location?.name || label)}</h2><p class="muted">${location ? `${products.length} 个商品有该货位明细` : 'SQLite 暂无与此场景区域关联的货位记录'}</p><small>${model?.round ? `本轮：${esc(model.round.name)} · 状态 ${esc(model.round.state)}` : '当前没有活动轮次'}</small><button type="button" data-action="inventory">在实际库存查看</button>`;
+  }
+  function productTable(model, options = {}) {
+    const products = model?.products || [];
+    const actualLabel = options.archive ? '盘点前实际' : '当前实际';
+    const rows = products.map(product => {
+      const locations = (product.locationBreakdown || []).map(location => `${location.locationName || (location.isUnassigned ? '未分配' : location.locationId)}：${int(location.physicalUnits)}`).join('；') || '—';
+      const attrs = options.archive ? product.productAttributes || {} : {};
+      const frozenDetails = [attrs.brand && `品牌 ${attrs.brand}`, attrs.modelCode && `型号 ${attrs.modelCode}`, attrs.color && `颜色 ${attrs.color}`, attrs.size && `尺码 ${attrs.size}`, attrs.specification && `规格 ${attrs.specification}`].filter(Boolean).join(' · ');
+      const archivedUnits = key => {
+        if (!Object.prototype.hasOwnProperty.call(product, key)) return '不可用（快照字段缺失）';
+        return product[key] == null ? '不可用' : int(product[key]);
+      };
+      const actualCells = options.archive
+        ? `<td class="num">${archivedUnits('previousActualPhysicalUnits')}</td><td class="num">${archivedUnits('postFinishActualPhysicalUnits')}</td>`
+        : `<td class="num">${int(product.actualPhysicalUnits)}</td>`;
+      return `<tr data-product-id="${esc(product.productId)}"><td><span class="stock-name">${esc(product.productName || '未命名商品')}</span><small class="meta">${esc(product.skuCode || product.productId)}</small>${frozenDetails ? `<small class="meta">${esc(frozenDetails)}</small>` : ''}</td><td class="code">${esc(product.barcode || '—')}</td><td>${esc(product.categoryName || product.categoryPath || '未填品类')}</td><td class="num">${milli(product.ledgerQtyMilli)}</td><td class="num">${int(product.countedPhysicalUnits)}</td>${actualCells}<td>${esc(statusLabel(product))} · ${esc(reviewLabel(product.reviewState))}${product.pendingReasons?.length ? `<small class="meta">${esc(product.pendingReasons.join('；'))}</small>` : ''}</td><td>${esc(locations)}</td></tr>`;
+    }).join('');
+    return `<div class="table-wrap stock-table"><table><thead><tr><th>商品 / 货号</th><th>条码</th><th>品类</th><th class="num">账面数量</th><th class="num">本轮实盘</th><th class="num">${actualLabel}</th>${options.archive ? '<th class="num">结轮后实际</th>' : ''}<th>状态</th><th>货位明细</th></tr></thead><tbody>${rows || (options.archive ? '<tr><td colspan="9" class="empty">archiveSnapshot.pageSnapshots.records 未提供冻结商品行；详情保持为空。</td></tr>' : '<tr><td colspan="8" class="empty">暂无商品行；请先在账面库存页预览并确认导入。</td></tr>')}</tbody></table></div>`;
+  }
+  const inventoryCategoryName = product => product.categoryName || product.categoryPath || '未填品类';
+  const inventoryCategoryKey = product => product.categoryId || '__uncategorized__';
+  const inventoryCellUnits = value => value == null ? '待核' : Number(value).toLocaleString('zh-CN');
+  function inventoryRowsForDisplay(model) {
+    let rows = [...(model?.products || [])];
+    if (inventoryCategoryFilter) rows = rows.filter(product => inventoryCategoryKey(product) === inventoryCategoryFilter);
+    if (inventoryLocationFilter === '__unassigned__') {
+      rows = rows.filter(product => (product.locationBreakdown || []).some(item => item.isUnassigned === true));
+    } else if (inventoryLocationFilter === '__assigned__') {
+      rows = rows.filter(product => (product.locationBreakdown || []).some(item => item.locationId != null && item.isUnassigned !== true));
+    } else if (inventoryLocationFilter !== '__all__') {
+      rows = rows.filter(product => (product.locationBreakdown || []).some(item => item.locationId === inventoryLocationFilter));
+    }
+    if (inventorySortMode === 'category') rows.sort((a,b) => inventoryCategoryName(a).localeCompare(inventoryCategoryName(b), 'zh-CN') || String(a.productName || '').localeCompare(String(b.productName || ''), 'zh-CN'));
+    return rows;
+  }
+  function inventoryPager(total, first, last, pageCount) {
+    const pages = [...new Set([1, inventoryPage - 1, inventoryPage, inventoryPage + 1, pageCount])].filter(page => page >= 1 && page <= pageCount).sort((a,b) => a-b);
+    if (pageCount <= 5) pages.splice(0, pages.length, ...Array.from({length:pageCount}, (_, index) => index + 1));
+    const pageButton = (label, target, disabled = false, current = false) => `<button type="button" data-action="stock-page" data-id="${target}" ${disabled ? 'disabled' : ''} ${current ? 'aria-current="page"' : ''}>${label}</button>`;
+    return `<div class="stock-pager"><span role="status">共 ${int(total)} 款${total ? `，显示第 ${int(first + 1)}–${int(last)} 款` : ''}</span><div class="stock-pagination" aria-label="库存分页"><label for="stock-page-size">每页</label><select id="stock-page-size">${[20,50,100].map(size => `<option value="${size}" ${size === inventoryPageSize ? 'selected' : ''}>${size} 条</option>`).join('')}</select>${pageButton('上一页', inventoryPage - 1, inventoryPage === 1)}${pages.map((page,index) => (index && page > pages[index-1] + 1 ? '<span aria-hidden="true">…</span>' : '') + pageButton(page, page, false, page === inventoryPage)).join('')}${pageButton('下一页', inventoryPage + 1, inventoryPage === pageCount)}</div></div>`;
+  }
+  function inventoryTransferForm(productOptions, transferLocationOptions) {
+    return `<section class="ledger-review"><h2>货位转移</h2><p class="muted">选择商品、来源货位、目标货位和件数；只改变货位分布，不改变商品总实物数量。活动盘点中受影响商品的覆盖会重新待核。</p><form id="inventory-transfer-form" class="entry"><label>商品<select name="productId" required><option value="">选择商品</option>${productOptions}</select></label><label>来源货位<select name="fromLocationId" required>${transferLocationOptions}</select></label><label>目标货位<select name="toLocationId" required>${transferLocationOptions}</select></label><label>转移件数<input name="physicalQtyUnits" type="number" min="1" step="1" required></label><button type="submit">确认货位转移</button></form></section>`;
+  }
+  function renderInventory() {
+    const model = models.inventory;
+    const summary = model?.summary || {};
+    const locations = model?.locations || [];
+    const allProducts = model?.products || [];
+    const rows = inventoryRowsForDisplay(model);
+    const categories = new Map();
+    for (const category of model?.categories || []) categories.set(category.categoryId, {key:category.categoryId, label:category.name || category.categoryId, sortOrder:category.sortOrder ?? 0, count:0});
+    for (const product of allProducts) {
+      const key = inventoryCategoryKey(product);
+      const current = categories.get(product.categoryId) || {key, label:inventoryCategoryName(product), sortOrder:Number.MAX_SAFE_INTEGER, count:0};
+      current.count += 1;
+      categories.set(key, current);
+    }
+    const categoryRows = [...categories.values()].sort((a,b) => a.sortOrder - b.sortOrder || a.label.localeCompare(b.label, 'zh-CN'));
+    const categoryButton = (key, label, count) => `<button type="button" class="cat-btn${inventoryCategoryFilter === key ? ' active' : ''}" data-action="stock-category-filter" data-id="${esc(key)}" aria-pressed="${inventoryCategoryFilter === key}">${esc(label)} <b>${int(count)}</b></button>`;
+    const locationOptions = locations.map(location => `<option value="${esc(location.locationId)}" ${inventoryLocationFilter === location.locationId ? 'selected' : ''}>${esc(location.name)}</option>`).join('');
+    const productOptions = (model?.products || []).filter(item => item.productKind === 'physical').map(item => `<option value="${esc(item.productId)}">${esc(item.productName)} · ${esc(item.productId)}</option>`).join('');
+    const transferLocationOptions = `<option value="">选择货位</option><option value="__unassigned__">未分配货位</option>${locations.map(location => `<option value="${esc(location.locationId)}">${esc(location.name)}</option>`).join('')}`;
+    const pageCount = Math.max(1, Math.ceil(rows.length / inventoryPageSize));
+    inventoryPage = Math.min(inventoryPage, pageCount);
+    const first = (inventoryPage - 1) * inventoryPageSize;
+    const visible = rows.slice(first, first + inventoryPageSize);
+    const rowHtml = visible.map((product, index) => {
+      const locationsText = (product.locationBreakdown || []).map(item => `${item.locationName || (item.isUnassigned ? '未分配货位' : item.locationId || '货位待核')}：${inventoryCellUnits(item.physicalUnits)} 件`).join('、') || '无货位分配记录';
+      const category = inventoryCategoryName(product);
+      const name = product.productName || '未命名商品';
+      const kind = product.productKind === 'service' ? '服务项' : statusLabel(product);
+      return `<tr data-stock-row="${esc(product.productId)}" data-sku="${esc(product.productId)}" tabindex="-1"><td class="stock-check"><span class="stock-row-number">${int(first + index + 1)}</span></td><td class="code barcode-cell">${esc(product.barcode || '—')}</td><td class="code stock-desktop" title="${esc(product.skuCode || product.productId)}">${esc(product.skuCode || '—')}</td><td class="stock-name" title="${esc(name)}">${esc(name)}<div class="stock-mobile-data"><span>${esc(product.skuCode || product.productId)} · ${esc(product.barcode || '—')}</span><span>${esc(locationsText)} · 当前实际 ${inventoryCellUnits(product.actualPhysicalUnits)}</span></div><small class="stock-row-note">${esc(kind)} · ${esc(reviewLabel(product.reviewState))}</small></td><td class="stock-desktop" title="${esc(category)}">${esc(category)}</td><td class="stock-desktop" title="${esc(locationsText)}">${esc(locationsText)}</td><td class="num stock-desktop">${milli(product.ledgerQtyMilli)}</td><td class="num stock-desktop"><strong>${inventoryCellUnits(product.actualPhysicalUnits)}</strong></td><td class="stock-row-actions"><button type="button" class="stock-text-action" data-action="stock-transfer" data-product-id="${esc(product.productId)}">转移货位</button><button type="button" class="stock-text-action" disabled title="商品资料编辑 canonical 命令尚未接入">改信息 · 待接</button></td><td class="num stock-extra">${money(product.retailPriceCents)}</td><td class="num stock-extra" title="readModel 未提供门店会员价">待接</td><td class="num stock-extra">${money(product.costPriceCents)}</td><td class="num stock-extra" title="readModel 未提供冻结金额结果；不在 renderer 计算">待接</td></tr>`;
+    }).join('');
+    byId('inventory').innerHTML = `<div class="stock-screen-head"><h1 id="inventory-title" tabindex="-1">实际库存</h1><details class="stock-tools"><summary aria-label="更多设置">⋯ 更多 / 设置</summary><div class="stock-tools-panel"><label class="file-label is-disabled" title="导入只在账面库存页通过 canonical 预览/确认"><span>导入 Excel 表格 · 请到账面库存页</span><input type="file" accept=".xlsx,.csv,.tsv" disabled></label><button type="button" disabled title="通用工作台导出命令尚未映射">导出 Excel (.xlsx) · 待接</button><button type="button" disabled title="备份命令尚未接入">备份全部数据 (.json) · 待接</button><label class="file-label is-disabled" title="恢复命令尚未接入"><span>恢复备份 · 待接</span><input type="file" accept=".json" disabled></label><button type="button" disabled title="货位档案维护命令尚未接入">管理货位 · 待接</button><button type="button" disabled title="品类维护命令尚未接入">新增品类 · 待接</button><button type="button" data-action="stock-toggle-money" aria-pressed="${inventoryShowMoney}">${inventoryShowMoney ? '隐藏金额列' : '显示金额列'}</button><label class="filter-select" for="stock-sort">排序<select id="stock-sort"><option value="default" ${inventorySortMode === 'default' ? 'selected' : ''}>默认顺序</option><option value="category" ${inventorySortMode === 'category' ? 'selected' : ''}>按品类</option><option value="large" disabled>差异最大优先 · 待 readModel 排序字段</option><option value="small" disabled>差异最小优先 · 待 readModel 排序字段</option></select></label><form id="inventory-export-form" class="entry"><label>导出货位<select name="locationId"><option value="__all__">全部货位</option><option value="__unassigned__">未分配货位</option>${locations.map(location => `<option value="${esc(location.locationId)}">${esc(location.name)}</option>`).join('')}</select></label><button type="submit">按货位导出 Excel (.xlsx)</button></form><button type="button" data-action="reset-operational">手动测试清理</button><small>测试清理调用专用 operational-data 命令；不调用全库清空。此操作需二次确认。</small><div class="more-category-totals"><section class="category-totals"><div class="section-cap"><h2>按品类汇总</h2></div><p class="muted">readModel 尚未提供按品类的库存数量摘要；此处不由 renderer 汇总库存。</p></section></div><button type="button" data-export disabled title="原工作台通用导出入口尚未映射">工作台导出 · 待接</button><button type="button" data-action="backup" disabled>备份 · 待接</button><button type="button" data-action="restore" disabled>恢复 · 待接</button></div></details></div><div class="inventory-dashboard"><div class="inventory-main"><div class="filter-bar stock-filter-bar"><form id="inventory-search" class="page-search" role="search"><input id="inventory-search-text" name="query" type="search" aria-label="搜索实际库存" value="${esc(filterQuery)}" placeholder="品名、款号或条码"><button type="submit">搜索</button></form><span class="row-stats">商品 ${int(summary.totalSkus)} · 完整覆盖 ${int(summary.completeSkuCount)} · 部分覆盖 ${int(summary.partialSkuCount)} · 未分配实际 ${int(summary.unassignedPhysicalUnits)} 件</span><label class="filter-select" for="stock-location">货位<select id="stock-location"><option value="__all__" ${inventoryLocationFilter === '__all__' ? 'selected' : ''}>全部货位</option><option value="__unassigned__" ${inventoryLocationFilter === '__unassigned__' ? 'selected' : ''}>未分配货位</option><option value="__assigned__" ${inventoryLocationFilter === '__assigned__' ? 'selected' : ''}>已分配货位</option>${locationOptions}</select></label></div><div class="tab-row" role="group" aria-label="实际库存说明"><span class="cat-label">实际库存</span><span class="muted">SQLite readModel 的长期实际余额；活动轮次扫码实盘与长期实际分开。当前 readModel 未提供全店实际件数摘要。</span></div><div class="cat-row cat-buttons" role="group" aria-label="按品类筛选"><span class="cat-label">品类</span>${categoryButton('', '全部品类', allProducts.length)}${categoryRows.map(category => categoryButton(category.key, category.label, category.count)).join('')}</div><div class="table-wrap stock-table ${inventoryShowMoney ? 'show-money' : ''}" role="region" aria-label="实际库存列表" tabindex="0"><table id="stock-grid"><thead><tr><th class="stock-check">序号</th><th>条码</th><th class="stock-desktop">款号</th><th>品名</th><th class="stock-desktop">品类</th><th class="stock-desktop">货位</th><th class="stock-desktop num">账面数量</th><th class="stock-desktop num">当前实际</th><th>操作</th><th class="num stock-extra">零售价</th><th class="num stock-extra">门店会员价</th><th class="num stock-extra">进货价</th><th class="num stock-extra">实际金额</th></tr></thead><tbody>${rowHtml || `<tr><td colspan="${inventoryShowMoney ? 13 : 9}" class="empty">${allProducts.length ? '当前筛选下没有商品' : '暂无商品行；请先在账面库存页预览并确认导入。'}</td></tr>`}</tbody></table></div>${inventoryPager(rows.length, first, first + visible.length, pageCount)}</div></div><section class="ledger-review"><h2>长期实际库存调整</h2><p class="muted">按货位写入独立库存 posting；不改写活动轮次冻结账面、实盘或历史。</p><form id="inventory-adjust-form" class="entry"><label>商品<select name="productId" required><option value="">选择商品</option>${productOptions}</select></label><label>货位<select name="locationId"><option value="__unassigned__">未分配货位</option>${locationOptions}</select></label><label>增减件数<input name="deltaUnits" type="number" step="1" required></label><label>原因<input name="reason" maxlength="2000" required></label><button type="submit">保存库存修正</button></form></section>${inventoryTransferForm(productOptions, transferLocationOptions)}`;
+    byId('inventory').insertAdjacentHTML('beforeend', pendingFeatures(['原页商品资料编辑、货位管理和新增品类控件保留为待接；商品货位转移已接入 canonical transferLocation。', '差异排序、按品类数量汇总、会员价与实际金额需要 canonical readModel 字段；不在 renderer 推算。', '工作台通用导入/导出/备份/恢复入口仍禁用，导入请走账面库存页。']));
+  }
+  function renderScan() {
+    const model = models.scan;
+    const round = model?.round;
+    const scopes = (model?.availableScopes || []).filter(scope => ['open','queued','paused'].includes(scope.status));
+    const locations = model?.locations || [];
+    if (!scopes.some(scope => scope.scopeId === scanScopeSelection)) scanScopeSelection = '';
+    const selectedScope = scopes.find(scope => scope.scopeId === scanScopeSelection);
+    const locationSelection = selectedScope?.scopeType === 'location' && selectedScope.locationId != null
+      ? scanLocationSelection === selectedScope.locationId ? scanLocationSelection : ''
+      : scanLocationSelection;
+    const scopeOptions = `<option value="" ${scanScopeSelection ? '' : 'selected'}>请选择盘点范围</option>${scopes.map(scope => `<option value="${esc(scope.scopeId)}" ${scope.scopeId === scanScopeSelection ? 'selected' : ''}>${esc(scope.label)} · ${esc(scope.status)}</option>`).join('')}`;
+    const locationOptions = selectedScope?.scopeType === 'location' && selectedScope.locationId != null
+      ? `<option value="" ${locationSelection ? '' : 'selected'}>请选择该范围货位</option>${locations.filter(location => location.locationId === selectedScope.locationId).map(location => `<option value="${esc(location.locationId)}" ${locationSelection === location.locationId ? 'selected' : ''}>${esc(location.name)}</option>`).join('')}`
+      : `<option value="__unassigned__" ${locationSelection === '__unassigned__' || locationSelection == null ? 'selected' : ''}>未指定货位（null）</option>${locations.map(location => `<option value="${esc(location.locationId)}" ${location.locationId === locationSelection ? 'selected' : ''}>${esc(location.name)}</option>`).join('')}`;
+    const events = model?.events || {};
+    const productById = new Map((model?.products || []).map(product => [product.productId, product]));
+    const countEvents = (events.countEvents || []).slice().sort((a,b) => String(b.occurredAt || b.recordedAt || '').localeCompare(String(a.occurredAt || a.recordedAt || '')));
+    const rows = countEvents.map((event,index) => {
+      const product = productById.get(event.productId);
+      const eventValue = event.afterPhysicalQtyUnits ?? event.physicalQtyUnits ?? event.quantityUnits;
+      const state = product ? `${statusLabel(product)} · ${reviewLabel(product.reviewState)}` : 'readModel 商品行缺失';
+      return `<tr><td class="scan-row-idx">${index + 1}</td><td class="scan-row-code">${esc(event.barcodeRaw || product?.barcode || '—')}</td><td class="code">${esc(product?.skuCode || product?.productId || event.productId || '—')}</td><td>${esc(product?.productName || event.productId || '商品待核')}</td><td>${esc(product?.categoryName || product?.categoryPath || '未填品类')}</td><td class="num">${milli(product?.ledgerQtyMilli)}</td><td class="num">${int(product?.countedPhysicalUnits)}</td><td class="num">${int(eventValue)}</td><td>${esc(event.eventType || event.action || '数量事件')} · ${esc(state)}</td><td class="scan-row-time">${esc(time(event.occurredAt || event.recordedAt || event.createdAt))}</td></tr>`;
+    }).join('');
+    const countableProducts = (model?.products || []).filter(product => product.productKind === 'physical' &&
+      Array.isArray(product.pendingReasons) && !product.pendingReasons.includes('IDENTITY_UNVERIFIED') &&
+      (product.allowedActions || []).includes('adjustCount'));
+    const productOptions = `<option value="" selected>请选择已知实物商品</option>${countableProducts.map(product => `<option value="${esc(product.productId)}">${esc(product.productName)} · ${esc(product.skuCode || product.productId)} · ${esc(product.barcode || '无主条码')}</option>`).join('')}`;
+    const scanAvailable = Boolean(round && round.state === 'open' && (model?.availableActions || []).includes('scan') && scopes.length);
+    const countAvailable = Boolean(round && round.state === 'open' && (model?.availableActions || []).includes('adjustCount') && scopes.length && countableProducts.length);
+    const summary = model?.summary || {};
+    const feedbackState = !round ? '请先在账面库存页预览并确认账簿，以创建 SQLite 轮次。'
+      : round.state !== 'open' ? '本轮不在进行中状态，普通扫码、已知商品计数与挂单创建已停用。'
+      : !scopes.length ? '当前 readModel 未提供可用盘点范围，无法安全提交扫码或计数。' : '';
+    const scanCallout = feedbackState ? `<p class="callout" role="status">${esc(feedbackState)}</p>` : '';
+    byId('scanner').innerHTML = `<div class="scan-taskbar"><strong>扫码盘点</strong><span>${round ? `第 ${esc(round.roundId)} 轮 · ${esc(round.name)} · ${esc(round.state)}` : '当前没有活动轮次'}</span><span>范围须由操作人明确选择；不会自动推断货位。</span></div><div class="scan-layout"><div class="scan-main-col"><section class="scan-hero"><div class="scan-work-row"><form class="scan-main-form" id="scan-form"><label class="scan-input-label" for="barcode">条码</label><input id="barcode" class="scan-main-input" name="barcodeRaw" inputmode="numeric" autocomplete="off" maxlength="500" required autofocus placeholder="扫码枪扫这里，或输入条码按回车" ${scanAvailable ? '' : 'disabled'}><button type="submit" class="primary scan-main-btn" ${scanAvailable ? '' : 'disabled'}>记一行</button></form><button type="button" class="hold-main-btn" data-action="holds" ${round?.state === 'open' ? '' : 'disabled'}>挂单未核实 / 新建挂单</button><button type="button" class="scan-big-btn" disabled title="语音识别与建档未接入 canonical 契约">语音补信息 · 待接</button><button type="button" class="scan-big-btn" disabled title="图片识别与建档未接入 canonical 契约">图片补信息 · 待接</button></div><details class="more-settings" open><summary aria-label="扫码范围与货位">扫码范围 / 货位</summary><div class="more-settings-panel"><label>盘点范围<select id="scan-scope" required ${scanAvailable ? '' : 'disabled'}>${scopeOptions}</select></label><label>扫码货位<select id="scan-location" ${scanAvailable && scanScopeSelection ? '' : 'disabled'}>${locationOptions}</select></label></div><small>范围与货位分开选择；未指定货位传 null。固定货位范围须明确选择对应货位。</small></details><section class="scan-compact-editor"><h3>已知商品计数</h3><p class="muted">可扫码记一件，或选择 readModel 中身份已核实的实物商品追加整数件数；库存状态由 SQLite 返回。</p><form class="entry scan-count-entry" id="scan-count-form"><label>商品<select name="productId" required ${countAvailable ? '' : 'disabled'}>${productOptions}</select></label><label>数量<input name="quantity" type="number" min="1" max="99999" step="1" value="1" required ${countAvailable ? '' : 'disabled'}></label><button type="submit" class="primary" ${countAvailable ? '' : 'disabled'}>追加已知商品计数</button></form></section>${scanCallout}</section><section class="scan-compact-log" aria-label="本轮扫码记录"><div class="scan-metric-heading"><strong>本轮扫码 / 数量事件</strong><small>${int(countEvents.length)} 条 canonical countEvents</small></div><div class="scan-table-wrap"><table class="scan-table"><thead><tr><th>序号</th><th>条码</th><th>款号</th><th>品名</th><th>品类</th><th class="num">冻结账面</th><th class="num">本轮实盘</th><th class="num">事件值</th><th>状态 / 类型</th><th>原始时间</th></tr></thead><tbody>${rows || '<tr><td colspan="10" class="empty">本轮尚无扫码 / 数量流水；不会从本地存储合成记录。</td></tr>'}</tbody></table></div></section></div><aside class="scan-side"><div class="scan-side-head">本轮摘要 · readModel</div><div class="scan-summary"><span>完整覆盖商品 <b>${int(summary.completeSkuCount)}</b></span><span>部分覆盖商品 <b>${int(summary.partialSkuCount)}</b></span><span>本轮已确认实盘（完整） <b>${int(summary.completeCountPhysicalUnits)}</b> 件</span><span>本轮已记录实盘（部分） <b>${int(summary.partialCountPhysicalUnits)}</b> 件</span><span>陌生条码待处理 <b>${int(summary.unknownBarcodeEvents)}</b> 条</span><button type="button" data-action="reconciliation" class="scan-recon-link">去差异对账看多了少了</button></div><section class="scan-panel-metrics"><div class="scan-metric-heading"><strong>当前操作边界</strong><small>SQLite readModel</small></div><p>${esc(round ? `轮次状态：${round.state}；写入后从 readModel 刷新。` : '无活动轮次。')}</p><p>商品条码只按 readModel 主条码精确匹配。条码别名未在 readModel 暴露，不能安全判断。</p></section></aside></div>${pendingFeatures(['陌生码 resolveUnmatched、服务项计数、语音 / 图片补信息、事件逐行冲销 / 删除及逐行恢复均待接；不发陌生码命令，不使用 localStorage。', '扫码只允许 readModel 主条码精确匹配且可执行 scan 的已知实物商品；条码别名字段未提供，别名扫码暂不接。'])}`;
+  }
+  function getBusinessEvents(data) {
+    return data?.round?.state === 'completed'
+      ? data?.archiveSnapshot?.events?.businessEvents
+      : data?.events?.businessEvents;
+  }
+  async function showHolds() {
+    const dialog = byId('detail');
+    if (!dialog) return;
+    let model;
+    try { model = await read('scan'); models.scan = model; }
+    catch (error) { feedback(`挂单读取失败：${error.message}`, true); return; }
+    if (!model?.round) { feedback('当前没有活动轮次，不能创建挂单。', true); return; }
+    const businessEvents = getBusinessEvents(model);
+    if (!Array.isArray(businessEvents)) {
+      const source = model.round.state === 'completed' ? 'archiveSnapshot.events.businessEvents' : 'readModel.events.businessEvents';
+      dialog.innerHTML = `<div class="dialog-head hold-head"><div><h1 id="detail-title" tabindex="-1">临时挂单</h1></div><button type="button" data-action="close-detail" aria-label="关闭">关闭</button></div><div class="dialog-body"><p class="callout" role="alert">缺少 ${esc(source)}；当前挂单读取与新建/处理已关闭，避免遗漏既有挂单。</p></div>`;
+      if (!dialog.open) dialog.showModal();
+      return;
+    }
+    const products = model.products || [];
+    const holdProducts = products.filter(product => isKnownPhysicalProduct(product));
+    const holds = businessEvents.filter(event => event.movementType === 'hold');
+    const rows = holds.map(event => {
+      const product = products.find(item => item.productId === event.productId);
+      const isOpen = event.resolutionState === 'open';
+      const label = isOpen ? '待核实' : event.resolutionState === 'sold' ? '已确认成交' : event.resolutionState || '已关闭';
+      const operations = isOpen ? `<button type="button" data-action="hold-confirm-sale" data-hold-id="${esc(event.eventId)}" ${event.scopeId ? '' : 'disabled title="原挂单 readModel 未提供 scopeId，不能安全按原范围确认成交"'}>确认成交</button><button type="button" data-action="hold-cancel" data-hold-id="${esc(event.eventId)}">取消挂单</button>` : '';
+      return `<li><div class="hold-info"><strong>${esc(product?.productName || event.productName || event.productId)} · ${int(event.physicalQtyUnits)} 件</strong><small class="meta">${esc(event.eventId)} · ${esc(label)}${event.scopeId ? ` · 范围 ${esc(event.scopeId)}` : ' · 范围字段未提供'}${event.locationId ? ` · 货位 ${esc(event.locationId)}` : ' · 未指定货位'}${event.note ? ` · ${esc(event.note)}` : ''}</small></div>${operations}</li>`;
+    }).join('');
+    const available = (model.availableScopes || []).filter(scope => ['open','queued','paused'].includes(scope.status));
+    const canCreate = model.round.state === 'open' && available.length > 0 && (model.availableActions || []).includes('createHold');
+    const scopeOptions = `<option value="" selected>请选择盘点范围</option>${available.map(item => `<option value="${esc(item.scopeId)}">${esc(item.label)} · ${esc(item.status)}</option>`).join('')}`;
+    const locationOptions = (model.locations || []).filter(location => location.locationId !== '__unassigned__').map(location => `<option value="${esc(location.locationId)}">${esc(location.name)}</option>`).join('');
+    dialog.innerHTML = `<div class="dialog-head hold-head"><div><h1 id="detail-title" tabindex="-1">临时挂单</h1><small>创建时分别传所选 scopeId 与 locationId；未选具体货位时 locationId:null，不推断商品位置。确认成交只按原 holdEventId 和稳定 saleEventId 提交，领域层继承挂单已保存的 scopeId/locationId。</small></div><button type="button" data-action="close-detail" aria-label="关闭">关闭</button></div><div class="dialog-body"><form class="entry hold-create" id="hold-create"><label class="barcode">商品<input id="hold-product-input" name="product" list="hold-products" required placeholder="输入商品 ID、条码或品名" autocomplete="off" ${canCreate ? '' : 'disabled'}><datalist id="hold-products">${holdProducts.map(product => `<option value="${esc(product.productId)}">${esc(product.productName)} · ${esc(product.barcode || '')}</option><option value="${esc(product.barcode || '')}">${esc(product.productName)}</option>`).filter(option=>!option.includes('value=""')).join('')}</datalist></label><label>数量<input class="quantity" name="amount" type="number" min="1" max="99999" step="1" value="1" required ${canCreate ? '' : 'disabled'}></label><label>盘点范围<select name="scopeId" required ${canCreate ? '' : 'disabled'}>${scopeOptions}</select></label><label>挂单货位（可选；未选传 null）<select name="locationId" ${canCreate ? '' : 'disabled'}><option value="" selected>未指定 / 位置未知（null）</option>${locationOptions}</select></label><label>备注<input name="note" maxlength="2000" placeholder="可不填" ${canCreate ? '' : 'disabled'}></label><button class="primary" ${canCreate ? '' : 'disabled'}>保存挂单</button></form><p id="hold-create-error" class="warn" role="alert"></p>${canCreate ? '' : '<p class="callout">当前轮次或 readModel 没有创建挂单所需的可用命令 / 范围。</p>'}<ul class="log hold-list" id="hold-list">${rows || '<li class="muted">暂无挂单记录。</li>'}</ul></div>`;
+    const holdScopeSelect = dialog.querySelector('select[name="scopeId"]');
+    const holdLocationSelect = dialog.querySelector('select[name="locationId"]');
+    const updateHoldLocationOptions = () => {
+      const selectedScope = available.find(item => item.scopeId === holdScopeSelect?.value);
+      if (selectedScope?.scopeType === 'location' && selectedScope.locationId != null) {
+        const fixed = (model.locations || []).find(location => location.locationId === selectedScope.locationId);
+        holdLocationSelect.innerHTML = `<option value="" selected>请选择该范围货位</option>${fixed ? `<option value="${esc(fixed.locationId)}">${esc(fixed.name)}</option>` : ''}`;
+        holdLocationSelect.required = true;
+      } else {
+        holdLocationSelect.innerHTML = `<option value="" selected>未指定 / 位置未知（提交 null）</option>${locationOptions}`;
+        holdLocationSelect.required = false;
+      }
+    };
+    holdScopeSelect?.addEventListener('change', updateHoldLocationOptions);
+    updateHoldLocationOptions();
+    if (!dialog.open) dialog.showModal();
+    byId('hold-product-input')?.focus({preventScroll:true});
+  }
+  function renderLedger() {
+    const model = models.ledger;
+    const products = model?.products || [];
+    const issues = Array.isArray(preview?.data?.rowIssues) ? preview.data.rowIssues : null;
+    const activeRound = ['open','paused'].includes(model?.round?.state);
+    const productRows = products.map(product => `<tr><td class="barcode-cell">${esc(product.barcode || '—')}</td><td class="code">${esc(product.skuCode || product.productId || '—')}</td><td>${esc(product.productName || '未命名商品')}</td><td>${esc(product.categoryName || product.categoryPath || '未填品类')}</td><td class="num">${milli(product.ledgerQtyMilli)}</td><td class="num">${money(product.retailPriceCents)} / ${money(product.costPriceCents)}</td><td><button type="button" class="quiet small-btn" disabled title="商品资料修改命令未接入">改信息 · 待接</button></td></tr>`).join('');
+    const issueRows = issues?.map(issue => `<li>第 ${int(issue.rowNumber)} 行 · ${esc(issue.code)} · ${esc(issue.message)}</li>`).join('') || '';
+    const pendingCommit = unresolvedLedgerCommit;
+    const pendingCommitHtml = pendingCommit ? `<p class="callout" role="status">${esc(pendingCommit.message || '账簿提交状态待确认。')}${pendingCommit.status === 'submitting' ? '' : ` <button type="button" data-action="retry-ledger-commit" class="primary" ${busy ? 'disabled' : ''}>重放原提交请求</button>`}</p>` : '';
+    const previewHtml = preview?.data ? `<section class="ledger-review"><h2>导入预览 · ${esc(preview.data.sourceName || 'SaaS 账簿')}</h2><p>共 ${int(preview.data.totalRows)} 行 · 可接收 ${int(preview.data.acceptedRows)} · 待核 ${int(preview.data.pendingRows)} · 重复 ${int(preview.data.duplicateRows)} · 无效 ${int(preview.data.invalidRows)} · 未匹配商品 ${int(preview.data.unknownProducts)}</p><p class="muted">核对项来自 canonical 预览原值。确认后由 commitLedger 按领域规则处理；待核行会一并提交，重复与无效行按服务端结果排除。</p>${issues === null ? '<p class="warn">canonical 预览未返回 rowIssues，核对项字段待核。</p>' : issues.length ? `<details class="import-errors"><summary>查看 ${int(issues.length)} 条核对项</summary><ul>${issueRows}</ul></details>` : '<p class="muted">canonical 预览未返回核对项。</p>'}${activeRound ? `<p class="callout" role="status">当前第 ${esc(model.round.roundId)} 轮处于 ${esc(model.round.state)} 状态；主进程要求先处理该轮次，才能提交新账簿。</p>` : ''}${pendingCommitHtml}<div class="actions"><button type="button" data-action="commit-ledger" class="primary" ${activeRound || busy || pendingCommit ? `disabled title="${activeRound ? '请先处理当前轮次' : pendingCommit ? '上一笔提交状态待确认' : '正在提交'}"` : ''}>${pendingCommit ? (pendingCommit.status === 'submitting' ? '提交状态确认中…' : '提交状态待确认') : busy ? '正在提交…' : '确认提交并创建轮次'}</button><button type="button" data-action="discard-ledger-preview" ${busy || pendingCommit ? 'disabled' : ''}>放弃预览</button></div></section>` : '';
+    const roundLabel = model?.round ? `当前轮次：${model.round.roundId} · ${model.round.name} · ${model.round.state}` : '当前没有活动盘点轮次';
+    const importLocked = busy || Boolean(pendingCommit);
+    byId('ledger').innerHTML = `<div class="ledger-head screen-head"><h1 id="ledger-title" tabindex="-1">账面库存</h1><p class="muted">导入日常 SaaS 账簿；先预览 canonical 核对结果，再确认创建冻结账面与新轮次。</p></div><div class="filter-bar ledger-toolbar"><form id="ledger-search-form" class="page-search" role="search"><input id="ledger-search-text" name="query" type="search" aria-label="搜索账面库存" value="${esc(ledgerQuery)}" placeholder="品名、款号或条码"><button type="submit">搜索</button>${ledgerQuery ? '<button type="button" class="quiet" data-action="ledger-clear">清除</button>' : ''}</form><span class="row-stats">${esc(roundLabel)} · 当前结果 ${int(products.length)} 行</span></div><div class="ledger-tabs tab-row" role="group" aria-label="账面库存视图"><button type="button" aria-pressed="true">账面库存</button><button type="button" disabled aria-pressed="false" title="扫码比对 readModel 尚未映射">账面库存 / 扫码录入比对 · 待接</button><button type="button" disabled aria-pressed="false" title="原明细编辑流程未接入">明细 · 待接</button><button type="button" disabled aria-pressed="false" title="导入批次历史没有 canonical readModel 契约">导入记录 · 待接</button></div><div class="ledger-controls"><form id="ledger-form" class="entry"><label class="file-label">导入京东 SaaS 账簿（.xlsx）<input id="ledger-file" name="file" type="file" accept=".xlsx" ${lastLedgerFile ? '' : 'required'} ${importLocked ? 'disabled' : ''}>${lastLedgerFile ? `<small class="meta">上次选择：${esc(lastLedgerFile.name)}；未另选文件时可继续重预览。</small>` : ''}</label><label>盘点轮次名称<input name="roundName" maxlength="120" placeholder="可选，默认使用文件名" value="${esc(lastLedgerRoundName)}" ${importLocked ? 'disabled' : ''}></label><button type="submit" ${importLocked ? 'disabled' : ''}>预览账簿</button></form></div>${previewHtml}<div class="table-wrap stock-table ledger-table"><table><thead><tr><th>条码</th><th>款号</th><th>品名</th><th>品类</th><th class="num">冻结账面数量</th><th class="num">零售价 / 成本价</th><th>操作</th></tr></thead><tbody>${productRows || '<tr><td colspan="7" class="empty">readModel 暂无账面商品行；可选择 SaaS .xlsx 文件生成预览。</td></tr>'}</tbody></table></div><details class="more-settings"><summary aria-label="账面库存更多操作">更多 / 设置</summary><div class="more-settings-panel"><button type="button" disabled title="批次比较 readModel 尚未提供">导入批次比较 · 待接</button><button type="button" disabled title="账面行编辑命令尚未接入">商品 / 品类编辑 · 待接</button><button type="button" disabled title="账面导出命令尚未映射">导出账面库存 · 待接</button><button type="button" disabled title="URL 导入不属于当前 canonical 文件契约">粘贴链接导入 · 待接</button><button type="button" disabled title="总结功能未接入 canonical 操作">生成总结 · 待接</button></div></details>`;
+    byId('ledger').insertAdjacentHTML('beforeend', pendingFeatures(['canonical preview 只返回汇总和 rowIssues，不返回预览行/rawRow/normalized 字段；逐行商品预览待契约补齐，页面不伪造。', 'Electron canonical 导入当前只支持 .xlsx；CSV/TSV 解析器和列映射 UI 未接入。', '原账面页的批次对比、行内编辑、商品/品类维护和历史版本操作尚未迁移；未使用 localStorage 作为业务源。']));
+  }
+  function archiveEventRows(data) {
+    const events = data?.archiveSnapshot?.events;
+    if (!events || typeof events !== 'object') return [];
+    const productNames = new Map((data.archiveSnapshot.productSnapshots || []).map(product => [product.productId, product.productName]));
+    const groups = [
+      ['countEvents','盘点 / 扫码'], ['businessEvents','营业 / 挂单'], ['serviceEvents','服务项'],
+      ['reviewEvents','审核'], ['locationTransferEvents','货位转移'], ['noteEvents','备注'], ['inventoryBalanceEvents','库存 posting']
+    ];
+    const list = [];
+    for (const [key, label] of groups) for (const event of Array.isArray(events[key]) ? events[key] : []) {
+      const occurred = event.occurredAt || event.physicalAt || event.recordedAt || event.createdAt || '';
+      const type = event.decision || event.reviewStatus || event.movementType || event.eventType || label;
+      const frozenProductName = event.productName || productNames.get(event.productId);
+      const content = [frozenProductName, event.productId && `商品 ${event.productId}`, event.barcodeRaw && `条码 ${event.barcodeRaw}`, event.physicalQtyUnits != null && `${event.physicalQtyUnits} 件`, event.previousQuantityUnits != null && `原数量 ${event.previousQuantityUnits}`, event.newQuantityUnits != null && `新数量 ${event.newQuantityUnits}`, event.mark && `标记 ${event.mark}`, Array.isArray(event.tags) && event.tags.length ? `标签 ${event.tags.join('、')}` : '', event.reason || event.reviewNote, event.pendingReason, event.scopeType && `范围 ${event.scopeType}:${event.scopeId || ''}`, event.sourceLocationId && `来源货位 ${event.sourceLocationId}`, event.targetLocationId && `目标货位 ${event.targetLocationId}`, event.noteText || event.note || event.evidenceNote].filter(Boolean).join(' · ');
+      list.push({ occurred, label, type, content:content || '冻结事件未提供更多内容', id:event.eventId || event.reviewId || '' });
+    }
+    return list.sort((a,b)=>String(a.occurred).localeCompare(String(b.occurred)));
+  }
+  async function refreshSelectedArchiveIfNeeded() {
+    if (!selectedArchiveId) return;
+    try {
+      const round = await roundData(selectedArchiveId);
+      selectedArchiveModel = round?.archiveSnapshot?.pageSnapshots?.records || null;
+      selectedArchiveRound = round;
+      if (!selectedArchiveModel || !round?.archiveSnapshot?.events) {
+        feedback('历史冻结详情不可用：readRound 缺少 archiveSnapshot.pageSnapshots.records 或 archiveSnapshot.events。', true);
+      }
+    } catch (error) {
+      selectedArchiveModel = null;
+      selectedArchiveRound = null;
+      feedback(`历史快照读取失败：${error.message}`, true);
+    }
+  }
+  async function openArchive(archiveId) {
+    selectedArchiveId = archiveId;
+    selectedArchiveModel = null;
+    selectedArchiveRound = null;
+    try {
+      await refreshSelectedArchiveIfNeeded();
+      renderRecords();
+    } catch (error) { feedback(`历史读取失败：${error.message}`, true); }
+  }
+  function renderRecords() {
+    const model = models.records;
+    const archives = model?.availableArchives || [];
+    const selected = archives.find(item => String(item.roundId) === String(selectedArchiveId));
+    if (!selected) selectedArchiveId = '';
+    const frozen = selectedArchiveModel?.products || [];
+    const archiveSnapshot = selectedArchiveRound?.archiveSnapshot;
+    const hasEventSnapshot = Boolean(archiveSnapshot?.events && typeof archiveSnapshot.events === 'object');
+    const canDeleteArchive = Boolean(archiveSnapshot?.archiveId);
+    const hasPostingEvents = Array.isArray(archiveSnapshot?.events?.inventoryBalanceEvents);
+    const archiveTable = selected ? `<div class="tab-row records-toolbar"><button type="button" data-action="records-list">← 返回轮次列表</button><strong>${esc(selected.name)} · ${esc(time(selected.frozenAt))} · 冻结快照只读</strong><button type="button" data-action="delete-archive" data-archive-id="${esc(selected.roundId)}" ${canDeleteArchive ? '' : 'disabled title="readRound 未提供 deleteArchive 所需 archiveId"'}>删除此条历史</button></div>${productTable({products:frozen},{archive:true})}` : '';
+    const events = selected && hasEventSnapshot ? archiveEventRows(selectedArchiveRound) : [];
+    const eventTable = selected ? `<section class="ledger-review"><h2>冻结操作 / 审核流水</h2><p class="muted">只读 canonical readRound 的 archiveSnapshot.events 原始字段；不从当前商品主档重算。</p><div class="table-wrap"><table><thead><tr><th>原始发生时间</th><th>记录类别</th><th>事件类型</th><th>事件内容（冻结字段）</th><th>事件 ID</th></tr></thead><tbody>${events.map(event => `<tr><td>${esc(time(event.occurred))}</td><td>${esc(event.label)}</td><td>${esc(event.type)}</td><td>${esc(event.content)}</td><td>${esc(event.id || '快照未提供')}</td></tr>`).join('') || `<tr><td colspan="5" class="empty">${hasEventSnapshot ? '冻结快照没有可展示的事件记录。' : 'readRound 缺少 archiveSnapshot.events；历史事件只读区关闭，不从旧 {round, archive} 形状推断。'}</td></tr>`}</tbody></table></div></section>${pendingFeatures([!canDeleteArchive ? '单条历史删除已禁用：readRound 未提供 deleteArchive 所需 archiveId。' : '', !hasPostingEvents ? 'archiveSnapshot.events 未提供 inventoryBalanceEvents，无法关联本次 finishRound 的库存 posting；不从外部表推断。' : '', '商品逐次资料变更历史没有明确冻结口径，未展示或推断。'].filter(Boolean))}` : '';
+    const query = filterQuery.toLocaleLowerCase();
+    const visibleArchives = archives.filter(item => !query || [item.name,item.roundId,item.frozenAt].some(value => String(value || '').toLocaleLowerCase().includes(query)));
+    const listRows = visibleArchives.map(item => `<tr><td>${esc(time(item.frozenAt))}</td><td>${esc(item.name)}</td><td>${esc(item.roundId)}</td><td>${int(item.summary?.totalSkus)}</td><td>${milli(item.summary?.ledgerQtyMilli)}</td><td><button type="button" data-action="open-archive" data-archive-id="${esc(item.roundId)}">查看冻结详情</button></td></tr>`).join('');
+    const emptyRows = `<tr><td colspan="6" class="empty">${archives.length ? '没有匹配的盘点记录。' : '暂无已完成轮次的归档记录。'}</td></tr>`;
+    byId('records').innerHTML = `<div class="screen-head"><h1 id="records-title" tabindex="-1">盘点记录</h1></div><form id="records-search-form" class="page-search" role="search"><input id="records-search-text" name="query" type="search" aria-label="搜索盘点记录" value="${esc(filterQuery)}" placeholder="日期、轮次或状态"><button type="submit">搜索</button></form>${archiveTable}${eventTable}<div class="table-wrap round-list-table"><table><thead><tr><th>冻结时间</th><th>轮次</th><th>轮次 ID</th><th>商品行</th><th>冻结账面数量</th><th>操作</th></tr></thead><tbody>${listRows || emptyRows}</tbody></table></div>`;
+    if (!selected) byId('records').insertAdjacentHTML('beforeend', pendingFeatures(['此页是 SQLite 历史快照适配视图，不等于负责人原记录页完整恢复；查看详情后只呈现真实冻结字段。']));
+  }
+  function renderReconciliation() {
+    loadReconciliationFrame();
+    const frame = byId('reconcile-frame');
+    if (frame && !byId('reconciliation-gap')) frame.insertAdjacentHTML('beforebegin', pendingFeatures(['审核只使用 readModel 提供的 opaque reviewFingerprint 原值；若字段缺失，审核保持禁用，不由 renderer 计算。', '原差异页其余本地计算/编辑流程尚未迁移到 canonical IPC。'], 'reconciliation-gap'));
+  }
+  function renderCurrent() {
+    const model = models[currentPage];
+    if (currentPage === 'floor') renderFloor();
+    else if (currentPage === 'scan') renderScan();
+    else if (currentPage === 'inventory') renderInventory();
+    else if (currentPage === 'ledger') renderLedger();
+    else if (currentPage === 'records') renderRecords();
+    else if (currentPage === 'reconciliation') renderReconciliation();
+    for (const button of document.querySelectorAll('header.bar nav.nav button[data-action]')) {
+      if (button.dataset.action === currentPage) button.setAttribute('aria-current','page');
+      else button.removeAttribute('aria-current');
+    }
+    const round = model?.round;
+    const archiveLabel = byId('archive-label');
+    if (archiveLabel) archiveLabel.textContent = round ? `${round.name} · ${round.state}` : 'SQLite · 无活动轮次';
+    const progress = byId('roundProgress');
+    if (progress) progress.textContent = round ? `第 ${round.roundId} 轮 · ${round.state}` : '';
+  }
+  async function navigateAndRefresh(page) {
+    if (!viewForPage[page]) return;
+    if (currentPage === 'scan' && page !== 'scan') {
+      const unsent = byId('barcode')?.value.trim();
+      if (unsent && !window.confirm('条码尚未提交。离开扫码页并放弃这段输入吗？')) return;
+    }
+    currentPage = page;
+    if (location.hash !== `#${page}`) history.pushState(null, '', `#${page}`);
+    for (const name of Object.keys(viewForPage)) byId(name).hidden = name !== page;
+    if (page === 'reconciliation') loadReconciliationFrame();
+    try { await readAll(); }
+    catch (error) { feedback(`SQLite 读取失败：${error.message}`, true); }
+    renderCurrent();
+  }
+  function isKnownPhysicalProduct(product) {
+    return product?.productKind === 'physical' && Array.isArray(product.pendingReasons) &&
+      !product.pendingReasons.includes('IDENTITY_UNVERIFIED');
+  }
+  function fillProductForHold(raw, products) {
+    const input = String(raw || '').trim();
+    const known = products.filter(item => isKnownPhysicalProduct(item));
+    const exact = known.filter(item => [item.productId,item.barcode,item.skuCode].some(value => value === input));
+    if (exact.length) return exact.length === 1 ? exact[0] : null;
+    const byName = known.filter(item => item.productName === input);
+    if (byName.length) return byName.length === 1 ? byName[0] : null;
+    const hits = known.filter(item => [item.productName,item.productId,item.barcode,item.skuCode]
+      .some(value => String(value || '').toLocaleLowerCase().includes(input.toLocaleLowerCase())));
+    return hits.length === 1 ? hits[0] : null;
+  }
+  async function submitScan(event) {
+    event.preventDefault();
+    if (blockNewCountOperation()) return;
+    const barcodeRaw = String(byId('barcode')?.value || '').trim();
+    const scopeId = byId('scan-scope')?.value;
+    const locationValue = byId('scan-location')?.value;
+    if (!barcodeRaw) return feedback('条码不能为空。', true);
+    if (!scopeId) return feedback('请明确选择盘点范围；未自动选择默认范围。', true);
+    if (locationValue === '') return feedback('该范围要求明确选择对应货位。', true);
+    let pending = null;
+    try {
+      const model = await read('scan', {filters:{}});
+      models.scan = model;
+      const round = model?.round;
+      if (!round || round.state !== 'open' || !(model.availableActions || []).includes('scan')) return feedback('当前没有允许扫码的进行中轮次。', true);
+      const scope = (model.availableScopes || []).find(item => item.scopeId === scopeId && ['open','queued','paused'].includes(item.status));
+      if (!scope) return feedback('所选盘点范围已不可用；请重新选择。', true);
+      const locationId = locationValue === '__unassigned__' ? null : locationValue || null;
+      if (scope.scopeType === 'location' && scope.locationId != null && scope.locationId !== locationId) return feedback('所选范围绑定具体货位，请明确选择对应货位。', true);
+      const matches = (model.products || []).filter(product => product.barcode === barcodeRaw);
+      if (matches.length !== 1) return feedback(matches.length ? '该主条码在 readModel 中对应多个商品；未提交扫码。' : '条码未与 readModel 主条码精确匹配；未提交命令。陌生码及条码别名处理待接。', true);
+      const product = matches[0];
+      if (!isKnownPhysicalProduct(product) || !(product.allowedActions || []).includes('scan')) {
+        const reason = product.productKind === 'service' ? '服务项扫码计数尚未接入。' : '商品身份或操作范围未由 readModel 确认为可计数实物。';
+        return feedback(`${reason}未提交扫码。`, true);
+      }
+      pending = createCountRequest('scan', { roundId:round.roundId, scopeId, locationId, barcodeRaw }, '已知商品扫码事件已提交；页面已从 SQLite readModel 重读。');
+      if (!pending) { blockNewCountOperation(); return; }
+      const refreshed = await sendCountRequest(pending);
+      if (refreshed) {
+        byId('barcode').value = '';
+        byId('barcode')?.focus({preventScroll:true});
+      }
+    } catch (error) { reportCountRequestError('扫码', error, pending); }
+  }
+  async function submitKnownCount(event) {
+    event.preventDefault();
+    if (blockNewCountOperation()) return;
+    const form = event.target, data = new FormData(form);
+    const productId = String(data.get('productId') || '');
+    const quantity = Number(data.get('quantity'));
+    const scopeId = byId('scan-scope')?.value || '';
+    const locationValue = byId('scan-location')?.value;
+    if (!productId) return feedback('请选择已知实物商品。', true);
+    if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 99999) return feedback('追加件数须为 1 到 99999 的整数。', true);
+    if (!scopeId) return feedback('请明确选择盘点范围。', true);
+    if (locationValue === '') return feedback('该范围要求明确选择对应货位。', true);
+    let pending = null;
+    try {
+      const model = await read('scan', {filters:{}});
+      models.scan = model;
+      const round = model?.round;
+      if (!round || round.state !== 'open' || !(model.availableActions || []).includes('adjustCount')) return feedback('当前没有允许数量记录的进行中轮次。', true);
+      const scope = (model.availableScopes || []).find(item => item.scopeId === scopeId && ['open','queued','paused'].includes(item.status));
+      if (!scope) return feedback('所选盘点范围已不可用；请重新选择。', true);
+      const locationId = locationValue === '__unassigned__' ? null : locationValue || null;
+      if (scope.scopeType === 'location' && scope.locationId != null && scope.locationId !== locationId) return feedback('所选范围绑定具体货位，请明确选择对应货位。', true);
+      const matches = (model.products || []).filter(item => item.productId === productId);
+      const product = matches.length === 1 ? matches[0] : null;
+      if (!isKnownPhysicalProduct(product) || !(product.allowedActions || []).includes('adjustCount')) return feedback('商品不在 readModel 已知且可调整的实物列表中；未提交计数。', true);
+      pending = createCountRequest('adjustCount', {roundId:round.roundId, scopeId, locationId, productId, action:'append', quantity}, '已知商品追加计数已提交；页面已从 SQLite readModel 重读。');
+      if (!pending) { blockNewCountOperation(); return; }
+      await sendCountRequest(pending);
+    } catch (error) { reportCountRequestError('商品计数', error, pending); }
+  }
+  async function submitHold(event) {
+    event.preventDefault();
+    if (blockNewHoldOperation()) return;
+    let pending = null;
+    try {
+      const form = event.target;
+      const model = models.scan, round = model?.round;
+      const data = new FormData(form);
+      const product = fillProductForHold(data.get('product'), model?.products || []);
+      const quantity = Number(data.get('amount'));
+      if (!round || round.state !== 'open') return feedback('当前没有进行中的可编辑轮次。', true);
+      if (!product) { byId('hold-create-error').textContent = '必须选择 readModel 中身份已核实的实物商品；陌生名称不能代替商品身份。'; return; }
+      if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 99999) { byId('hold-create-error').textContent = '数量须为 1 到 99999 的整数。'; return; }
+      const scope = (model.availableScopes || []).find(item => item.scopeId === data.get('scopeId'));
+      if (!scope) { byId('hold-create-error').textContent = 'readModel 没有可用任务范围，无法创建挂单。'; return; }
+      const locationValue = String(data.get('locationId') || '');
+      const locationId = locationValue || null;
+      if (scope.scopeType === 'location' && scope.locationId != null && locationId !== scope.locationId) {
+        byId('hold-create-error').textContent = '该范围绑定具体货位；请选择对应货位，或改选允许位置未知的范围。'; return;
+      }
+      const payload = { roundId:round.roundId, scopeId:scope.scopeId, productId:product.productId, quantity, locationId, ...(String(data.get('note') || '').trim() ? {note:String(data.get('note')).trim()} : {}) };
+      pending = createHoldRequest('createHold', payload, '挂单已保存；未改变实际库存。', '新建挂单');
+      if (!pending) { blockNewHoldOperation(); return; }
+      await sendHoldRequest(pending);
+    } catch (error) { reportHoldRequestError(error, pending); }
+  }
+  async function stableSaleId(holdEventId) {
+    if (!globalThis.crypto?.subtle) throw new Error('当前环境无法生成稳定 SHA-256 成交 ID。');
+    const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(holdEventId)));
+    const hex = [...new Uint8Array(digest)].map(value => value.toString(16).padStart(2,'0')).join('');
+    return `SALE-${hex}`;
+  }
+  async function resolveHold(holdEventId, resolution) {
+    if (blockNewHoldOperation()) return;
+    const model = models.scan, round = model?.round;
+    if (!round || round.state !== 'open') return feedback('当前轮次不可处理挂单。', true);
+    if (resolution === 'confirm-sale' && !window.confirm('确认该挂单已经实际售出？确认后会写入正式销售事件并更新本轮投影。')) return;
+    let pending = null;
+    try {
+      const payload = { holdEventId, resolution };
+      if (resolution === 'confirm-sale') payload.saleEventId = await stableSaleId(holdEventId);
+      const operationLabel = resolution === 'confirm-sale' ? '成交确认' : '取消挂单';
+      const successText = resolution === 'confirm-sale'
+        ? '成交已提交；挂单关联与库存投影已从 SQLite readModel 重读。'
+        : '挂单已取消；页面已从 SQLite readModel 重读。';
+      pending = createHoldRequest('resolveHold', payload, successText, operationLabel);
+      if (!pending) { blockNewHoldOperation(); return; }
+      await sendHoldRequest(pending);
+    } catch (error) { reportHoldRequestError(error, pending); }
+  }
+  async function submitLedger(event) {
+    event.preventDefault();
+    if (blockNewLedgerImport()) return;
+    const data = new FormData(event.target);
+    let file = data.get('file');
+    let roundName = String(data.get('roundName') || '').trim();
+    if ((!file || !file.size) && lastLedgerFile?.size) {
+      file = lastLedgerFile;
+      roundName = roundName || lastLedgerRoundName;
+    }
+    if (!file || !file.size) return feedback('请选择账簿文件。', true);
+    await startLedgerPreview(file, roundName);
+  }
+  async function startLedgerPreview(file, roundName = '') {
+    if (blockNewLedgerImport()) return;
+    if (!file || !file.size) return feedback('请选择账簿文件。', true);
+    if (currentPage !== 'ledger') await navigateAndRefresh('ledger');
+    const serial = ++ledgerPreviewSerial;
+    preview = null;
+    if (!/\.xlsx$/i.test(file.name || '')) {
+      lastLedgerFile = null;
+      lastLedgerRoundName = '';
+      renderLedger();
+      return feedback('canonical 账簿解析目前仅支持 Excel 工作簿（.xlsx）；CSV/TSV 尚无解析契约。', true);
+    }
+    lastLedgerFile = file;
+    lastLedgerRoundName = String(roundName || '').trim();
+    renderLedger();
+    feedback('正在读取 SaaS 账簿并生成预览…');
+    try {
+      const response = await window.shishu.previewLedger({ fileName:file.name, fileData:new Uint8Array(await file.arrayBuffer()) });
+      if (serial !== ledgerPreviewSerial) return;
+      if (Number.isSafeInteger(response?.revision)) revision = Math.max(revision, response.revision);
+      if (!response?.ok) { renderLedger(); return feedback(`账簿预览失败：${response?.error?.message || '未通过校验。'}`, true); }
+      const summaryFields = ['totalRows','acceptedRows','pendingRows','duplicateRows','invalidRows','unknownProducts'];
+      if (!Number.isSafeInteger(response.revision) || !response.data?.previewToken || !Array.isArray(response.data.rowIssues) || summaryFields.some(key => !Number.isSafeInteger(response.data[key]))) {
+        renderLedger();
+        return feedback('canonical 预览响应缺少 revision、previewToken、summary 或 rowIssues；为避免不完整预览被提交，已停止。', true);
+      }
+      preview = { data:response.data, revision:response.revision, roundName:String(roundName || '').trim() };
+      renderLedger();
+      feedback('账簿预览已生成；请检查服务端摘要和核对项后再确认提交。');
+    } catch (error) { if (serial === ledgerPreviewSerial) feedback(`账簿预览失败：${error.message}`, true); }
+  }
+  async function commitLedger() {
+    if (blockNewLedgerImport()) return;
+    if (!preview || busy) return;
+    const pending = {
+      payload: { requestId:requestId(), expectedRevision:preview.revision, previewToken:preview.data.previewToken, ...(preview.roundName ? {roundName:preview.roundName} : {}) },
+      status: 'submitting', retrying: false, message: '账簿提交正在等待命令回执；新的预览或提交暂不可开始。'
+    };
+    unresolvedLedgerCommit = pending;
+    busy = true;
+    showPendingLedgerCommitStatus(pending, pending.message, false);
+    try {
+      await sendLedgerCommit(pending);
+    } catch (error) { reportLedgerCommitError(error, pending); }
+    finally { busy = false; if (currentPage === 'ledger') renderLedger(); }
+  }
+  async function sendLedgerCommit(pending) {
+    const response = await window.shishu.commitLedger(pending.payload);
+    if (response?.ok === false) {
+      if (unresolvedLedgerCommit === pending) unresolvedLedgerCommit = null;
+      await refreshAfterWrite('', response);
+      return false;
+    }
+    if (response?.ok !== true) {
+      pending.status = 'unresolved';
+      showPendingLedgerCommitStatus(pending, '未收到账簿提交的明确命令回执；新导入暂不可开始，请重放原请求以复用原 requestId。');
+      return false;
+    }
+    const acceptedRows = response.data?.acceptedRows;
+    const pendingRows = response.data?.pendingRows;
+    const statusText = Number.isSafeInteger(acceptedRows) && Number.isSafeInteger(pendingRows)
+      ? `账簿已提交并创建轮次：${acceptedRows} 行已接受，${pendingRows} 行已提交待核（未标记为已接受或身份已核实）。页面已从 SQLite readModel 重读。`
+      : '账簿已提交并创建轮次；canonical 响应未提供接受/待核摘要，未推断行状态。页面已从 SQLite readModel 重读。';
+    const refreshed = await refreshAfterWrite(statusText, response);
+    if (!refreshed) {
+      pending.status = 'refresh-pending';
+      const refreshMessage = byId('feedback')?.textContent || 'SQLite readModel 刷新未完成。';
+      showPendingLedgerCommitStatus(pending, `${refreshMessage} 此提交仍待确认；新导入暂不可开始，请重放原请求以复用原 requestId 并重试刷新。`);
+      return false;
+    }
+    if (unresolvedLedgerCommit === pending) unresolvedLedgerCommit = null;
+    preview = null;
+    lastLedgerFile = null;
+    lastLedgerRoundName = '';
+    if (currentPage === 'ledger') renderLedger();
+    try { await navigateAndRefresh('scan'); }
+    catch (error) { feedback(`账簿已提交且 SQLite readModel 已刷新，但切换扫码页失败：${error.message || error}`, true); }
+    return true;
+  }
+  async function exportStock(event) {
+    event.preventDefault();
+    const value = new FormData(event.target).get('locationId');
+    const payload = { kind:'stock', confirmed:true };
+    if (value === '__unassigned__') payload.locationId = null;
+    else if (value !== '__all__') payload.locationId = value;
+    const result = await mutate('exportReport', payload, '按所选货位导出请求已完成。');
+    if (result?.fileName) feedback(`已导出：${result.fileName}`);
+  }
+  async function resetOperationalData() {
+    if (!window.confirm('将按专用测试清理范围清除归档及操作事件，并清空商品货位分配；实际库存、账簿/冻结账面、商品与货位身份和 2.5D 场景结构保留。此操作不可撤销，确定继续？')) return;
+    await mutate('resetOperationalData', {confirmed:true}, '测试清理已完成；当前页面已从 SQLite readModel 重读。');
+  }
+  async function transferInventory(event) {
+    event.preventDefault();
+    const data = new FormData(event.target);
+    const productId = String(data.get('productId') || '').trim();
+    const fromValue = String(data.get('fromLocationId') || '');
+    const toValue = String(data.get('toLocationId') || '');
+    const fromLocationId = fromValue === '__unassigned__' ? null : fromValue;
+    const toLocationId = toValue === '__unassigned__' ? null : toValue;
+    const physicalQtyUnits = Number(data.get('physicalQtyUnits'));
+    if (!productId || !fromValue || !toValue) return feedback('请选择商品、来源货位和目标货位。', true);
+    if (fromLocationId === toLocationId) return feedback('来源与目标货位必须不同。', true);
+    if (!Number.isSafeInteger(physicalQtyUnits) || physicalQtyUnits < 1) return feedback('转移件数须为正整数。', true);
+    await mutate('transferLocation', {productId, fromLocationId, toLocationId, physicalQtyUnits}, '货位转移已提交；页面已从 SQLite readModel 刷新，商品总实物数量保持不变。');
+  }
+  async function adjustInventory(event) {
+    event.preventDefault();
+    const data = new FormData(event.target), location = data.get('locationId');
+    const deltaUnits = Number(data.get('deltaUnits'));
+    if (!Number.isSafeInteger(deltaUnits) || deltaUnits === 0) return feedback('增减件数须为非零整数。', true);
+    await mutate('adjustInventoryBalance', { productId:data.get('productId'), locationId:location === '__unassigned__' ? null : location, deltaUnits, reason:String(data.get('reason') || '').trim() }, '库存 posting 已提交；页面已从 SQLite readModel 重读。');
+  }
+  async function deleteArchive() {
+    if (!selectedArchiveId) return;
+    if (!window.confirm('只从历史列表移除所选归档；不会回滚实际库存或更改账面。确认删除此条历史？')) return;
+    try {
+      const round = await roundData(selectedArchiveId);
+      const archiveId = round?.archiveSnapshot?.archiveId;
+      if (!archiveId) return feedback('readRound 未提供冻结 archiveId，不能安全删除此条历史。', true);
+      const response = await window.shishu.deleteArchive(request({archiveId, confirmed:true}));
+      if (await refreshAfterWrite('所选历史已按 deleteArchive 移除；实际库存和账面未回滚。', response)) {
+        selectedArchiveId = ''; selectedArchiveModel = null; selectedArchiveRound = null;
+      }
+    } catch (error) { feedback(`删除历史失败：${error.message}`, true); }
+  }
+  async function bridgeMessage(event) {
+    const frame = byId('reconcile-frame');
+    if (event.source !== frame?.contentWindow) return;
+    const frameUrl = frame?.src ? new URL(frame.src, location.href) : null;
+    const localReconciliationFrame = location.protocol === 'file:' && frameUrl?.protocol === 'file:' && frameUrl.pathname.endsWith('/reconciliation.html');
+    const opaqueFileFrameOrigin = localReconciliationFrame && event.origin === 'null';
+    if (event.origin !== location.origin && !opaqueFileFrameOrigin) return;
+    const message = event.data;
+    if (message?.channel !== 'shishu-ui-bridge') return;
+    const send = payload => frame.contentWindow.postMessage({channel:'shishu-ui-bridge', ...payload}, '*');
+    if (message.kind === 'ready') {
+      const model = models.reconciliation || await read('reconcile').catch(() => null);
+      send({kind:'model', model, revision});
+      return;
+    }
+    if (message.kind === 'navigate') {
+      const page = message.page === 'workbench' ? 'floor' : message.page === 'reconcile' ? 'reconciliation' : message.page;
+      if (viewForPage[page]) await navigateAndRefresh(page);
+      return;
+    }
+    if (message.kind === 'refresh') {
+      try { const result = await window.shishu.readModel({view:'reconcile'}); if (Number.isSafeInteger(result?.revision)) revision = Math.max(revision,result.revision); send({kind:'response', requestId:message.requestId, result}); }
+      catch (error) { send({kind:'response', requestId:message.requestId, result:{ok:false,error:{message:error.message}}}); }
+      return;
+    }
+    if (message.kind === 'read-round') {
+      try { const result = await window.shishu.readRound({roundId:message.roundId}); if (Number.isSafeInteger(result?.revision)) revision = Math.max(revision,result.revision); send({kind:'response', requestId:message.requestId, result}); }
+      catch (error) { send({kind:'response', requestId:message.requestId, result:{ok:false,error:{message:error.message}}}); }
+      return;
+    }
+    if (message.kind === 'mutate') {
+      const allow = new Set(['reviewItem','adjustCount','finishRound','voidRound','exportReport']);
+      if (!allow.has(message.command) || !message.args || typeof message.args !== 'object' || Array.isArray(message.args)) {
+        send({kind:'response', requestId:message.requestId, result:{response:{ok:false,error:{message:'该差异页操作不在受限主页面桥接允许列表中。'}}}});
+        return;
+      }
+      let commandResponse = null;
+      let refreshedModel = null;
+      let commandDispatched = false;
+      try {
+        const fresh = await window.shishu.readModel({view:'reconcile'});
+        if (!fresh?.ok) throw new Error(fresh?.error?.message || '差异页刷新失败。');
+        revision = Math.max(revision, fresh.revision);
+        refreshedModel = fresh.data;
+        commandDispatched = true;
+        commandResponse = await window.shishu[message.command](request(message.args));
+        if (Number.isSafeInteger(commandResponse?.revision)) revision = Math.max(revision,commandResponse.revision);
+        if (commandResponse?.ok) {
+          const next = await window.shishu.readModel({view:'reconcile'});
+          if (!next?.ok) throw new Error(next?.error?.message || '命令已提交，但 SQLite readModel 刷新失败。');
+          refreshedModel = next.data; revision = Math.max(revision,next.revision);
+          try { await readAll(); renderCurrent(); }
+          catch (error) { feedback(`命令已提交且差异页已刷新；其他 SQLite readModel 刷新失败：${error.message}`, true); }
+        }
+        send({kind:'response', requestId:message.requestId, result:{response:commandResponse, model:refreshedModel}});
+      } catch (error) {
+        const messageText = commandResponse?.ok === true
+          ? `操作已提交，但差异页 SQLite readModel 刷新失败：${error.message}。请重新进入差异页核对当前状态后再操作。`
+          : commandDispatched && commandResponse == null
+            ? `操作回执未确认：${error.message}。请重新进入差异页核对当前状态，暂勿提交新操作。`
+            : error.message;
+        send({kind:'response', requestId:message.requestId, result:{response:{ok:false,error:{message:messageText}}, model:refreshedModel}});
+      }
+    }
+  }
+  function onClick(event) {
+    const button = event.target.closest('button[data-action]');
+    if (!button) return;
+    const action = button.dataset.action;
+    if (action === 'stock-transfer') {
+      const form = byId('inventory-transfer-form');
+      const productSelect = form?.querySelector('[name="productId"]');
+      if (!form || !productSelect) return feedback('货位转移表单尚未加载。', true);
+      productSelect.value = button.dataset.productId || '';
+      form.scrollIntoView({block:'nearest'});
+      productSelect.focus({preventScroll:true});
+      return;
+    }
+    if (action === 'stock-category-filter') { inventoryCategoryFilter = button.dataset.id || ''; inventoryPage = 1; renderInventory(); return; }
+    if (action === 'stock-toggle-money') { inventoryShowMoney = !inventoryShowMoney; renderInventory(); return; }
+    if (action === 'stock-page') { const target = Number(button.dataset.id); if (Number.isSafeInteger(target) && target > 0) { inventoryPage = target; renderInventory(); } return; }
+    if (['floor','inventory','scan','ledger','records','reconciliation'].includes(action)) { event.preventDefault(); void navigateAndRefresh(action); return; }
+    if (action === 'archive-new') { event.preventDefault(); void navigateAndRefresh('ledger'); feedback('新一轮由账簿预览并确认后创建。'); return; }
+    if (action === 'holds') { event.preventDefault(); void showHolds(); return; }
+    if (action === 'zone') { event.preventDefault(); selectZone(button.dataset.id); return; }
+    if (action === 'region-close') { selectedZone=''; scene?.reset(); renderFloor(); return; }
+    if (action === 'close-detail') { byId('detail')?.close(); return; }
+    if (action === 'hold-confirm-sale') { void resolveHold(button.dataset.holdId, 'confirm-sale'); return; }
+    if (action === 'hold-cancel') { void resolveHold(button.dataset.holdId, 'cancel'); return; }
+    if (action === 'retry-ledger-commit') { void retryPendingLedgerCommit(unresolvedLedgerCommit); return; }
+    if (action === 'commit-ledger') { void commitLedger(); return; }
+    if (action === 'ledger-clear') { ledgerQuery=''; void readAll().then(renderCurrent).catch(error=>feedback(`SQLite 搜索失败：${error.message}`,true)); return; }
+    if (action === 'discard-ledger-preview') { if (blockNewLedgerImport()) return; ledgerPreviewSerial++; preview=null; lastLedgerFile=null; lastLedgerRoundName=''; renderLedger(); feedback('已放弃账簿预览；未写入。'); return; }
+    if (action === 'reset-operational') { void resetOperationalData(); return; }
+    if (action === 'open-archive') { void openArchive(button.dataset.archiveId); return; }
+    if (action === 'records-list') { selectedArchiveId=''; selectedArchiveModel=null; selectedArchiveRound=null; renderRecords(); return; }
+    if (action === 'delete-archive') { void deleteArchive(); return; }
+  }
+  function onSubmit(event) {
+    const form = event.target;
+    if (form.id === 'search') {
+      event.preventDefault();
+      filterQuery = String(byId('search-text')?.value || '').trim();
+      inventoryPage = 1;
+      void navigateAndRefresh('inventory');
+      return;
+    }
+    if (form.id === 'ledger-search-form') {
+      event.preventDefault();
+      ledgerQuery = String(new FormData(form).get('query') || '').trim();
+      void readAll().then(renderCurrent).catch(error=>feedback(`SQLite 搜索失败：${error.message}`,true));
+      return;
+    }
+    if (form.id === 'scan-form') { void submitScan(event); return; }
+    if (form.id === 'scan-count-form') { void submitKnownCount(event); return; }
+    if (form.id === 'hold-create') { void submitHold(event); return; }
+    if (form.id === 'ledger-form') { void submitLedger(event); return; }
+    if (form.id === 'inventory-export-form') { void exportStock(event); return; }
+    if (form.id === 'inventory-transfer-form') { void transferInventory(event); return; }
+    if (form.id === 'inventory-adjust-form') { void adjustInventory(event); return; }
+    if (form.id === 'inventory-search' || form.id === 'records-search-form') {
+      event.preventDefault();
+      filterQuery = String(new FormData(form).get('query') || '').trim();
+      if (form.id === 'inventory-search') inventoryPage = 1;
+      void readAll().then(renderCurrent).catch(error=>feedback(`SQLite 搜索失败：${error.message}`,true));
+    }
+  }
+  function onChange(event) {
+    const target = event.target;
+    if (target.matches('input[data-import-file]')) {
+      const file = target.files?.[0];
+      target.value = '';
+      if (file) void startLedgerPreview(file);
+    }
+    else if (target.id === 'scan-scope') {
+      scanScopeSelection = target.value || '';
+      const scope = (models.scan?.availableScopes || []).find(item => item.scopeId === scanScopeSelection);
+      scanLocationSelection = scope?.scopeType === 'location' && scope.locationId != null ? '' : '__unassigned__';
+      renderScan();
+    }
+    else if (target.id === 'scan-location') { scanLocationSelection = target.value; renderScan(); }
+    else if (target.id === 'stock-location') { inventoryLocationFilter = target.value || '__all__'; inventoryPage = 1; renderInventory(); }
+    else if (target.id === 'stock-page-size') { const size = Number(target.value); if ([20,50,100].includes(size)) { inventoryPageSize = size; inventoryPage = 1; renderInventory(); } }
+    else if (target.id === 'stock-sort' && ['default','category'].includes(target.value)) { inventorySortMode = target.value; inventoryPage = 1; renderInventory(); }
+  }
+  function onKeydown(event) {
+    if (event.key === 'F2') { event.preventDefault(); void navigateAndRefresh('scan'); }
+  }
+  function setupLedgerDrop() {
+    const ledger = byId('ledger');
+    ledger.addEventListener('dragover', event => {
+      if (![...(event.dataTransfer?.types || [])].includes('Files')) return;
+      event.preventDefault();
+      ledger.classList.add('receiving');
+    });
+    ledger.addEventListener('dragleave', event => {
+      if (!ledger.contains(event.relatedTarget)) ledger.classList.remove('receiving');
+    });
+    ledger.addEventListener('drop', event => {
+      event.preventDefault();
+      ledger.classList.remove('receiving');
+      const files = [...(event.dataTransfer?.files || [])];
+      if (files.length !== 1) return feedback('一次请放入一个账簿文件。', true);
+      void startLedgerPreview(files[0]);
+    });
+  }
+  function start() {
+    renderScene();
+    setupLedgerDrop();
+    document.addEventListener('click', onClick);
+    document.addEventListener('submit', onSubmit);
+    document.addEventListener('change', onChange);
+    window.addEventListener('message', bridgeMessage);
+    document.addEventListener('keydown', onKeydown);
+    window.addEventListener('popstate', () => {
+      const page = (location.hash.slice(1) || 'floor');
+      if (viewForPage[page]) void navigateAndRefresh(page);
+    });
+    const initial = location.hash.slice(1);
+    currentPage = viewForPage[initial] ? initial : 'floor';
+    for (const page of Object.keys(viewForPage)) byId(page).hidden = page !== currentPage;
+    if (currentPage === 'reconciliation') loadReconciliationFrame();
+    void readAll().then(() => {
+      renderCurrent();
+      if (currentPage === 'reconciliation') loadReconciliationFrame();
+    }).catch(error => feedback(`SQLite 首次读取失败：${error.message}`, true));
+    if (typeof window.shishu.onDataChanged === 'function') window.shishu.onDataChanged(() => {
+      void readAll().then(async () => { await refreshSelectedArchiveIfNeeded(); renderCurrent(); })
+        .catch(error => feedback(`SQLite 数据已变化，但重读失败：${error.message}`, true));
+    });
+    renderCurrent();
+  }
+  window.startShishuOriginalCanonicalUI = start;
+})();

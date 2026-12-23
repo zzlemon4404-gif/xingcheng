@@ -1,0 +1,42 @@
+{
+  "fixture": "synthetic-stock-export-by-location-v1",
+  "command": "exportReport",
+  "environment": "isolated-memory-only",
+  "requests": {
+    "all": {
+      "requestId": "REQ-STOCK-ALL-SYN-001",
+      "expectedRevision": 20,
+      "kind": "stock",
+      "confirmed": true
+    },
+    "locationA": {
+      "requestId": "REQ-STOCK-LOC-A-SYN-001",
+      "expectedRevision": 20,
+      "kind": "stock",
+      "locationId": "LOC-SYN-A",
+      "confirmed": true
+    },
+    "unassigned": {
+      "requestId": "REQ-STOCK-UNASSIGNED-SYN-001",
+      "expectedRevision": 20,
+      "kind": "stock",
+      "locationId": null,
+      "confirmed": true
+    }
+  },
+  "products": [
+    { "productId": "P-SYN-A", "locationIds": ["LOC-SYN-A"], "actualPhysicalUnits": 3 },
+    { "productId": "P-SYN-B", "locationIds": ["LOC-SYN-B"], "actualPhysicalUnits": 5 },
+    { "productId": "P-SYN-UNASSIGNED", "locationIds": [], "actualPhysicalUnits": 2 }
+  ],
+  "expectedProductIds": {
+    "all": ["P-SYN-A", "P-SYN-B", "P-SYN-UNASSIGNED"],
+    "locationA": ["P-SYN-A"],
+    "unassigned": ["P-SYN-UNASSIGNED"]
+  },
+  "locationIdSemantics": {
+    "omitted": "all-locations",
+    "null": "unassigned-only",
+    "id": "that-location-only"
+  }
+}

@@ -1,0 +1,3 @@
+# Scope and Location Are Distinct
+
+A **Scope** describes which products a counting task covers; a **Location** describes where physical goods are placed. They must remain separate because conflating the two makes partial coverage appear complete or makes transfers change store-wide stock. A missing location is retained as unknown/unassigned (`null`), never inferred from a single mapped location; it cannot satisfy coverage for a known location. This keeps the UI's explicit task selection independent from physical placement evidence.

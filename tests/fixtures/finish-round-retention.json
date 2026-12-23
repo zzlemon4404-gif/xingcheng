@@ -1,0 +1,64 @@
+{
+  "roundId": "ROUND-RETENTION",
+  "snapshotId": "SNAP-RETENTION",
+  "locations": [
+    { "locationId": "LOC-A", "name": "货架A", "locationType": "shelf" },
+    { "locationId": "LOC-B", "name": "货架B", "locationType": "shelf" }
+  ],
+  "locationToSceneZone": {
+    "LOC-A": "racket",
+    "LOC-B": "shoes"
+  },
+  "products": [
+    {
+      "productId": "P-RACKET",
+      "barcode": "TEST-1001",
+      "skuCode": "TEST-SKU-1",
+      "categoryId": "CAT-P",
+      "productName": "合成球拍商品",
+      "productKind": "physical",
+      "identityStatus": "verified",
+      "locationIds": ["LOC-A"],
+      "locationKnowledge": "known"
+    },
+    {
+      "productId": "P-SHOES",
+      "barcode": "TEST-1002",
+      "skuCode": "TEST-SKU-2",
+      "categoryId": "CAT-P",
+      "productName": "合成鞋类商品",
+      "productKind": "physical",
+      "identityStatus": "verified",
+      "locationIds": ["LOC-B"],
+      "locationKnowledge": "known"
+    }
+  ],
+  "ledgerItems": [
+    { "productId": "P-RACKET", "bookQtyMilli": 3000, "retailPriceDecimal": "10.00", "costPriceDecimal": "5.00" },
+    { "productId": "P-SHOES", "bookQtyMilli": 4000, "retailPriceDecimal": "20.00", "costPriceDecimal": "10.00" }
+  ],
+  "scopes": [
+    { "scopeId": "SCOPE-A", "scopeType": "location", "label": "货架A", "locationId": "LOC-A" },
+    { "scopeId": "SCOPE-B", "scopeType": "location", "label": "货架B", "locationId": "LOC-B" }
+  ],
+  "counts": [
+    { "productId": "P-RACKET", "scopeId": "SCOPE-A", "locationId": "LOC-A", "quantity": 3 },
+    { "productId": "P-SHOES", "scopeId": "SCOPE-B", "locationId": "LOC-B", "quantity": 4 }
+  ],
+  "confirmedScopeIds": ["SCOPE-A", "SCOPE-B"],
+  "expectedSyncedProductIds": ["P-RACKET", "P-SHOES"],
+  "readModelViews": ["workbench", "inventory", "scan", "ledger", "reconcile", "records"],
+  "archiveFieldsByPage": {
+    "workbench": ["products", "categories", "locations", "scopes", "rows"],
+    "inventory": ["products", "locations", "coverageCells", "rows"],
+    "scan": ["countEvents", "unknownScanEvents", "serviceEvents"],
+    "ledger": ["ledgerItems", "rows"],
+    "reconcile": ["businessEvents", "reviewEvents", "rows"],
+    "records": ["products", "productIds", "locationIds", "locations", "categories", "scopes", "ledgerItems", "coverageCells", "previousActualInventory", "rows", "countEvents", "businessEvents", "serviceEvents", "unknownScanEvents", "reviewEvents"]
+  },
+  "expectedCompletedAvailableActions": ["exportReport"],
+  "forbiddenActiveLedgerActions": ["commitLedger", "adjustInventoryBalance", "scan", "adjustCount", "recordMovement"],
+  "expectedArchiveSnapshotFields": ["snapshotVersion", "archiveId", "roundId", "finishedAt", "ledgerSnapshotId", "pageSnapshots", "productSnapshots", "events"],
+  "expectedArchiveSnapshotEvents": ["countEvents", "serviceEvents", "businessEvents", "reviewEvents", "locationTransferEvents", "noteEvents", "inventoryBalanceEvents"],
+  "expectedWorkbookEventCollections": ["count", "business", "service", "unmatched", "review", "locationTransfer", "notes", "balance", "operations"]
+}

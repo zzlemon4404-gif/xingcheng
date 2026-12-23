@@ -1,0 +1,21 @@
+# Local dependencies and transient editor/agent files
+node_modules/
+*.tmp
+
+# Local databases and backups
+*.db
+*.sqlite
+*.sqlite3
+*.sqlite-*
+
+# Real inventory/source data; keep test fixtures in JSON under tests/fixtures
+*.xlsx
+*.xls
+*.csv
+
+# Local secrets and environment configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key

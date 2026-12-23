@@ -1,0 +1,463 @@
+/* 拾数盘点 · 黑白桌面工作台 */
+/* 全页面共用的紧凑桌面排版与库存侧栏调节。 */
+@media (min-width:1001px) {
+  #inventory .inventory-dashboard { grid-template-columns: minmax(0,1fr) 10px minmax(220px,var(--inventory-side-width,clamp(256px,21.5vw,344px))); gap: 0; }
+  #inventory .inventory-splitter { align-self: stretch; min-height: 140px; cursor: col-resize; touch-action: none; position: relative; }
+  #inventory .inventory-splitter::after { content: ''; position: absolute; top: 12px; bottom: 12px; left: 4px; width: 2px; border-radius: 2px; background: #d3d3d3; }
+  #inventory .inventory-splitter:hover::after, #inventory .inventory-splitter:focus-visible::after { background: #333; width: 3px; }
+}
+@media (max-width:1000px) { #inventory .inventory-splitter { display: none; } }
+#ledger .ledger-table table, #records .records-table table { width:100%; border-collapse:collapse; }
+#ledger .ledger-table :is(th,td), #records .records-table :is(th,td) { padding:5px 8px; height:32px; border-right:1px solid #ddd; border-bottom:1px solid #ddd; line-height:1.3; }
+#ledger .ledger-table th, #records .records-table th { height:36px; }
+#ledger .ledger-table tbody tr:nth-child(even), #records .records-table tbody tr:nth-child(even) { background:#f8f8f8; }
+#ledger .ledger-table tbody tr:hover, #records .records-table tbody tr:hover { background:#ebebeb; }
+#ledger .ledger-barcode-text { font-variant-numeric:tabular-nums; white-space:nowrap; }
+#ledger .barcode-cell details { display:inline; margin-left:6px; font-size:12px; }
+#ledger .barcode-cell details:not([open]) figure { display:none; }
+#records .records-table { overflow:auto; border:1px solid #d8d8d8; }
+#records .records-table table { min-width:700px; }
+#records .roundList { display:flex; flex-wrap:wrap; gap:8px; }
+#records .roundList a { display:block; padding:8px 12px; border:1px solid #ddd; border-radius:3px; text-decoration:none; }
+#records .roundList a:hover { border-color:#333; }
+#desktop .wrap :is(th,td) { border-right:1px solid #ddd; border-bottom:1px solid #ddd; }
+#desktop .wrap td { padding:5px 8px; }
+#desktop > header > strong i { display:none !important; }
+@media (min-width:1001px) {
+  body > .bar, body:has(#inventory:not([hidden])) > .bar, #desktop > header {
+    box-sizing:border-box; height:108px; min-height:108px; padding:0 22px;
+    display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-rows:56px 52px;
+    grid-template-areas:"brand money" "nav nav"; column-gap:0; row-gap:0;
+    background:linear-gradient(to bottom,#fff 0 56px,#111 56px 100%) !important;
+  }
+  body > .bar .nav, #desktop > header nav { grid-area:nav; display:flex; width:100%; min-width:0; align-items:stretch; overflow:hidden; gap:0; }
+  body > .bar .nav button, body:has(#inventory:not([hidden])) > .bar .nav button, #desktop > header nav > :is(a,span) {
+    box-sizing:border-box; flex:1 1 0; min-width:0; display:flex; align-items:center; justify-content:center;
+    padding:0 8px; gap:8px; border:0; border-bottom:3px solid transparent; border-radius:0;
+    font-size:15px; font-weight:600; line-height:1; white-space:nowrap;
+  }
+  body > .bar .nav button[aria-current="page"], #desktop > header nav .on { border-bottom-color:#fff !important; background:#292929 !important; color:#fff !important; }
+  body > .bar :is(.search,#last-review,#roundProgress) { display:none; }
+}
+
+/* 盘点查询与差异表格 */
+#ledger .ledger-local-search, #records .records-search { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:10px; border:1px solid #d8d8d8; border-radius:4px; background:#fff; }
+#ledger .ledger-local-search input, #records .records-search input { background:#fff; color:#171717; border:1px solid #c8c8c8; min-height:36px; }
+#ledger .ledger-local-search input, #records #records-search-text { width:min(320px,100%); }
+#records #records-date { width:150px; }
+#desktop .reconcile-columns { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin:0 0 8px; }
+#desktop .reconcile-columns label { display:flex; align-items:center; gap:6px; cursor:pointer; }
+#desktop .reconcile-columns input { width:16px; height:16px; min-height:0; }
+#desktop .wrap:not(.show-finance) :is(col,th,td):nth-child(n+11) { display:none; }
+#desktop .wrap:not(.show-finance) table { min-width:1095px; }
+@media (max-width:1000px) {
+  #desktop > header nav { display:flex; flex-wrap:nowrap; overflow-x:auto; overflow-y:hidden; width:100%; }
+  #desktop > header nav > :is(a,span) { flex:0 0 auto; white-space:nowrap; }
+}
+#desktop .wrap td:nth-child(2) { line-height:1.25; }
+#desktop .inline-barcode { display:inline-block; width:auto; margin:2px 0 0; }
+#desktop .inline-barcode svg { display:none; }
+#desktop .inline-barcode button { font:12px monospace; padding:0 4px; min-height:22px; }
+#desktop .wrap :is(.select,.note,.status button) { padding:3px 5px; min-height:28px; }
+#desktop .wrap tbody tr:nth-child(even) { background:#f8f8f8; }
+#desktop .wrap tbody tr:hover { background:#ebebeb; }
+
+@media (min-width:1001px) {
+  #desktop > header > strong i { display:none !important; }
+  #desktop > header > strong { margin-left:0; }
+  #desktop > header nav > :is(a,span) { display:flex; justify-content:center; gap:8px; }
+  #desktop > header nav > :is(a,span)::before { content:''; flex:0 0 20px; width:20px; height:20px; background:currentColor; mask:var(--stock-nav-icon) center / contain no-repeat; }
+  #desktop > header nav > :nth-child(1) { --stock-nav-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M2 11 12 3l10 8M5 9v12h5v-7h4v7h5V9'/%3E%3C/svg%3E"); }
+  #desktop > header nav > :nth-child(2) { --stock-nav-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Cpath d='M3 4v16m4-16v16m4-16v16m5-16v16m5-16v16'/%3E%3C/svg%3E"); }
+  #desktop > header nav > :nth-child(3) { --stock-nav-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5'/%3E%3C/svg%3E"); }
+  #desktop > header nav > :nth-child(4) { --stock-nav-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='m12 2 9 5v10l-9 5-9-5V7l9-5Zm0 10 9-5m-9 5L3 7m9 5v10'/%3E%3C/svg%3E"); }
+  #desktop > header nav > :nth-child(5) { --stock-nav-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M12 3v18m-5 0h10M4 7h16M5 7l-3 8h6L5 7Zm14 0-3 8h6l-3-8Z'/%3E%3C/svg%3E"); }
+  #desktop > header nav > :nth-child(6) { --stock-nav-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M9 4H5v18h14V4h-4M9 2h6v5H9zM8 12h8m-8 5h8'/%3E%3C/svg%3E"); }
+}
+
+@media (min-width:1001px) {
+  body > .bar .inventory-context { display:none !important; }
+  body > .bar .nav { overflow-x:hidden; overflow-y:hidden; }
+  body > .bar .nav button { min-width:0; padding-inline:8px; white-space:nowrap; }
+  body:has(#inventory:not([hidden])) > .bar .nav button { flex:1 1 0; min-width:0; padding-inline:8px; }
+  body:has(#inventory:not([hidden])) > .bar .nav { overflow-x:hidden; }
+}
+
+/* 顶部导航固定为统一两行结构：页面内容不会改变导航的横向位置。 */
+@media (min-width:1001px) {
+  body > .bar,
+  body:has(#inventory:not([hidden])) > .bar {
+    height:108px; min-height:108px; padding:0 22px;
+    grid-template-columns:auto minmax(0,1fr) auto;
+    grid-template-rows:56px 52px;
+    grid-template-areas:"brand context money" "nav nav nav";
+    column-gap:16px; row-gap:0;
+    background:linear-gradient(to bottom,#fff 0 56px,#111 56px 100%) !important;
+  }
+  body > .bar .inventory-context { grid-area:context; display:none; }
+  body:has(#inventory:not([hidden])) > .bar .inventory-context { display:flex; }
+  body > .bar .nav { grid-area:nav; width:100%; min-width:0; }
+  body > .bar .nav button { flex:1 1 0; min-width:112px; justify-content:center; }
+  body > .bar .search,
+  body > .bar #last-review,
+  body > .bar #roundProgress { display:none; }
+  #desktop > header { height:108px; min-height:108px; grid-template-columns:auto minmax(0,1fr) auto; grid-template-rows:56px 52px; grid-template-areas:"brand . money" "nav nav nav"; padding:0 22px; gap:0 16px; }
+  #desktop > header nav a, #desktop > header nav span { flex:1 1 0; min-width:112px; justify-content:center; }
+}
+:root {
+  --ink: #171717;
+  --soft: #595959;
+  --line: #d8d8d8;
+  --surface: #fff;
+  --green: #111 !important;
+  --bar-h: 108px;
+}
+body { background: #f4f4f3 !important; color: var(--ink); font-family: "Microsoft YaHei", system-ui, sans-serif; font-size: 14px; }
+button, input, select, textarea { font: inherit; }
+button, select { cursor: pointer; }
+button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline: 2px solid #555 !important; outline-offset: 2px; }
+button:not(.primary):not([aria-pressed="true"]) { border-color: #c7c7c7; }
+button.primary, .primary { background: #111 !important; border-color: #111 !important; color: #fff !important; }
+button.primary:hover, .primary:hover { background: #333 !important; color: #fff !important; }
+.file-label:not(.is-disabled) { background: #111; color: #fff; }
+small, .muted, .meta { color: #595959 !important; }
+
+/* 品牌和全局金额位于白色栏，页面导航位于黑色栏。 */
+body > .bar {
+  position: relative; top: auto; z-index: 20; padding: 0 22px; min-height: 108px;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(170px, 230px) auto auto;
+  grid-template-rows: 56px 52px; grid-template-areas: "brand brand money money" "nav search last progress";
+  gap: 0 10px; align-items: center;
+  background: linear-gradient(to bottom, #fff 0 56px, #111 56px 100%) !important;
+  border-bottom: 0 !important; box-shadow: none;
+}
+body > .bar .brand { grid-area: brand; color: #111 !important; font-size: 20px; font-weight: 700; }
+body > .bar .inventory-context { display: none; }
+body > .bar .brand strong, body > .bar .brand .mark { color: #111 !important; }
+body > .bar .brand .mark { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 4px; background: #111; color: #fff !important; }
+body > .bar #coins { grid-area: money; justify-self: end; color: #242424 !important; gap: 18px; font-size: 13px; }
+body > .bar #coins span, body > .bar #coins b { color: #242424 !important; }
+body > .bar #coins span::before { display: none; }
+body > .bar .nav { grid-area: nav; display: flex; flex-wrap: nowrap; overflow-x: auto; min-width: 0; max-width: 100%; width: 100%; justify-self: stretch; align-self: stretch; align-items: stretch; gap: 0; padding: 0; }
+body > .bar .nav button { flex: 0 0 auto; padding: 0 16px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: transparent; color: #e5e5e5; font-size: 15px; }
+body > .bar .nav button:hover { background: #303030; color: #fff; }
+body > .bar .nav button[aria-current="page"] { background: #292929 !important; border-color: #fff !important; color: #fff !important; }
+body > .bar .search { grid-area: search; margin: 0; gap: 4px; width: 100%; }
+body > .bar .search input { width: 100%; min-height: 34px; border-radius: 3px; font-size: 12px; }
+body > .bar .search button, body > .bar #last-review { min-height: 34px; padding: 5px 9px; border-radius: 3px; font-size: 12px; }
+body > .bar #last-review { grid-area: last; }
+body > .bar #roundProgress { grid-area: progress; justify-self: end; color: #eee !important; font-size: 12px; }
+body > .bar #roundProgress progress { width: 80px; }
+
+/* 工作台以表格和当前任务为中心，不修改卖场模型。 */
+.shell { max-width: none; margin: 0; padding: 16px 20px 28px; }
+.shell main { min-width: 0; }
+.shell .sheet { width: 100%; padding: 0; gap: 14px; }
+.shell #inventory.sheet, .shell #ledger.sheet, .shell #records.sheet { padding: 0; }
+.screen-head, .floor-head { display: flex; align-items: center; gap: 10px; min-height: 42px; }
+.screen-head h1, .floor-head h1 { font-size: 24px; line-height: 1.25; letter-spacing: 0; margin-right: auto; }
+.screen-head button { min-height: 36px; border-radius: 3px; }
+.screen-head .muted { font-size: 13px; }
+.shell .table-wrap, .shell .stock-table { border-radius: 4px; box-shadow: none; background: #fff; }
+.shell table th { background: #171717 !important; color: #fff !important; font-size: 13px; }
+.shell table td { color: #222; }
+.shell .more-settings { margin: 2px 0 0 auto; }
+.feedback { color: #fff !important; }
+
+/* 扫码页 */
+#scan.sheet { background: transparent !important; }
+#scan .scanner { display: block; margin: 0; padding: 0; border: 0; background: transparent; box-shadow: none; overflow: visible; }
+#scan .scan-protagonist { width: 100%; max-width: none; }
+#scan > .more-settings { order: 2; width: auto; margin: 0 0 0 auto; }
+#scan .scan-taskbar { margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 4px; background: #fff; }
+#scan .scan-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; align-items: start; }
+#scan .scan-main-col { display: grid; min-width: 0; gap: 12px; }
+#scan .scan-hero, #scan .scan-compact-log, #scan .scan-compact-editor, #scan .scan-side {
+  margin: 0; border: 1px solid var(--line); border-radius: 4px; background: #fff; box-shadow: none;
+}
+#scan .scan-hero { padding: 16px; }
+#scan .scan-main-form { display: grid; grid-template-columns: minmax(0, 1fr) 160px; gap: 10px 12px; max-width: none; margin: 0; }
+#scan .scan-main-form .scan-input-label { position: static; clip-path: none; overflow: visible; width: auto; height: auto; grid-column: 1 / -1; display: block; text-align: left; color: #171717; font-size: 16px; }
+#scan .scanner .scan-main-input { width: 100%; min-width: 0; height: 64px; padding: 10px 14px; border: 1px solid #222 !important; border-radius: 4px; background: #fff !important; color: #111 !important; font-size: 22px; letter-spacing: 0; }
+#scan .scan-main-btn { width: 100%; min-height: 64px; padding: 8px 16px; border-radius: 4px; font-size: 16px; }
+#scan .scan-compact-log, #scan .scan-compact-editor { padding: 14px 16px; }
+#scan .scan-metric-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 12px; }
+#scan .scan-metric-heading strong { font-size: 16px; }
+#scan .scan-empty { padding: 28px 12px; border: 0; text-align: center; line-height: 1.6; }
+#scan .scan-table-wrap { overflow-x: auto; border: 1px solid #e5e5e5; border-radius: 3px; }
+#scan .scan-table { min-width: 660px; border-collapse: collapse; }
+#scan .scan-table th, #scan .scan-table td { padding: 10px; }
+#scan .scan-side { position: static; overflow: hidden; }
+#scan .scan-side-head { padding: 11px 14px; background: #111; color: #fff; font-size: 16px; }
+#scan .scan-side .scan-summary, #scan .scan-side .scan-panel-metrics, #scan .scan-side-tools { margin: 0; padding: 14px; border-top: 1px solid #e2e2e2; }
+#scan .scan-side .scan-summary { display: grid; gap: 0; }
+#scan .scan-side .scan-summary span { display: flex; justify-content: space-between; padding: 9px 0; border: 0; border-bottom: 1px solid #eee; border-radius: 0; background: transparent; }
+#scan .scan-side .scan-summary b { font-size: 19px; color: #111; }
+#scan .scan-side .scan-recon-link { margin-top: 10px; border-radius: 3px; }
+#scan .scan-tools-top button { border-radius: 3px !important; }
+#scan .scan-right-empty { padding: 6px 0; }
+#scan .scan-compact-product { animation: none; color: #171717; }
+#scan .scan-compact-product h3, #scan .scan-compact-product p { color: #171717; }
+
+/* 实际库存：标题、单行筛选、紧凑表格和右栏。 */
+#inventory .inventory-dashboard { display: grid; grid-template-columns: minmax(0,1fr) clamp(256px,21.5%,344px); gap: 10px; align-items: start; }
+#inventory .inventory-main, #inventory .stock-panel { min-width: 0; background: #fff; border: 1px solid var(--line); border-radius: 6px; }
+#inventory .stock-screen-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 0 0 8px; padding: 6px 12px; border-bottom: 1px solid var(--line); }
+#inventory .stock-screen-head h1 { margin: 0; font-size: 31px; line-height: 1.25; }
+#inventory .stock-export { font-weight: 650; }
+#inventory .stock-export span { font-size: 17px; }
+#inventory .stock-tools { position: relative; margin-left: auto; }
+#inventory .stock-tools summary { cursor: pointer; padding: 7px 8px; color: #434343; }
+#inventory .stock-tools-panel { position: absolute; right: 0; top: calc(100% + 8px); z-index: 12; width: min(330px,85vw); background: white; border: 1px solid var(--line); border-radius: 4px; padding: 12px; box-shadow: 0 6px 20px #0002; display: grid; gap: 8px; }
+#inventory .stock-tools-panel:has(.category-totals) { max-height: 62vh; overflow: auto; }
+#inventory .stock-tools-panel .category-grid { grid-template-columns: 1fr; }
+#inventory .stock-filter-bar { display: grid; grid-template-columns: minmax(190px,1.75fr) repeat(3,minmax(0,1fr)); gap: 13px; align-items: center; padding: 10px 12px; }
+#inventory .stock-filter-bar label, #inventory .inventory-search { display: flex; align-items: center; gap: 5px; min-width: 0; white-space: nowrap; }
+#inventory .stock-filter-bar label { font-weight: 650; font-size: 13px; }
+#inventory .stock-filter-bar select, #inventory .stock-filter-bar input { flex: 1; width: 100%; min-width: 0; border-radius: 3px; }
+#inventory .stock-filter-bar :is(select,input,button) { min-height: 33px; padding: 4px 8px; font-size: 13px; }
+#inventory .stock-filter-bar input::placeholder { color: #626262; }
+#inventory #selection-tools:not(:empty) { margin: 0 8px 8px; }
+#inventory .stock-table { margin: 0 7px; max-height: none; border-radius: 3px; overflow: auto; }
+#inventory #stock-grid { min-width: 855px; table-layout: fixed; }
+#inventory .stock-table.show-money #stock-grid { min-width: 1430px; }
+#inventory .stock-table:not(.show-money) .stock-extra { display: none; }
+#inventory #stock-grid :is(th,td) { padding: 2px 7px; height: 28px; border-right: 1px solid #dfdfdf; border-bottom: 1px solid #dedede; line-height: 1.25; vertical-align: middle; }
+#inventory #stock-grid th { height: 32px; font-size: 13px; border-right-color: #414141 !important; }
+#inventory #stock-grid td { font-size: 13px; }
+#inventory #stock-grid :is(th,td):last-child { border-right: 0; }
+#inventory #stock-grid tr:last-child td { border-bottom: 0; }
+#inventory #stock-grid th:nth-child(3) { width: 108px; }
+#inventory #stock-grid th:nth-child(4) { width: 129px; }
+#inventory #stock-grid th:nth-child(5), #inventory #stock-grid th:nth-child(6) { width: 75px; }
+#inventory #stock-grid th:nth-child(7), #inventory #stock-grid th:nth-child(8) { width: 78px; }
+#inventory #stock-grid th:nth-child(9) { width: 54px; }
+#inventory #stock-grid th:nth-child(10) { width: 72px; }
+#inventory #stock-grid th:nth-child(11) { width: 97px; text-align: center; }
+#inventory #stock-grid th.stock-extra { width: 106px; }
+#inventory #stock-grid :is(.num,.stock-state-cell) { text-align: center; }
+#inventory #stock-grid :is(.code,.stock-desktop) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#inventory #stock-grid .code { font-family: inherit; font-variant-numeric: tabular-nums; }
+#inventory #stock-grid .stock-name { min-width: 0; width: auto; }
+#inventory #stock-grid .stock-name .rename-name { display: block; max-width: 100%; min-height: 24px; margin: 0; padding: 0; border: 0; text-align: left; color: #171717; text-decoration: none; font-weight: 550; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#inventory #stock-grid .rename-name:hover { text-decoration: underline; }
+#inventory #stock-grid .rename-hint { display: none; }
+/* 保留行号，并始终显示原生选择框，不依赖悬停。 */
+#inventory #stock-grid .stock-check { width: 62px; white-space: nowrap; }
+#inventory #stock-grid .stock-check input {
+  appearance: auto; display: inline-block; width: 16px; height: 16px;
+  padding: 0; margin: 0; vertical-align: middle; cursor: pointer;
+}
+#inventory #stock-grid .stock-row-number {
+  display: inline-block; margin-inline-end: 6px; vertical-align: middle;
+  color: #444; font-variant-numeric: tabular-nums;
+}
+#inventory #stock-grid th.stock-check input:focus-visible { outline-color: #fff !important; }
+#inventory #stock-grid tbody tr[data-stock-row]:nth-child(even) { background: #f8f8f8; }
+#inventory #stock-grid tbody tr[data-stock-row]:is(:hover,.selected-row,.picked) { background: #ebebeb; }
+#inventory #stock-grid .stock-row-actions { text-align: center; white-space: nowrap; }
+#inventory .stock-text-action, #inventory .stock-copy { max-width: 100%; min-height: 24px; border: 0 !important; border-radius: 2px; padding: 1px 3px; background: transparent; font-size: 13px; color: #1c1c1c; }
+#inventory :is(.stock-text-action,.stock-copy):hover { text-decoration: underline; }
+#inventory .stock-row-actions button + button { margin-left: 4px; }
+#inventory .stock-state { display: inline-block; min-width: 47px; padding: 1px 5px; border: 1px solid #d1d1d1; border-radius: 3px; font-size: 12px; font-weight: 650; color: #222; background: #e7e7e7; }
+#inventory .stock-state[data-state="待盘"] { background: #fff; border-color: #a8a8a8; }
+#inventory .stock-state:is([data-state="盘亏"]) { background: #505050; border-color: #505050; color: #fff; }
+#inventory .stock-detail-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
+#inventory .stock-detail-meta .table-barcode { max-width: 170px; }
+#inventory .stock-pager { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 12px; font-size: 13px; }
+#inventory .stock-pagination { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
+#inventory .stock-pagination :is(button,select) { min-height: 29px; padding: 3px 8px; border-radius: 3px; }
+#inventory .stock-pagination [aria-current="page"] { background: #242424; color: #fff; }
+
+#inventory .inventory-side { min-width: 0; display: grid; gap: 9px; }
+#inventory .stock-panel { padding: 4px; }
+#inventory .stock-panel .inventory-side-title, #inventory .stock-panel-head { background: #242424; color: #fff; padding: 6px 9px; border-radius: 3px 3px 0 0; }
+#inventory .stock-panel-head { min-height: 34px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#inventory :is(.inventory-side-title,.stock-panel-head h2) { font-size: 16px; line-height: 1.35; }
+#inventory .stock-panel-head button { min-height: 24px; padding: 0 6px; font-size: 12px; color: #fff; background: transparent; border: 1px solid #777; border-radius: 3px; }
+#inventory .stock-panel-head button:hover { background: #444; }
+#inventory .stock-overview { margin: 3px 0 0; border: 1px solid #d9d9d9; padding: 0 8px; font-size: 13px; }
+#inventory .stock-overview div { display: flex; align-items: center; justify-content: space-between; min-height: 29px; border-bottom: 1px solid #dedede; }
+#inventory .stock-overview div:last-child { border: 0; }
+#inventory .stock-overview dd { margin: 0; font-weight: 750; font-size: 17px; font-variant-numeric: tabular-nums; }
+#inventory .stock-side-scroll { margin-top: 3px; max-height: 280px; overflow: auto; border: 1px solid #d9d9d9; border-radius: 0 0 3px 3px; }
+#inventory .stock-mini-grid { width: 100%; border-collapse: collapse; font-size: 12px; table-layout: auto; }
+#inventory .stock-mini-grid th, #inventory .stock-mini-grid td { height: 27px; padding: 1px 6px; white-space: nowrap; text-align: center; border: 1px solid #dedede; border-color: #dedede !important; border-width: 0 1px 1px 0; }
+#inventory .stock-mini-grid tr > :first-child { min-width: 0; width: 43%; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+#inventory .stock-mini-grid tr > :last-child { border-right: 0; }
+#inventory .stock-mini-grid tbody tr:last-child > * { border-bottom: 0; }
+#inventory .stock-mini-grid thead th { position: sticky; top: 0; background: #e7e7e7 !important; color: #171717 !important; font-size: 12px; }
+#inventory .stock-mini-grid tbody th { background: transparent !important; color: #171717 !important; font-size: 12px; font-weight: 550; }
+#inventory .stock-mini-grid button { min-height: 24px; padding: 0 6px; border-radius: 3px; font-size: 12px; }
+#inventory .stock-mini-grid button[aria-pressed="true"] { background: #333 !important; color: #fff !important; }
+#inventory .stock-mini-grid button.category-drop-ready { outline: 2px solid #111; outline-offset: 2px; }
+
+@media (min-width: 1001px) {
+  body:has(#inventory:not([hidden])) > .bar {
+    min-height: 88px; grid-template-columns: auto minmax(0,1fr) auto; grid-template-rows: 43px 45px;
+    grid-template-areas: "brand context money" "nav nav last"; padding: 0 18px; column-gap: 16px;
+    background: linear-gradient(to bottom,#fff 0 43px,#111 43px 100%) !important;
+  }
+  body:has(#inventory:not([hidden])) > .bar .inventory-context { grid-area: context; display: flex; gap: 15px; padding-left: 16px; border-left: 1px solid #d9d9d9; font-size: 13px; color: #242424; }
+  body:has(#inventory:not([hidden])) > .bar .inventory-context :is(span,b) { color: #242424 !important; }
+  body:has(#inventory:not([hidden])) > .bar .nav button { display: flex; flex: 1 0 auto; justify-content: center; align-items: center; gap: 9px; padding: 0 16px; font-weight: 650; }
+  body:has(#inventory:not([hidden])) > .bar .nav button::before { content: ""; width: 20px; height: 20px; background: currentColor; mask: var(--stock-nav-icon) center / contain no-repeat; }
+  .bar .nav [data-action="floor"] { --stock-nav-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M2 11 12 3l10 8M5 9v12h5v-7h4v7h5V9'/%3E%3C/svg%3E"); }
+  .bar .nav [data-action="scan"] { --stock-nav-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8'%3E%3Cpath d='M3 4v16m4-16v16m4-16v16m5-16v16m5-16v16'/%3E%3C/svg%3E"); }
+  .bar .nav [data-action="inventory"] { --stock-nav-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5'/%3E%3C/svg%3E"); }
+  .bar .nav [data-action="ledger"] { --stock-nav-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='m12 2 9 5v10l-9 5-9-5V7l9-5Zm0 10 9-5m-9 5L3 7m9 5v10'/%3E%3C/svg%3E"); }
+  .bar .nav [data-action="reconciliation"] { --stock-nav-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M12 3v18m-5 0h10M4 7h16M5 7l-3 8h6L5 7Zm14 0-3 8h6l-3-8Z'/%3E%3C/svg%3E"); }
+  .bar .nav [data-action="records"] { --stock-nav-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round'%3E%3Cpath d='M9 4H5v18h14V4h-4M9 2h6v5H9zM8 12h8m-8 5h8'/%3E%3C/svg%3E"); }
+  body:has(#inventory:not([hidden])) > .bar :is(.search,#roundProgress) { display: none; }
+  body:has(#inventory:not([hidden])) .shell { padding: 10px 12px 20px; }
+}
+
+/* 账面库存和记录页沿用同一组按钮、表格和间距。 */
+#ledger .ledger-head { align-items: center; }
+#ledger .ledger-head h1 { order: -1; margin-right: auto; }
+#ledger .ledger-tabs { border-bottom: 1px solid #ccc; }
+#ledger .ledger-tabs button { border-radius: 0; }
+#ledger .ledger-tabs button[aria-pressed="true"] { color: #111 !important; background: #fff !important; border-bottom: 3px solid #111 !important; }
+#ledger .ledger-categories, #ledger .ledger-controls, #records .filters { padding: 10px; border: 1px solid var(--line); border-radius: 4px; background: #fff; }
+#records .roundList, #records .log { background: #fff; border: 1px solid var(--line); border-radius: 4px; padding: 8px 14px; }
+#records .roundList a { color: #222 !important; }
+#records .log li { padding: 11px 0; }
+
+/* 差异对账为独立页面，导航与主页面对齐。表格可横向查看价格列。 */
+#desktop { width: 100%; min-height: 100vh; height: auto; }
+#desktop > header { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 56px 52px; grid-template-areas: "brand money" "nav nav"; gap: 0; height: 108px; padding: 0 22px; background: linear-gradient(to bottom, #fff 0 56px, #111 56px 100%) !important; border: 0 !important; }
+#desktop > header > strong { grid-area: brand; color: #111 !important; font-size: 20px; }
+#desktop > header > strong i { display: inline-grid; place-items: center; width: 34px; height: 34px; margin-right: 8px; border-radius: 4px; background: #111; color: #fff !important; font-size: 20px; vertical-align: middle; }
+#desktop > header .money-text, #desktop > header .money-text span, #desktop > header .money-text b { color: #242424 !important; background: transparent !important; }
+#desktop > header .money-text { grid-area: money; font-size: 13px; }
+#desktop > header nav { grid-area: nav; align-self: stretch; gap: 0; overflow-x: auto; }
+#desktop > header nav a, #desktop > header nav span { display: flex; align-items: center; flex: 0 0 auto; padding: 0 16px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; color: #e5e5e5 !important; font-size: 15px; }
+#desktop > header nav .on { background: #292929 !important; border-color: #fff !important; color: #fff !important; }
+#desktop > main { padding: 16px 20px 0; }
+#desktop > main h1 { font-size: 24px; letter-spacing: 0; }
+#desktop > main .row { flex-wrap: wrap; }
+#desktop .filters { flex-wrap: wrap; gap: 6px; }
+#desktop .filters button, #desktop .cat-select { min-height: 34px; border-radius: 3px; }
+#desktop main .muted #scan { background: #111 !important; color: #fff !important; border-color: #111 !important; }
+#desktop .wrap { width: 100%; min-height: 110px; max-height: 62vh; overflow: auto; border-radius: 4px; }
+#desktop .wrap table { width: 100%; min-width: 1690px; table-layout: fixed; }
+#desktop .wrap th { height: 42px; }
+#desktop .wrap td { height: auto; min-height: 60px; padding: 9px; text-align: left; vertical-align: middle; }
+#desktop .wrap td:nth-child(4), #desktop .wrap td:nth-child(5), #desktop .wrap td:nth-child(6), #desktop .wrap td:nth-child(n+11) { text-align: right; }
+#desktop .inline-barcode { width: 130px; margin: 4px 0 0; padding: 1px; }
+#desktop .inline-barcode svg { height: 20px; }
+#desktop .inline-barcode button { min-height: 24px; padding: 0; }
+#desktop .wrap td .status { display: flex; flex-wrap: wrap; gap: 5px; padding: 0; border: 0; background: transparent !important; color: #444 !important; }
+#desktop > footer { display: flex; flex-wrap: wrap; gap: 10px 20px; height: auto; min-height: 66px; padding: 12px 20px; background: #fff !important; color: #222 !important; border-top: 1px solid #d8d8d8 !important; }
+#desktop > footer span, #desktop > footer b { color: #222 !important; }
+#desktop > footer .end { margin-left: auto; }
+#desktop .caption { margin: 10px 0; }
+
+@media (max-width: 1150px) {
+  body > .bar { grid-template-columns: minmax(0,1fr) auto; grid-template-rows: auto auto auto; grid-template-areas: "brand money" "nav nav" "search last"; padding-bottom: 8px; background: linear-gradient(to bottom,#fff 0 56px,#111 56px 100%) !important; }
+  body > .bar .brand, body > .bar #coins { min-height: 56px; align-content: center; }
+  body > .bar .nav { min-height: 48px; }
+  body > .bar #roundProgress { display: none; }
+  #inventory .stock-filter-bar { gap: 8px; }
+}
+@media (min-width: 1001px) and (max-width: 1150px) {
+  #inventory .inventory-dashboard { grid-template-columns: minmax(0,1fr) 246px; }
+  #inventory #stock-grid { min-width: 725px; }
+  #inventory #stock-grid :is(th,td,.stock-text-action,.stock-copy) { font-size: 12px; }
+  #inventory #stock-grid :is(th,td) { padding-inline: 4px; }
+  #inventory #stock-grid th:nth-child(3) { width: 69px; }
+  #inventory #stock-grid th:nth-child(4) { width: 107px; }
+  #inventory #stock-grid th:nth-child(5), #inventory #stock-grid th:nth-child(6) { width: 57px; }
+  #inventory #stock-grid th:nth-child(7), #inventory #stock-grid th:nth-child(8) { width: 58px; }
+  #inventory #stock-grid th:nth-child(9) { width: 39px; }
+  #inventory #stock-grid th:nth-child(10) { width: 56px; }
+  #inventory #stock-grid th:nth-child(11) { width: 73px; }
+  #inventory .stock-filter-bar label { font-size: 12px; }
+}
+@media (max-width: 1000px) {
+  #inventory .inventory-dashboard { grid-template-columns: minmax(0,1fr); }
+  #inventory .inventory-side { grid-template-columns: repeat(auto-fit,minmax(240px,1fr)); align-items: start; }
+  #inventory .stock-filter-bar { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 720px) {
+  body > .bar { grid-template-columns: minmax(0,1fr) auto; grid-template-rows: 48px 34px 48px 44px; grid-template-areas: "brand brand" "money money" "nav nav" "search last"; padding: 0 12px 8px; background: linear-gradient(to bottom,#fff 0 82px,#111 82px 100%) !important; }
+  body > .bar .brand { min-height: 48px; }
+  body > .bar #coins { justify-self: stretch; min-height: 34px; gap: 12px; flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; font-size: 11px; }
+  body > .bar #coins span { font-size: 11px; }
+  body > .bar .search { min-width: 0; }
+  body > .bar .search input { flex: 1; min-width: 0; }
+  body > .bar .nav button, #desktop > header nav a, #desktop > header nav span { padding: 0 12px; font-size: 14px; }
+  .shell { padding: 12px; }
+  #scan .scan-layout { grid-template-columns: 1fr; }
+  #scan .scan-main-form { grid-template-columns: 1fr; }
+  #scan .scan-main-form .scan-input-label { grid-column: auto; }
+  #scan .scan-main-btn { min-height: 44px; }
+  #inventory #stock-grid { min-width: 0; }
+  #inventory .stock-table.show-money #stock-grid { min-width: 700px; }
+  #inventory .stock-table .stock-name { min-width: 0; max-width: none; }
+  #inventory .stock-screen-head h1 { font-size: 24px; }
+  #inventory .stock-filter-bar { grid-template-columns: minmax(0,1fr); }
+  #inventory #stock-grid .stock-name .rename-name { white-space: normal; overflow-wrap: anywhere; }
+  #inventory #stock-grid :is(th,td) { padding: 4px; }
+  #inventory #stock-grid th:nth-child(11) { width: 72px; }
+  #inventory .stock-row-actions button { display: block; margin-inline: auto; }
+  #inventory .stock-row-actions button + button { margin-inline: auto; }
+  #desktop > header { grid-template-columns: minmax(0, 1fr); grid-template-rows: 48px 34px 48px; grid-template-areas: "brand" "money" "nav"; height: 130px; padding: 0 12px; background: linear-gradient(to bottom,#fff 0 82px,#111 82px 100%) !important; }
+  #desktop > header .money-text { display: flex; justify-self: stretch; min-width: 0; gap: 12px; overflow-x: auto; font-size: 11px; }
+  #desktop > header .money-text b { font-size: 11px; }
+  #desktop > main { padding: 12px; }
+  #desktop > footer .end { margin-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; } }
+@media (min-width:1001px) {
+  #inventory.sheet .inventory-dashboard { grid-template-columns: minmax(0,1fr) 10px minmax(220px,var(--inventory-side-width,clamp(256px,21.5vw,344px))); gap:0; }
+  body > .bar .nav button { display:flex; justify-content:center; align-items:center; gap:8px; }
+  body > .bar .nav button::before { content:''; flex:0 0 20px; width:20px; height:20px; background:currentColor; mask:var(--stock-nav-icon) center / contain no-repeat; }
+}
+#ledger.sheet .ledger-table :is(th,td), #records.sheet .records-table :is(th,td) { padding:5px 8px; height:32px; border-right:1px solid #ddd; border-bottom:1px solid #ddd; line-height:1.3; }
+#desktop .wrap td { padding:5px 8px; }
+.shell #reconciliation.sheet { padding:0; }
+#reconcile-frame { display:block; width:100%; height:calc(100vh - 125px); min-height:600px; border:0; background:#f4f4f3; }
+html.embedded-reconciliation #desktop > header { display:none !important; }
+html.embedded-reconciliation #desktop > main { padding-top:0; }
+#desktop .wrap:not(.show-finance) :is(col,th,td):nth-child(n+11) { display:none; }
+#desktop .wrap:not(.show-finance) table { min-width:1095px; }
+@media (max-width:1000px) {
+  #desktop > header nav { display:flex; flex-wrap:nowrap; overflow-x:auto; overflow-y:hidden; width:100%; }
+  #desktop > header nav > :is(a,span) { flex:0 0 auto; white-space:nowrap; }
+}
+#desktop > header > strong i { display:none !important; }
+@media (min-width:1001px) {
+  body > .bar, body:has(#inventory:not([hidden])) > .bar, #desktop > header {
+    box-sizing:border-box; height:108px; min-height:108px; padding:0 22px;
+    display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-rows:56px 52px;
+    grid-template-areas:"brand money" "nav nav"; column-gap:0; row-gap:0;
+    background:linear-gradient(to bottom,#fff 0 56px,#111 56px 100%) !important;
+  }
+  body > .bar .nav, #desktop > header nav { grid-area:nav; display:flex; width:100%; min-width:0; align-items:stretch; overflow:hidden; gap:0; }
+  body > .bar .nav button, body:has(#inventory:not([hidden])) > .bar .nav button, #desktop > header nav > :is(a,span) {
+    box-sizing:border-box; flex:1 1 0; min-width:0; display:flex; align-items:center; justify-content:center;
+    padding:0 8px; gap:8px; border:0; border-bottom:3px solid transparent; border-radius:0;
+    font-size:15px; font-weight:600; line-height:1; white-space:nowrap;
+  }
+  body > .bar .nav button[aria-current="page"], #desktop > header nav .on { border-bottom-color:#fff !important; background:#292929 !important; color:#fff !important; }
+  body > .bar :is(.search,#last-review,#roundProgress) { display:none; }
+}
+
+
+/* 工作台黑色页脚上的未放置区域入口。 */
+#floor #status button[data-action="pending-list"] {
+  color: #111; background: #fff; border: 1px solid #c7c7c7;
+}
+#floor #status button[data-action="pending-list"]:hover { background: #e7e7e7; }
+#floor #status button[data-action="pending-list"]:focus-visible { outline-color: #fff !important; }
+
+/* 12: 陌生码小条不遮记录, 语音图片贴扫码框 */
+#scan .unknown-editor{display:flex!important;flex-wrap:wrap;align-items:end;gap:6px;margin:6px 0;padding:6px 8px;border:1px solid #111;border-radius:6px;background:#fff;color:#111}
+#scan .unknown-editor-head{display:flex!important;flex-basis:100%;gap:8px;font-size:.8rem}
+#scan .unknown-editor-head span{color:#555}
+#scan .unknown-barcode{display:none}
+#scan .unknown-editor label{flex:1 1 140px;font-size:.75rem;color:#333}
+#scan .unknown-editor input,#scan .unknown-editor select{height:30px;width:100%}
+#scan .unknown-editor button{min-height:30px}
+#scan .scan-hero .scan-tools-top{margin-top:6px}

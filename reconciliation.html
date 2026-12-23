@@ -1,0 +1,463 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><title>拾数盘点 · 差异对账</title><link rel="icon" href="icon-192.png">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f6f6;color:#2a2a2a;font:15px/1.45 "Noto Sans CJK SC",sans-serif;font-variant-numeric:tabular-nums}#desktop{width:max(1460px,100vw);height:max(690px,100vh);display:flex;flex-direction:column;transform-origin:0 0}header,footer,.row,nav,.chip,.filters,.progress{display:flex;align-items:center}header{padding:0 32px;background:#282828;color:#ffffff;height:78px;gap:52px}header strong{font-size:22px;letter-spacing:1px}header strong i{color:#c5c5c5;font-style:normal;font-size:27px;margin-right:10px}nav{gap:30px;color:#d6d6d6;font-size:17px}nav span{padding:26px 0 23px;border-bottom:4px solid transparent}nav .on{border-color:#c5c5c5;color:white;font-weight:bold}.chip{padding:9px 17px;gap:12px;background:#404040;border:1px solid #5b5b5b;border-radius:25px;color:#ebebeb}.chip b{font:600 21px Arial;color:#e2e2e2}.coin{background:#cbcbcb;color:#4c4c4c;border:2px solid #e0e0e0;box-shadow:inset 0 0 0 2px #a9a9a9;border-radius:50%;width:27px;line-height:23px;text-align:center;font:bold 18px/23px Arial}.push{margin-left:auto}.gold{display:flex;gap:12px}.chip:last-child b{color:#dddddd;font-size:18px}
+main{padding:26px 32px 0;flex:1}.row{gap:18px}h1{font-size:29px;margin:0;letter-spacing:1px}.live{font-size:14px;color:#5d5d5d}.live:before{content:"";display:inline-block;width:8px;height:8px;background:#838383;border-radius:100%;margin-right:7px}.muted,small{color:#747474}.stats{margin:11px 0 23px;color:#666666}.stats b{color:#2b2b2b;font:600 20px Arial;margin:0 8px}.filters{gap:10px;margin-bottom:16px}.filters button,.select{padding:8px 15px;background:white;border:1px solid #dedede;border-radius:6px}.filters button.active{background:#4b4b4b;color:white;border-color:#4b4b4b}.filters em{font:14px Arial;opacity:.85;margin-left:7px}.filters .divider{width:1px;height:22px;background:#d5d5d5;margin:0 5px}.filters .category{margin-left:auto;min-width:145px;display:flex;justify-content:space-between}
+.wrap{border:1px solid #e1e1e1;border-radius:9px;overflow:hidden;background:white}table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{text-align:left;padding:0 9px}th{background:#111111;height:47px;color:#ffffff;font-size:14px}td{height:62px;border-top:1px solid #e9e9e9;font-size:14px}td:nth-child(n+4):nth-child(-n+10),th:nth-child(n+4):nth-child(-n+10){text-align:right}td:nth-child(n+4):nth-child(-n+10){font:15px Arial,"Noto Sans CJK SC"}td:nth-child(2){font-weight:600;font-size:15px;line-height:1.3}td small{display:block;font:13px monospace;letter-spacing:1px;margin-top:4px}.loss{color:#525252}.gain{color:#5c5c5c}.flag{font-weight:600;padding:4px 7px;border-radius:5px;font-size:13px;white-space:nowrap;background:#f1f1f1}.loss.flag{background:#efefef}.gain.flag{background:#efefef}.warn{color:#636363;background:#f2f2f2}.blue{background:#eeeeee;color:#595959}.done{background:#f7f7f7;color:#7c7c7c}.done td:nth-child(2){font-weight:400}.select{display:flex;align-items:center;justify-content:space-between;padding:6px 8px;font-size:13px}.status{display:flex;align-items:center;gap:7px;font-size:13px}.status b{font-weight:500;color:#515151;border:1px solid #cacaca;border-radius:5px;padding:4px 7px}.note{border-bottom:1px dashed #d0d0d0;display:block;padding-bottom:4px;font-size:13px}.done small{letter-spacing:0}.hint{padding-left:17px}.progress{gap:14px;font-size:16px}footer{gap:52px;height:84px;background:#ffffff;border-top:1px solid #dcdcdc;padding:0 32px}.track{width:180px;background:#e9e9e9;height:9px;border-radius:8px;overflow:hidden}.track i{background:#787878;display:block;height:100%}.progress b{font:600 16px Arial}.end{padding:13px 26px;background:#474747;color:white;font-size:17px;border-radius:7px;font-weight:600}.caption{font-size:14px;margin-top:12px;color:#717171}
+
+button,input,select{font:inherit;color:inherit;border:0;background:none;padding:0}button,select{cursor:pointer}button:hover,select:hover,.note:hover{background:#f0f0f0;color:#3c3c3c}button:focus-visible,input:focus,select:focus-visible{outline:2px solid #6d6d6d;outline-offset:1px}
+.filters .category{width:145px}.filters button{white-space:nowrap}.select,.note{width:100%}.select{padding:6px 2px}.note{padding:6px 2px}.status button,#pop button,#ask button{border:1px solid #c8c8c8;border-radius:5px;color:#474747;padding:5px 8px;font-weight:500}
+.code{display:block;color:#5b5b5b;font:14px monospace;letter-spacing:1px;margin-top:4px}.code:before{content:'';display:inline-block;width:20px;height:13px;margin-right:7px;vertical-align:-1px;background:repeating-linear-gradient(90deg,currentColor 0 2px,transparent 2px 4px,currentColor 4px 5px,transparent 5px 7px)}
+#pop,#ask{color:#2a2a2a;background:white;border:1px solid #cfcfcf;box-shadow:0 12px 38px #2f2f2f30;border-radius:12px;padding:20px}
+#pop{position:absolute;z-index:5;text-align:center;min-width:452px}#pop svg{display:block;margin:15px auto 3px}#pop .num{font:20px monospace;letter-spacing:4px;margin-bottom:18px}#pop .row{gap:10px}#pop button.primary,#ask button.primary{background:#474747;color:white}#pop .close{border:0;font-size:22px;line-height:1}#ask::backdrop{background:#27272755}#ask{width:420px;padding:26px}#ask h2{margin:0}#ask p{margin:18px 0 25px}
+#desktop{width:max(1460px,100vw);height:max(690px,100vh)}main{min-height:0;display:flex;flex-direction:column}.wrap{overflow:auto}th{position:sticky;top:0;z-index:1;background:#111111;color:#ffffff}footer,header{flex-shrink:0}.caption{margin-bottom:12px}footer{margin-top:auto}#ask{max-width:95vw}
+@media print{#desktop,#ask,#pop button,#pop .actions{display:none!important}#pop{position:static;width:100%;box-shadow:none;border:0;min-width:0}#pop .row{justify-content:center}}
+main .muted button{margin-left:8px;padding:7px 14px;border-radius:6px;border:1px solid #d2d2d2;color:#4b4b4b;background:white}main .muted button:hover{background:#ebebeb}#scan{background:#474747;color:white}#void{color:#4e4e4e}#ask{width:510px;max-height:75vh;overflow:auto}#ask input{display:block;border:1px solid #b3b3b3;border-radius:5px;padding:9px;margin-top:6px;width:100%}#ask .record,.event{display:block;margin-top:12px;width:100%;padding:12px;text-align:left;overflow-wrap:anywhere}.event{border-bottom:1px solid #e8e8e8}#product,#feedback{margin:12px 0;color:#555555}#record{align-self:end;padding:10px 22px!important}.code{max-width:100%;overflow:hidden;text-overflow:ellipsis}.num{overflow-wrap:anywhere}#pop{max-width:95vw;overflow:auto}.wrap{min-height:110px}.filters{flex-shrink:0}
+.money-text{gap:18px;font-size:15px}.money-text b{color:#e2e2e2;font:600 18px Arial}.inline-barcode{margin:4px 0 0;background:#ffffff;padding:3px 5px;border-radius:4px;display:inline-block;line-height:1.2}.inline-barcode svg{display:block;width:118px;height:26px}.inline-barcode button{display:block;width:100%;font:12px monospace;color:#5b5b5b;letter-spacing:1px} nav a{color:inherit;text-decoration:none;padding:26px 0 23px;border-bottom:4px solid transparent}nav a:hover,nav a:focus-visible{border-bottom-color:#c5c5c5;color:#ffffff}
+td:nth-child(2){overflow-wrap:anywhere}td:nth-child(2) .code{display:block}nav{gap:18px}header{gap:30px}header strong,nav a,nav span{white-space:nowrap}
+/* UI 统一风格：与主页同导航/按钮/字体/配色 */
+body{font-family:system-ui,"Microsoft YaHei","PingFang SC",sans-serif;font-size:15px}
+header{background:#1f1f1f;height:62px;padding:0 20px;gap:18px}
+header strong{font-size:1.14rem;letter-spacing:0}
+header strong i{color:#d0d0d0;font-size:1.35rem;margin-right:7px}
+nav{gap:4px;font-size:.92rem}
+nav a,nav span{padding:.5rem .85rem;border:1px solid transparent;border-radius:6px}
+nav .on{background:#424242;border-color:#5c5c5c;color:#efefef}
+nav a:hover{border-color:#5c5c5c;color:#ffffff}
+.money-text{font-size:14px;gap:14px}.money-text b{color:#dfdfdf;font-size:14px}
+button,select,input{border-radius:6px;font:inherit}
+main .muted button{border:1px solid #404040;color:#2a2a2a}
+#scan{background:#474747;color:#ffffff;min-height:44px;padding:10px 20px;font-weight:700}
+.page-purpose{color:#747474;font-size:.92rem}
+.danger-zone{display:flex;align-items:center;gap:8px;border:1px solid #b1b1b1;background:#f3f3f3;border-radius:6px;padding:6px 10px;margin-right:24px}
+.danger-zone small{color:#4e4e4e;font-weight:700}
+#void{color:#4e4e4e;border:1px solid #555555;background:#ffffff;padding:7px 14px;font-weight:700}
+#void:hover{background:#efefef;color:#353535}
+.inline-barcode svg{width:auto;height:32px;max-width:170px}
+.filters button{border-radius:6px}
+.end{border-radius:6px}
+/* 商品分类筛选：与实际库存页一样的品类按钮行，可和类型筛选叠加 */
+.filters{margin-bottom:10px}
+.category-filters{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:16px}
+.category-filters .cat-label{color:#666666;font-size:14px;margin-right:4px}
+.category-filters button{padding:8px 15px;background:white;border:1px solid #dedede;border-radius:6px;white-space:nowrap}
+.category-filters button.active{background:#4b4b4b;color:white;border-color:#4b4b4b}
+.category-filters em{font:14px Arial;opacity:.85;margin-left:7px}
+
+/* 五页同色同风格：差异页与主页同一套深色（底 #181818 / 面板 #222222 / 线 #404040 / 字 #f2f2f2） */
+body{background:#181818;color:#f2f2f2}
+header{background:#1f1f1f;color:#f2f2f2}
+main{background:#181818}
+.muted,small,.page-purpose,.stats,.category-filters .cat-label{color:#bdbdbd}
+.stats b{color:#f2f2f2}
+.live{color:#d0d0d0}
+.wrap{background:#222222;border-color:#404040}
+th{background:#111111;color:#ffffff}
+td{border-top-color:#404040;color:#f2f2f2}
+.filters button,.category-filters button,.select,main .muted button{background:#292929;border:1px solid #404040;color:#f2f2f2}
+.filters button.active,.category-filters button.active{background:#424242;border-color:#5c5c5c;color:#efefef}
+.filters .divider{background:#404040}
+button:hover,select:hover,.note:hover,main .muted button:hover{background:#424242;color:#f2f2f2}
+footer{background:#1f1f1f;border-top-color:#404040;color:#f2f2f2}
+.track{background:#363636}
+.flag{background:#363636;color:#f2f2f2}
+.loss{color:#bcbcbc}.loss.flag{background:#2d2d2d;color:#bcbcbc}
+.gain{color:#d0d0d0}.gain.flag{background:#393939;color:#d0d0d0}
+.warn{color:#cfcfcf;background:#3a3a3a}
+.blue{background:#353535;color:#c8c8c8}
+.done{background:#292929;color:#bdbdbd}
+.status b{color:#d0d0d0;border-color:#5c5c5c}
+.status button,#pop button,#ask button{border-color:#404040;color:#f2f2f2;background:#292929}
+.note{border-bottom-color:#404040;color:#f2f2f2}
+.code{color:#d0d0d0}
+#pop,#ask{background:#222222;color:#f2f2f2;border-color:#404040}
+#pop button.primary,#ask button.primary,.end,#scan{background:#424242;color:#efefef;border:1px solid #5c5c5c}
+#ask input{background:#292929;color:#f2f2f2;border-color:#404040}
+.event{border-bottom-color:#404040}
+.danger-zone{background:#202020;border-color:#454545}
+.danger-zone small{color:#bcbcbc}
+#void{background:#292929;color:#bcbcbc;border-color:#4e4e4e}
+#void:hover{background:#2d2d2d;color:#dfdfdf}
+.more-settings{position:relative;margin-right:24px}
+.more-settings>summary{list-style:none;display:inline-block;cursor:pointer;padding:6px 12px;border:1px solid #404040;border-radius:6px;color:#bdbdbd;font-size:.88rem;background:transparent;user-select:none;white-space:nowrap}
+.more-settings>summary::-webkit-details-marker{display:none}
+.more-settings>summary:hover{background:#292929;color:#f2f2f2}
+.more-settings>summary:focus-visible{outline:2px solid #d0d0d0;outline-offset:2px}
+.more-settings[open]>summary{background:#292929;color:#f2f2f2}
+.more-settings-panel{position:absolute;left:0;bottom:calc(100% + 10px);z-index:6;display:grid;gap:10px;width:340px;padding:14px 16px;border:1px solid #454545;border-radius:6px;background:#202020;box-shadow:0 12px 32px #000000aa}
+.more-settings-panel small{color:#cfcfcf;line-height:1.5}
+select,input{background:#292929;color:#f2f2f2}
+/* 条形码规整对齐：品名在上整行，条码在下固定宽度左对齐，不随品名长短歪 */
+td:nth-child(2){vertical-align:middle;line-height:1.45}
+.inline-barcode{display:block;width:172px;max-width:100%;margin:6px 0 0;padding:5px 6px;text-align:center;box-sizing:border-box}
+.inline-barcode svg{display:block;width:100%;height:32px;max-width:none;margin:0 auto}
+.inline-barcode button{display:block;width:100%;text-align:center;white-space:nowrap;letter-spacing:.5px;padding:3px 0 0}
+
+/* 钱统一右上角：与主页同一位置同格式 */
+header .money-text{margin-left:auto;display:flex;gap:14px;flex-wrap:nowrap;white-space:nowrap;font-size:14px;color:#f2f2f2;font-variant-numeric:tabular-nums}
+header .money-text b{color:#dfdfdf;font-size:14px;font-weight:700}
+
+/* ===== 好好设计 v29：与主页同一套（简洁大字宽松） ===== */
+body{font-size:16px;background:radial-gradient(1200px 500px at 50% -120px,#272727 0,#141414 60%)}
+header{height:68px;padding:0 22px;background:#191919}
+header strong{font-size:1.2rem}
+nav{gap:6px;font-size:1rem}
+nav a,nav span{padding:.55rem 1.05rem;border-radius:999px;color:#b7b7b7}
+nav .on{background:#424242;border-color:#606060;color:#fafafa;font-weight:800}
+header .money-text{font-size:13px;color:#b7b7b7}
+main{padding:26px 28px 0}
+h1{font-size:1.85rem}
+.page-purpose{font-size:1rem}
+.stats{font-size:1rem;margin:14px 0 18px}
+.filters button,.category-filters button{border-radius:999px;padding:9px 17px;min-height:44px}
+.filters button.active,.category-filters button.active{font-weight:800}
+.wrap{border-radius:14px;background:#1b1b1b}
+th{height:52px;font-size:.95rem;padding:0 12px;background:#111111;color:#ffffff}
+td{height:auto;padding:14px 12px;font-size:1rem}
+footer{height:88px;padding:0 28px;background:#191919}
+.end{border-radius:12px;padding:14px 28px;font-size:1.05rem}
+#scan{border-radius:999px}
+button,select,input{border-radius:10px}
+/* ===== 浅色主题（最后加载，覆盖上方深色） ===== */
+body{background:#f5f5f5;color:#262626;font-family:system-ui,"Microsoft YaHei","PingFang SC",sans-serif}
+header{background:#ffffff;color:#262626;border-bottom:1px solid #e7e7e7}
+header strong i{color:#636363}
+nav a,nav span{color:#646464}
+nav .on{background:#efefef;border-color:#d3d3d3;color:#636363;font-weight:700}
+nav a:hover{border-color:#d3d3d3;color:#636363}
+header .money-text,.money-text{color:#646464}
+.money-text b,header .money-text b{color:#636363}
+main{background:#f5f5f5}
+.muted,small,.page-purpose,.stats,.category-filters .cat-label{color:#737373}
+.stats b{color:#262626}
+.live{color:#636363}
+.wrap{background:#ffffff;border-color:#e7e7e7}
+th{background:#111111;color:#ffffff}
+td{border-top-color:#f0f0f0;color:#262626}
+.filters button,.category-filters button,.select,main .muted button{background:#ffffff;border:1px solid #e7e7e7;color:#262626}
+.filters button.active,.category-filters button.active{background:#636363;border-color:#636363;color:#ffffff}
+.filters .divider{background:#e7e7e7}
+button:hover,select:hover,.note:hover,main .muted button:hover{background:#f4f4f4;color:#262626}
+footer{background:#ffffff;border-top-color:#e7e7e7;color:#262626}
+.track{background:#e9e9e9}
+.flag{background:#f1f1f1;color:#262626}
+.loss{color:#525252}.loss.flag{background:#efefef;color:#525252}
+.gain{color:#5c5c5c}.gain.flag{background:#efefef;color:#5c5c5c}
+.warn{color:#636363;background:#f2f2f2}
+.blue{background:#eeeeee;color:#595959}
+.done{background:#f7f7f7;color:#7c7c7c}
+.status b{color:#515151;border-color:#cacaca}
+.status button,#pop button,#ask button{border-color:#c8c8c8;color:#474747;background:#ffffff}
+.note{border-bottom-color:#d0d0d0;color:#262626}
+.code{color:#5b5b5b}
+#pop,#ask{background:#ffffff;color:#2a2a2a;border-color:#cfcfcf}
+#pop button.primary,#ask button.primary,.end,#scan{background:#474747;color:#ffffff;border:1px solid #474747}
+#ask input{background:#ffffff;color:#262626;border-color:#b3b3b3}
+.event{border-bottom-color:#e8e8e8}
+.danger-zone{background:#f3f3f3;border-color:#b1b1b1}
+.danger-zone small{color:#4e4e4e}
+#void{background:#ffffff;color:#4e4e4e;border-color:#555555}
+#void:hover{background:#efefef;color:#353535}
+.more-settings>summary{border:1px solid #e7e7e7;color:#737373;background:#ffffff}
+.more-settings>summary:hover{background:#f4f4f4;color:#262626}
+.more-settings[open]>summary{background:#f4f4f4;color:#262626}
+.more-settings-panel{background:#f3f3f3;border:1px solid #c2c2c2;box-shadow:0 12px 32px rgba(29,29,29,.15)}
+.more-settings-panel small{color:#3c3c3c}
+select,input{background:#ffffff;color:#262626}
+/* ===== 统一：与主页同一套设计 ===== */
+header{display:grid;grid-template-columns:auto 1fr;grid-template-areas:"brand money" "nav nav";row-gap:8px;height:auto;min-height:0;padding:10px 22px;gap:2px 18px;align-items:center;box-shadow:0 1px 2px rgba(29,29,29,.05),0 2px 10px rgba(29,29,29,.05)}
+header strong{grid-area:brand;font-size:1.2rem;letter-spacing:.02em}
+header nav{grid-area:nav;gap:6px;font-size:1rem;flex-wrap:wrap}
+header .money-text{grid-area:money;justify-self:end;margin-left:0;font-size:13px;color:#737373}
+h1{font-size:1.5rem}
+.page-purpose{font-size:.92rem}
+.stats{display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:#ffffff;border:1px solid #e7e7e7;border-radius:12px;padding:12px 16px;font-size:.9rem;margin:12px 0 16px}
+.stats b{font-size:1.1rem;font-weight:700;margin:0 6px}
+.live{font-size:13px}
+.wrap{border-radius:12px;border:1px solid #e7e7e7}
+th{height:44px;font-size:.82rem;font-weight:600;padding:0 10px;background:#111111;color:#ffffff}
+td{padding:11px 10px;font-size:.88rem;border-top:1px solid #f0f0f0}
+.filters button,.category-filters button{min-height:36px;padding:6px 14px;font-size:.86rem}
+.flag{display:inline-block;padding:3px 10px;border-radius:999px;font-size:.78rem;font-weight:700;line-height:1.5}
+.flag.loss{background:#efefef;color:#535353}
+.flag.gain{background:#efefef;color:#636363}
+.flag.warn{background:#f1f1f1;color:#707070}
+.flag.blue{background:#f0f0f0;color:#5e5e5e}
+footer{height:auto;min-height:80px;padding:12px 22px;gap:18px;flex-wrap:wrap}
+.end,.progress b{font-variant-numeric:tabular-nums}
+/* ===== 筛选区重做：状态=分段控件，品类=轻量小标签，层级拉开 ===== */
+.stats{background:transparent;border:0;padding:0;margin:4px 0 12px;gap:18px;font-size:.86rem;color:#737373}
+.stats b{font-size:1rem;margin:0 4px;color:#262626}
+.filters{display:inline-flex;align-items:center;flex-wrap:wrap;gap:2px;background:#ffffff;border:1px solid #e7e7e7;border-radius:10px;padding:4px;margin-bottom:10px}
+.filters button{min-height:34px;padding:5px 12px;font-size:.86rem;border-radius:8px;border:1px solid transparent;background:transparent;color:#646464}
+.filters button:hover{background:#f4f4f4;color:#262626}
+.filters button.active{background:#636363;color:#ffffff;border-color:#636363;font-weight:700}
+.filters em{font-size:.78rem;opacity:.75;margin-left:5px;font-style:normal}
+.filters .divider{width:1px;height:20px;background:#e7e7e7;margin:0 4px}
+.category-filters{gap:6px;margin-bottom:14px;align-items:center}
+.category-filters .cat-label{font-size:.82rem;color:#737373;margin-right:2px}
+.category-filters button{min-height:30px;padding:3px 10px;font-size:.8rem;border-radius:6px;background:#ffffff;border:1px solid #e7e7e7;color:#646464}
+.category-filters button:hover{background:#f4f4f4;color:#262626}
+.category-filters button.active{background:#efefef;border-color:#d3d3d3;color:#636363;font-weight:700}
+.category-filters em{font-size:.74rem;opacity:.8;margin-left:4px;font-style:normal}
+/* ===== 筛选再简化：类型 = 下划线标签页；品类 = 下拉选择 ===== */
+.stats{background:transparent;border:0;padding:0;margin:4px 0 10px;gap:18px;font-size:.86rem;color:#737373}
+.filters{display:flex;align-items:center;flex-wrap:wrap;gap:0;border:0;background:transparent;border-radius:0;padding:0;border-bottom:1px solid #e7e7e7;margin-bottom:12px}
+.filters button{min-height:38px;padding:6px 14px;font-size:.88rem;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:#646464;transition:none;box-shadow:none}
+.filters button:hover{background:transparent;color:#262626}
+.filters button.active{background:transparent;color:#636363;font-weight:700;border-bottom-color:#636363}
+.filters em{font-size:.76rem;font-weight:500;opacity:.65;margin-left:4px;font-style:normal;color:#737373}
+.filters button.active em{color:#636363}
+.filters .divider{width:1px;height:18px;background:#e7e7e7;margin:0 8px}
+.category-filters{display:flex;align-items:center;gap:8px;margin-bottom:14px}
+.category-filters .cat-label{font-size:.84rem;color:#737373;margin:0}
+.category-filters .cat-select{min-height:34px;padding:3px 10px;font-size:.86rem;border:1px solid #e7e7e7;border-radius:8px;background:#ffffff;color:#262626}
+.category-filters .cat-select:focus{outline:2px solid #636363;outline-offset:1px}
+</style><link rel="stylesheet" href="app.css?v=bw7"><style>
+/* 真黑白 bw3：覆盖本页内联墨绿 */
+body,main{background:#f4f4f4!important;color:#161616!important;background-image:none!important}
+header,footer{background:#111111!important;color:#ffffff!important;border-color:#111111!important}
+header strong i{color:#ffffff!important}nav a,nav span{color:#cccccc!important}
+nav .on,nav a.on{background:#ffffff!important;border-color:#ffffff!important;color:#111111!important}
+header .money-text,header .money-text b,.money-text b{color:#ffffff!important}
+.wrap{background:#ffffff!important;border-color:#e2e2e2!important}
+th{background:#111111;color:#ffffff}
+td{border-top-color:#ececec!important;color:#161616!important}
+.filters button,.category-filters button,.select,main .muted button{background:#ffffff!important;border:1px solid #d8d8d8!important;color:#161616!important}
+.filters button.active,.category-filters button.active{background:#111111!important;border-color:#111111!important;color:#ffffff!important}
+.muted,small,.page-purpose,.stats,.category-filters .cat-label{color:#6f6f6f!important}.stats b{color:#111111!important}
+.live{color:#111111!important}.live:before{background:#111111!important}
+.flag,.loss.flag,.gain.flag,.warn,.blue{background:#fafafa!important;color:#333333!important;border:1px solid #d8d8d8!important}
+.loss{color:#414141!important}.gain{color:#111111!important;font-weight:700}
+.status b{color:#111111!important;border-color:#d8d8d8!important}
+.status button,#pop button,#ask button{background:#ffffff!important;border-color:#d8d8d8!important;color:#161616!important}
+#pop button.primary,#ask button.primary,.end,#scan{background:#111111!important;border-color:#111111!important;color:#ffffff!important}
+#pop,#ask{background:#ffffff!important;color:#161616!important;border-color:#e2e2e2!important}
+#ask input,select,input{background:#ffffff!important;color:#161616!important;border-color:#d8d8d8!important}
+.code,.inline-barcode button{color:#111111!important}
+.track{background:#e8e8e8!important}.track i{background:#111111!important}
+button:hover,select:hover,.note:hover,main .muted button:hover{background:#f0f0f0!important;color:#111111!important}
+.done{background:#fafafa!important;color:#6f6f6f!important}
+.more-settings>summary{border-color:#d8d8d8!important;color:#333333!important}
+.more-settings-panel{background:#ffffff!important;border-color:#e2e2e2!important}
+.more-settings-panel small{color:#6f6f6f!important}
+.sync-stock{padding:13px 22px;background:#ffffff!important;color:#111111!important;border:1px solid #111111!important;border-radius:6px;font-weight:700;font-size:16px}
+.sync-stock:hover{background:#f0f0f0!important;color:#111111!important}
+.sync-stock[hidden]{display:none!important}
+</style><link rel="stylesheet" href="layout.css?v=bw7"><link rel="stylesheet" href="desktop-ui.css?v=8"><link rel="stylesheet" href="unify.css?v=25"><script>if(new URLSearchParams(location.search).get('embed')==='1'&&window.parent!==window)document.documentElement.classList.add('embedded-reconciliation');</script>
+<div id="desktop"><header><nav aria-label="页面"><a href="./index.html#floor">卖场工作台</a><a href="./index.html#inventory">实际库存</a><a href="./index.html#scan">扫码录入</a><a href="./index.html#ledger">账面库存</a><span class="on" aria-current="page">差异对账</span><a href="./index.html#records">盘点记录</a></nav></header>
+<main><div class="filter-bar"><form id="recon-search-form" class="page-search" role="search"><input id="recon-search" type="search" aria-label="搜索差异" placeholder="品名、款号或条码"><button type="submit">搜索</button></form><span class="row-stats stats">共 <b>0</b> 款 · 账面 <b>0</b> 件 · 实盘 <b>0</b> 件 · 差异 <b id="statDiff">0</b> 件 · 差异项 <b id="statDiffItems">0</b> 项</span></div>
+<div class="tab-row"><div class="filters"></div></div>
+<div class="category-filters cat-row cat-buttons" aria-label="按品类筛选"></div>
+<div class="wrap"><table><colgroup id="cols"></colgroup><thead><tr id="head"></tr></thead><tbody id="body"></tbody></table></div>
+<div class="caption" id="caption"></div></main>
+<footer><details class="more-settings"><summary aria-label="更多设置">⋯ 更多 / 设置</summary><div class="more-settings-panel"><small><span class="live">扫码自动更新</span> · <span id="sourceLabel">模拟数据</span></small><button type="button" id="scope"></button><button type="button" id="events">操作流水</button><button type="button" id="history">本轮与历史</button><button type="button" id="scan">扫码录入（F2）</button><button type="button" id="importGo">导入 Excel 表格</button><button type="button" data-export>导出差异 Excel (.xlsx)</button><small>导入在账面库存页完成。</small><button type="button" id="void">作废重开</button></div></details><div class="progress">盘点进度<div class="track"><i style="width:86%"></i></div><b>807 / 938</b> 款</div><span class="push muted"></span><button class="sync-stock" id="syncStock" type="button" hidden>同步到实际库存</button><button class="sync-stock" id="nextRound" type="button" hidden>开启下一轮</button><button class="sync-stock" id="archiveExit" type="button" hidden>归档并退出档案</button><button class="sync-stock" id="blankNew" type="button" hidden>新建盘点</button><button class="end">结束本轮盘点</button></footer></div>
+<section id="pop" hidden aria-label="条形码预览"></section><dialog id="ask"></dialog><script>
+const canonicalMode = true; // 差异页属于 Electron 产品六页；旧 localStorage 流程不再作为数据旁路。
+if (!canonicalMode) document.write('<script src="jszip.min.js"><\/script><script src="export.js?v=10"><\/script><script src="stock.js?v=10"><\/script><script src="shared.js?v=11"><\/script>');
+</script><script>
+if (!canonicalMode) {
+const columnOrder=[0,1,16,15,2,3,4,5,6,8,9,10,11,12,13,14];
+const columnWidths=[60,164,100,68,68,60,72,72,132,130,132,104,96,72,84,200,78];
+const columnNames='类型 条码 品类 账面数量 实盘 差异 零售价 门店会员价 差异金额 进货价 差异成本 处理提示 异常标注 备注 操作 品名 款号'.split(' ');
+document.querySelector('#cols').innerHTML=columnOrder.map(i=>'<col style="width:'+columnWidths[i]+'px">').join('');
+/* 列宽总和不再被 100% 硬压缩；金额列按实际像素显示，窄屏时表格横向滚动 */
+document.querySelector('.wrap table').style.setProperty('width',columnWidths.reduce((a,b)=>a+b,0)+'px','important');
+document.querySelector('#head').innerHTML=columnOrder.map(i=>'<th class="'+(i===11?'hint':'')+'">'+columnNames[i]+'</th>').join('');
+document.querySelector('.wrap').classList.add('show-finance');/* 价格金额列默认全显示，跟Excel异常项一致，不再藏 */
+const patterns={"0": "BaBbBb", "1": "BbBaBb", "2": "BbBbBa", "3": "AbAbBc", "4": "AbAcBb", "5": "AcAbBb", "6": "AbBbAc", "7": "AbBcAb", "8": "AcBbAb", "9": "BbAbAc", "10": "BbAcAb", "11": "BcAbAb", "12": "AaBbCb", "13": "AbBaCb", "14": "AbBbCa", "15": "AaCbBb", "16": "AbCaBb", "17": "AbCbBa", "18": "BbCbAa", "19": "BbAaCb", "20": "BbAbCa", "21": "BaCbAb", "22": "BbCaAb", "23": "CaBaCa", "24": "CaAbBb", "25": "CbAaBb", "26": "CbAbBa", "27": "CaBbAb", "28": "CbBaAb", "29": "CbBbAa", "30": "BaBaBc", "31": "BaBcBa", "32": "BcBaBa", "33": "AaAcBc", "34": "AcAaBc", "35": "AcAcBa", "36": "AaBcAc", "37": "AcBaAc", "38": "AcBcAa", "39": "BaAcAc", "40": "BcAaAc", "41": "BcAcAa", "42": "AaBaCc", "43": "AaBcCa", "44": "AcBaCa", "45": "AaCaBc", "46": "AaCcBa", "47": "AcCaBa", "48": "CaCaBa", "49": "BaAcCa", "50": "BcAaCa", "51": "BaCaAc", "52": "BaCcAa", "53": "BaCaCa", "54": "CaAaBc", "55": "CaAcBa", "56": "CcAaBa", "57": "CaBaAc", "58": "CaBcAa", "59": "CcBaAa", "60": "CaDaAa", "61": "BbAdAa", "62": "DcAaAa", "63": "AaAbBd", "64": "AaAdBb", "65": "AbAaBd", "66": "AbAdBa", "67": "AdAaBb", "68": "AdAbBa", "69": "AaBbAd", "70": "AaBdAb", "71": "AbBaAd", "72": "AbBdAa", "73": "AdBaAb", "74": "AdBbAa", "75": "BdAbAa", "76": "BbAaAd", "77": "DaCaAa", "78": "BdAaAb", "79": "AcDaAa", "80": "AaAbDb", "81": "AbAaDb", "82": "AbAbDa", "83": "AaDbAb", "84": "AbDaAb", "85": "AbDbAa", "86": "DaAbAb", "87": "DbAaAb", "88": "DbAbAa", "89": "BaBaDa", "90": "BaDaBa", "91": "DaBaBa", "92": "AaAaDc", "93": "AaAcDa", "94": "AcAaDa", "95": "AaDaAc", "96": "AaDcAa", "97": "DaAaAc", "98": "DaAcAa", "99": "AaCaDa", "100": "AaDaCa", "101": "CaAaDa", "102": "DaAaCa", "103": "BaAdAb", "104": "BaAbAd", "105": "BaAbCb", "106": "BcCaAaB"};
+const $=q=>document.querySelector(q),pop=$('#pop'),ask=$('#ask');
+const stamp=()=>new Date().toLocaleString('sv-SE',{timeZone:'Asia/Shanghai'}),day=()=>stamp().slice(0,10);
+const work=Store.load();Store.sync(work);if(!work.revision)Store.write(work);
+let db=work.rounds,round=db.at(-1),rows=[],locked=false,historical=false,allLines=false;
+const save=()=>Store.write(work);
+const log=text=>{round.events.push({time:stamp(),text});save()};
+const escapeText=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+function sync(){
+ historical=round!==db.at(-1)||!!round.archived||!!round.voided;locked=!!round.end;$('#sourceLabel').textContent=round.source?'本机导入':'模拟数据';
+ const list=round.items,known=list.filter(o=>o.r[3]!=null),seen=known.filter(o=>o.r[4]!=null),unknownCount=list.length-known.length;
+ rows=list.filter(o=>!['相符','未处理'].includes(o.r[0]));
+ const sum=(a,f)=>a.reduce((v,o)=>v+f(o.r),0),pending=list.some(o=>['漏扫','陌生商品','未处理'].includes(o.r[0]));
+ document.querySelector('#head').children[6].textContent='实盘';
+ const stats=document.querySelectorAll('.stats b');const bookQty=sum(known,r=>r[3]??0),actualQty=sum(known,r=>r[4]??0);
+ [known.length,bookQty,actualQty].forEach((v,i)=>stats[i].textContent=v);
+ /* 未盘项（实盘=null）不能按 0 算进盘亏：只汇总已确认项，另报未盘数 */
+ const countedRows=rows.filter(o=>o.r[4]!=null),uncountedRows=rows.length-countedRows.length;
+ const diffQty=countedRows.reduce((v,o)=>v+((o.r[4]??0)-(o.r[3]??0)),0);const sd=$('#statDiff');sd.textContent=(diffQty>0?'+':'')+diffQty+(uncountedRows?'（另 '+uncountedRows+' 项未盘·待定）':'');sd.classList.toggle('neg',diffQty<0);
+ $('#statDiffItems').textContent=rows.length;
+ $('footer .progress b').textContent=seen.length+' / '+known.length;
+ $('footer .progress i').style.width=(known.length?100*seen.length/known.length:0)+'%';
+ $('.live').textContent='第 '+round.id+' 轮 · '+(round.archived?'已归档':round.voided?'已作废 · 只读':locked?'已结束 · 已冻结':'账面已冻结');
+ $('#scan').hidden=locked;$('#void').hidden=!(round===db.at(-1)&&round.end);
+ $('#scope').textContent=allLines?'只看异常':'完整盘点表';
+ $('.end').textContent=historical?'返回最新一轮':round.end?'已结束 · 已冻结':'结束本轮盘点';
+ const syncBtn=$('#syncStock');syncBtn.hidden=!(round===db.at(-1)&&round.end&&!round.voided&&!round.archived);syncBtn.textContent=round.syncedAt?'已同步 · 再点重同步':'同步到实际库存';const nextBtn=$('#nextRound');if(nextBtn)nextBtn.hidden=!(round===db.at(-1)&&round.end&&round.syncedAt&&!round.voided&&!round.archived);const exitBtn=$('#archiveExit');if(exitBtn)exitBtn.hidden=!(round===db.at(-1)&&round.end&&!round.voided&&!round.archived);const blankNewBtn=$('#blankNew');if(blankNewBtn)blankNewBtn.hidden=!(known.length===0&&!round.source);
+ const servicePending=list.filter(o=>topCategory(o.r[2])==='服务项'&&o.r[0]==='未处理').reduce((v,o)=>v+(o.r[3]??0),0);
+ $('.caption').textContent=(seen.length<known.length?'部分已盘 · 差异待定':pending?'存在漏扫、陌生商品或未处理项':'已全部盘点')+'　｜　'+(historical?'结束于 '+round.end+'　·　历史记录只读':round.end?'结束于 '+round.end+'　·　已冻结，同步后可开启下一轮':'数量相符后移出异常清单')+(servicePending?'　｜　未处理服务项不计差异（服务项 '+servicePending+' 件未处理）':'')+(unknownCount?'　｜　陌生商品 '+unknownCount+' 款单列，不计入实盘':'')+(round.syncedAt?'　｜　已同步到实际库存 '+round.syncedAt:'')+'　｜　数据仅保存在本机浏览器';
+}
+function encode(code){
+ const ids=[104,...Array.from(code,c=>c.charCodeAt(0)-32)];
+ return [...ids,ids.reduce((v,n,i)=>v+n*(i||1),0)%103,106].map(k=>patterns[k]).join('')
+}
+let type='全部',category='',catOptions=[],reconSearch='',specialOnly=false;allLines=!!round.end;
+function inlineBarcode(code){
+ let x=8,path='';const safeCode=/^[\x20-\x7e]{1,40}$/.test(code)?code:'';
+ if(!safeCode)return '<button class="code" title="查看条形码">'+escapeText(code)+'</button>';
+ for(const k of encode(safeCode)){const w=k.toLowerCase().charCodeAt(0)-96;if(k===k.toUpperCase())path+='M'+x+' 0h'+w+'v26h-'+w+'Z';x+=w}
+ return '<figure class="inline-barcode"><svg preserveAspectRatio="none" viewBox="0 0 '+(x+8)+' 26" role="img" aria-label="条形码 '+escapeText(code)+'"><rect width="100%" height="100%" fill="#ffffff"/><path d="'+path+'" fill="#111111"/></svg><button type="button" class="copy-code" title="点击复制条码数字"><span class="barcode-num">'+escapeText(code)+'</span><span class="barcode-copy-icon" aria-hidden="true">⧉</span></button></figure>';
+}
+function render(){
+ pop.hidden=true;
+ sync();const rq=reconSearch.toLowerCase();const subset=(allLines?round.items:rows).filter(o=>(!category||topCategory(o.r[2])===category)&&(!rq||[o.code,o.style,o.r[1],o.r[2]].some(v=>String(v||'').toLowerCase().includes(rq)))),match=o=>type==='全部'||o.r[0]===type;
+ const visible=subset.filter(o=>match(o)&&(!specialOnly||o.r[8]==='特别标注'));
+ $('.filters').innerHTML=['全部','盘盈','盘亏','漏扫','陌生商品'].map(t=>{
+ const active=t===type;
+ const pool=specialOnly?subset.filter(o=>o.r[8]==='特别标注'):subset;const count=t==='全部'?pool.length:pool.filter(o=>o.r[0]===t).length;
+ return '<button class="'+(active?'active':'')+'" aria-pressed="'+active+'" data-filter="'+t+'">'+t+'<em>'+count+'</em></button>'
+ }).join('');
+ /* 品类按钮跟账面分：只出现账面实际有的品类，六页同一套按钮样式 */
+ const catBase=(allLines?round.items:rows).filter(o=>match(o)&&(!specialOnly||o.r[8]==='特别标注'));
+ catOptions=['',...[...new Set(round.items.map(o=>topCategory(o.r[2])))].sort((x,y)=>(x==='未填品类')-(y==='未填品类'))];/* 账面出现顺序，未填品类最后 */
+ if(category&&!catOptions.includes(category))category='';
+ $('.category-filters').innerHTML='<span class="cat-label">品类</span>'+catOptions.map(c=>{
+ const count=c?catBase.filter(o=>topCategory(o.r[2])===c).length:catBase.length;
+ return '<button type="button" class="cat-btn'+(category===c?' active':'')+'" data-cat="'+escapeText(c)+'" aria-pressed="'+(category===c)+'">'+escapeText(c||'全部品类')+' <b>'+count+'</b></button>'
+ }).join('')+'<button type="button" class="cat-btn special-filter'+(specialOnly?' active':'')+'" data-special-filter aria-pressed="'+specialOnly+'" title="只看特别标注，再点取消">★ 特别标注 <b class="special-count">'+subset.filter(o=>match(o)&&o.r[8]==='特别标注').length+'</b></button>'
+;
+ $('#body').innerHTML=visible.map(({i,code,style,memberPrice,r:[t,title,cat,e,a,p,c,h,m,n]})=>{
+ const same=t==='相符';const color=({盘亏:'loss',盘盈:'gain',漏扫:'warn',陌生商品:'blue'})[t]||'',diff=(t==='未处理'||a==null)?null:a-(e??0);
+ const money=v=>v==null?'—':v.toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
+ /* 未盘（实盘=null）差异与金额都待定；缺零售价/进货价时金额列显示待定，绝不冒充数量或 0.00 */
+ const change=v=>diff===null?'待定':(v==null?'待定':'<b class="'+color+(diff<0?' neg':'')+'">'+(diff>0?'+':'')+money(diff*v)+'</b>');
+ /* 差异列是数量，不是金额：未盘/未处理才待定；不能因为 v 未传就显示待定 */
+ const diffText=diff===null?'待定':'<b class="'+color+(diff<0?' neg':'')+'">'+(diff>0?'+':'')+diff+'</b>';
+ const ce=(field,display,value)=>locked?display:'<span class="cell-editable" tabindex="0" role="button" title="点一下改" data-cell-edit data-code="'+escapeText(code)+'" data-field="'+field+'" data-value="'+escapeText(value??'')+'">'+display+'</span>';
+ const cells=['<button type="button" class="flag '+color+'" data-flag-filter="'+t+'" title="只看'+t+'">'+t+'</button>',inlineBarcode(code),ce('category',escapeText(categoryPathText(cat,title)),topCategory(cat)),ce('expected',e??'—',e??''),ce('actual',a??'未盘',a??''),diffText,ce('retail',money(p),p??''),ce('memberPrice',money(memberPrice??null),memberPrice??''),change(p),ce('cost',money(c),c??''),change(c),h,same?'—':locked?(m==='特别标注'?'<span class="special-on">★ 特别标注</span>':'—'):'<button type="button" class="special-btn'+(m==='特别标注'?' on':'')+'" aria-pressed="'+(m==='特别标注')+'" title="点一下特别标注，再点取消">'+(m==='特别标注'?'★ 已标注':'☆ 特别标注')+'</button>',locked||same?'<div class="note" style="overflow:hidden;white-space:nowrap;text-overflow:ellipsis"></div>':'<input class="note" aria-label="备注" placeholder="直接备注">','<button type="button" class="edit-info-btn">改信息</button>',ce('name',escapeText(title),title),ce('style',escapeText(style||'—'),style||'')];
+ return '<tr data-id="'+i+'"'+(m==='特别标注'?' class="special-row"':'')+'>'+columnOrder.map(k=>'<td class="'+(k===11?'hint':'')+'">'+cells[k]+'</td>').join('')+'</tr>'
+ }).join('')||'<tr><td colspan="16" style="text-align:center;height:130px">没有符合筛选条件的异常项　<button onclick="resetAll()">清除筛选</button></td></tr>';
+ document.querySelectorAll('tr[data-id]').forEach(tr=>{
+ const o=round.items[tr.dataset.id],note=tr.querySelector('.note');
+ note.title=o.r[9];const flagBtn=tr.querySelector('[data-flag-filter]');if(flagBtn)flagBtn.onclick=()=>{type=type===flagBtn.dataset.flagFilter?'全部':flagBtn.dataset.flagFilter;render()};const copyBtn=tr.querySelector('.copy-code');if(copyBtn)copyBtn.onclick=()=>{if(navigator.clipboard?.writeText)navigator.clipboard.writeText(o.code).then(()=>{copyBtn.querySelector('.barcode-num').textContent=o.code+' 已复制'}).catch(()=>{copyBtn.querySelector('.barcode-num').textContent=o.code+' 复制失败'});else copyBtn.querySelector('.barcode-num').textContent=o.code+' 请长按复制'};const bc=tr.querySelector('.inline-barcode svg')||tr.querySelector('.code');if(bc)bc.onclick=e=>preview(o,e.currentTarget);const eb=tr.querySelector('.edit-info-btn');if(eb)eb.onclick=()=>{if(window.parent!==window)parent.postMessage({shishuEdit:o.code},location.origin)};
+ if(locked||o.r[0]==='相符'){note.value=o.r[9]||'';note.readOnly=true;return}
+ note.value=o.r[9];note.oninput=()=>{note.title=o.r[9]=note.value;save()};
+ const sb=tr.querySelector('.special-btn');if(sb)sb.onclick=()=>{o.r[8]=o.r[8]==='特别标注'?'':'特别标注';save();render()};
+ note.onkeydown=e=>{if(!e.isComposing&&e.key==='Enter')note.blur()};
+ });
+ $('footer .muted').textContent=historical?'历史记录只读':round.end?'已结束 · 已冻结':'差异 '+rows.length+' 项';
+}
+
+/* 单元格点改：Enter/失焦保存 Esc取消，保存发给主页统一落库六页同步 */
+document.addEventListener('click',ev=>{
+ const el=ev.target.closest?.('[data-cell-edit]');
+ if(!el||el.dataset.editing||ev.target.closest('input,select,button,a'))return;
+ ev.preventDefault();el.dataset.editing='1';const old=el.innerHTML,{code,field,value}=el.dataset;
+ el.innerHTML=field==='category'
+  ?'<select class="cell-editor" aria-label="品类"><option value="">未填品类</option>'+catOptions.filter(Boolean).map(c=>'<option '+(c===value?'selected':'')+'>'+escapeText(c)+'</option>').join('')+'</select>'
+  :'<input class="cell-editor" value="'+escapeText(value)+'" aria-label="点改保存，Esc 取消">';
+ const input=el.querySelector('.cell-editor');input.focus();if(input.select)input.select();
+ let done=false;const finish=saveIt=>{if(done)return;done=true;
+  if(!saveIt){el.innerHTML=old;delete el.dataset.editing;return;}
+  if(window.parent!==window)parent.postMessage({shishuCellEdit:{code,field,value:input.value}},location.origin);
+  else{el.innerHTML=old;delete el.dataset.editing;}};
+ input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();finish(true);}else if(e.key==='Escape'){e.preventDefault();finish(false);}});
+ input.addEventListener('blur',()=>finish(true));
+ if(input.tagName==='SELECT')input.addEventListener('change',()=>finish(true));
+},true);
+function resetAll(){type='全部';category='';specialOnly=false;render()}
+$('.filters').onclick=e=>{const t=e.target.closest('button')?.dataset.filter;if(!t)return;type=t===type?'全部':t;render()};
+$('.category-filters').onclick=e=>{if(e.target.closest('button[data-special-filter]')){specialOnly=!specialOnly;render();return}const b=e.target.closest('button[data-cat]');if(!b)return;category=category===b.dataset.cat?'':b.dataset.cat;render()};
+$('#recon-search').oninput=e=>{reconSearch=e.target.value;render()};$('#recon-search-form').onsubmit=e=>{e.preventDefault();reconSearch=$('#recon-search').value;render()};
+function preview(o,btn){
+ let x=14,path='';
+ for(const k of encode(o.code)){const w=k.toLowerCase().charCodeAt(0)-96;if(k===k.toUpperCase())path+='M'+x+' 0h'+w+'v32h-'+w+'Z';x+=w}
+ const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+(x+14)*3+'" height="96" viewBox="0 0 '+(x+14)+' 32" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="white"/><path d="'+path+'"/></svg>';
+ pop.innerHTML='<div class="row"><strong>'+escapeText(o.r[1])+'</strong><button class="push close" aria-label="关闭">×</button></div>'+svg+'<div class="num">' +escapeText(o.code)+'</div><div class="row actions"><small>Code 128　·　模拟条码</small><button class="push zoom">放大</button><button class="save">保存图片</button><button class="primary">打印</button></div>';
+ pop.hidden=false;const b=btn.getBoundingClientRect();
+ function place(){pop.style.left=scrollX+b.left+'px';pop.style.top=scrollY+(b.bottom+pop.offsetHeight+10<Math.max(innerHeight,900)?b.bottom+9:b.top-pop.offsetHeight-9)+'px'}
+ place();$('.close').onclick=()=>{pop.hidden=true;btn.focus()};
+ $('.zoom').onclick=e=>{const big=e.target.textContent==='放大';$('#pop svg').style.width=(x+14)*(big?5:3)+'px';$('#pop svg').style.height=big?'160px':'96px';e.target.textContent=big?'缩小':'放大';place()};
+ $('.save').onclick=()=>{const a=document.createElement('a');a.href='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg.replace('height="96"','height="126"').replace(' 32" shape',' 42" shape').replace('</svg>','<text x="50%" y="40" font-family="monospace" font-size="6" text-anchor="middle">'+escapeText(o.code)+'</text></svg>'));a.download=o.code+'.svg';a.click()};
+ $('#pop .primary').onclick=()=>window.print();
+}
+document.addEventListener('pointerdown',e=>{if(!pop.contains(e.target))pop.hidden=true});document.addEventListener('keydown',e=>{if(e.key==='Escape')pop.hidden=true});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!pop.hidden)$('.close').click()});
+$('.wrap').onscroll=()=>pop.hidden=true;
+function modal(title,content){
+ ask.innerHTML='<div class="row"><h2>'+title+'</h2><button class="push" id="dismiss" aria-label="关闭">×</button></div>'+content;
+ $('#dismiss').onclick=()=>ask.close();if(!ask.open)ask.showModal()
+}
+function confirmBox(title,text,label,action){
+ modal(title,'<p>'+text+'</p><div class="row"><button class="push" id="cancel">返回</button><button class="primary" id="ok">'+label+'</button></div>');
+ $('#cancel').onclick=()=>ask.close();$('#ok').onclick=()=>{ask.close();action()}
+}
+$('#scope').onclick=()=>{allLines=!allLines;resetAll()};
+/* 扫码只有一个入口一条流程：去扫码录入页同一个扫码台 */
+function goMain(page){if(document.documentElement.classList.contains('embedded-reconciliation'))parent.postMessage({shishuNavigate:page},location.origin);else location.assign('./index.html#'+page)}
+$('#scan').onclick=()=>{if(!locked)goMain('scan')};
+document.addEventListener('keydown',e=>{if(e.key==='F2'){e.preventDefault();$('#scan').click()}});
+function openRound(r){ask.close();round=r;allLines=!!r.end;resetAll()}
+$('#history').onclick=()=>{
+ modal('本机模拟记录',db.slice().reverse().map(r=>'<button class="record" data-round="'+r.id+'">'+(r.end||r.start).slice(0,10)+' 盘点差异信息　·　第 '+r.id+' 轮　'+(r.archived?'已归档':r.voided?'已作废':r.end?'已结束 · 已冻结':'进行中')+'</button>').join(''));
+ ask.querySelectorAll('.record').forEach(b=>b.onclick=()=>openRound(db[Number(b.dataset.round)-1]))
+};
+function events(){
+ modal('第 '+round.id+' 轮流水',round.events.slice().reverse().map(e=>'<div class="event"><small>'+e.time+'</small><br>'+escapeText(e.text)+'</div>').join(''))
+}
+$('#events').onclick=events;
+$('#importGo').onclick=()=>goMain('ledger');
+
+$('#void').onclick=()=>confirmBox('作废并重开？','原记录保留并标记作废。沿用冻结账面，重新从未盘开始。','作废并重开',()=>{
+ round.voided=stamp();round.events.push({time:stamp(),text:'作废重开，原始记录保留'});
+ Store.restart(work);save();openRound(db.at(-1))
+});
+$('.end').onclick=()=>{
+ if(locked)return openRound(db.at(-1));
+ if(round.end)return openRound(round);
+ confirmBox('结束本轮盘点？','确认后冻结本轮完整盘点表；本轮不能再扫码或改实盘。对完差异后点「同步到实际库存」，同步完成再开启下一轮。','确认结束',()=>{round.end=stamp();round.endedAt=round.end;log('结束盘点 · 冻结完整快照');openRound(round)})
+};
+/* 同步到实际库存：对账后的真实数写入库存底账（counts/actual/确认数），六页同源跟着变 */
+function setActualTotal(p,target){
+ work.counts??={};work.unassigned??={};
+ const cur={...(work.counts[p.id]||{})},zones=Object.keys(cur);
+ const primary=zones.find(z=>cur[z]>0)||p.locations?.[0]||zones[0]||'racket';
+ let rest=target;const next={};
+ for(const z of zones){if(z===primary)continue;const n=Math.min(rest,cur[z]||0);if(n)next[z]=n;rest-=n}
+ next[primary]=rest;work.counts[p.id]=next;work.unassigned[p.id]=0;
+}
+$('#syncStock').onclick=()=>{
+ if(round!==db.at(-1)||round.voided||round.archived)return;
+ if(!round.end)return modal('先结束本轮','<p>先点「结束本轮盘点」保存这一轮，再同步到实际库存。</p><div class="row"><button class="push" id="cancel">知道了</button></div>');
+ const unknownPending=round.items.filter(o=>o.r[0]==='陌生商品'&&!Stock.products.some(p=>p.code===o.code)).map(o=>o.r[1]);
+ const unknownText=unknownPending.length?' 另有 '+unknownPending.length+' 款未建档陌生商品（'+unknownPending.slice(0,5).join('、')+(unknownPending.length>5?' 等':'')+'），将跳过。':'';
+ confirmBox('同步到实际库存？','已盘的按实盘数更新；没扫到的保持当前实际库存，不按账面覆盖；未处理服务项保持原库存；陌生商品跳过并记录原因。'+unknownText,'确认同步',()=>{
+  const t=stamp();let n=0,keep=0,unknown=0;const unknownNames=[];work.confirmedStock??={};
+  for(const o of round.items){
+   const v=o.r[4];if(v==null){keep++;continue}
+   const p=Stock.products.find(x=>x.code===o.code);if(!p){unknown++;if(unknownNames.length<8)unknownNames.push(o.r[1]);continue}
+   setActualTotal(p,v);p.actual=v;work.confirmedStock[o.code]=v;n++;
+  }
+  work.confirmedAt=t;round.syncedAt=t;
+  round.events.push({time:t,text:'同步到实际库存 · 已更新 '+n+' 款'+(keep?' · '+keep+' 款未盘/未处理保持原库存':'')+(unknown?' · 陌生商品 '+unknown+' 款未入账：'+unknownNames.join('、'):'')});
+  save();render();
+ });
+};
+$('#nextRound').onclick=()=>{
+ if(round!==db.at(-1)||!round.end||round.voided||round.archived)return;
+ if(!round.syncedAt)return modal('先同步实际库存','<p>先把本轮同步到实际库存，再开启下一轮。</p><div class="row"><button class="push" id="cancel">知道了</button></div>');
+ confirmBox('开启下一轮？','本轮归档保留，实际库存保持当前值；下一轮沿用当前账面，从零开始扫码。','开启下一轮',()=>{Store.nextRound(work);save();openRound(work.rounds.at(-1));});
+};
+$('#archiveExit').onclick=()=>{
+ if(round!==db.at(-1)||!round.end||round.voided||round.archived)return;
+ confirmBox('归档并退出档案？','本轮保存为历史档案；未同步则实际库存保持不变。退出后扫码和差异工作区恢复空白，历史可在盘点记录查看。','归档并退出',()=>{Store.exitArchive(work);save();if(window.parent!==window)window.parent.location.reload();else location.reload();});
+};
+$('#blankNew').onclick=()=>{window.parent.postMessage({shishuNewArchive:true},location.origin);};
+const chosen=db.find(r=>String(r.id)===new URLSearchParams(location.search).get('round'));if(chosen)openRound(chosen);else render();
+}
+</script><script>
+if (canonicalMode) { const bridge=document.createElement('script'); bridge.src='electron-reconciliation.js'; document.body.append(bridge); }
+</script><script>
+window.addEventListener('wheel',function(e){if(e.ctrlKey)e.preventDefault();},{passive:false});
+window.addEventListener('keydown',function(e){if((e.ctrlKey||e.metaKey)&&['+','-','=','0','_'].includes(e.key))e.preventDefault();});
+window.addEventListener('gesturestart',function(e){e.preventDefault();});
+window.addEventListener('gesturechange',function(e){e.preventDefault();});
+window.addEventListener('touchmove',function(e){if(e.touches&&e.touches.length>1)e.preventDefault();},{passive:false});
+</script></html>

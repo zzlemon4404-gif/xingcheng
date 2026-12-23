@@ -1,0 +1,42 @@
+/* 拾数布局令牌（单一源头）frontend-design定令牌 / impeccable Operate克制 / ui-ux-pro-max焦点与密度
+   黑白：纸白底、墨黑顶栏、黑表头白字；状态靠深浅/字重/边框，不靠彩色。2.5D canvas不滤镜不动。 */
+:root{--paper:#f4f4f4;--surface:#fff;--ink:#111;--ink2:#333;--muted:#737373;--line:#d8d8d8;--line2:#e5e5e5;--fill:#ededed;--radius:4px;--bar-h:56px}
+html{scroll-padding-top:calc(var(--bar-h) + 12px)}
+body{background:var(--paper)!important;color:var(--ink)}
+#scan{background:transparent!important;color:var(--ink)!important}
+:focus-visible{outline:2px solid var(--ink)!important;outline-offset:2px}
+.bar{position:sticky;top:0;z-index:50;min-height:var(--bar-h)}
+.bar .search button,.bar #last-review{background:#fff!important;color:#111!important;border:1px solid #fff}
+.shell{max-width:1440px;margin:0 auto;padding:14px 18px 28px}
+/* 扫码页骨架：任务条 / 扫码大框 / 记录表 / 右侧汇总（参考图） */
+#scan .screen-head{display:none}
+#scan .dock-header{display:none}
+#scan .scan-taskbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:10px 16px;margin:0 0 12px}
+#scan .scan-task-label{color:var(--muted)}#scan .scan-task-state{border:1px solid var(--ink);padding:1px 8px;font-weight:700}
+#scan .scan-task-note{margin-left:auto;color:var(--muted)}
+#scan .scan-layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;align-items:start}
+#scan .scan-main-col{display:grid;gap:12px;min-width:0}
+#scan .scan-hero{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:18px}
+#scan .scan-main-form{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center}
+#scan .scan-input-label{font-weight:700;white-space:nowrap}
+#scan .scan-main-input{font-size:1.7rem;line-height:1.2;padding:14px 16px;border:2px solid var(--ink)!important;background:#fff!important;color:var(--ink)!important;border-radius:var(--radius);font-variant-numeric:tabular-nums;min-width:0}
+#scan .scan-main-btn{min-height:58px;padding:0 30px;font-size:1.05rem;font-weight:700;border-radius:var(--radius)}
+#scan .scan-compact-log,#scan .scan-compact-editor{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:12px 16px}
+#scan .scan-metric-heading{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:8px}
+#scan .scan-metric-heading small{color:var(--muted)}
+#scan .scan-table-wrap{overflow-x:auto}
+#scan .scan-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+#scan .scan-table th{background:var(--ink)!important;color:#fff!important;text-align:left;padding:10px;position:sticky;top:0}
+#scan .scan-table td{padding:9px 10px;border-top:1px solid var(--line2);vertical-align:middle}
+#scan .scan-table .num{text-align:right}
+#scan .scan-row.latest{background:var(--fill);box-shadow:inset 4px 0 0 var(--ink)}
+#scan .scan-empty{padding:22px 8px;color:var(--muted);text-align:center}
+#scan .scan-side{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);position:sticky;top:calc(var(--bar-h) + 12px)}
+#scan .scan-side-head{background:var(--ink);color:#fff;font-weight:700;padding:10px 14px}
+#scan .scan-side .scan-summary,#scan .scan-side .scan-panel-metrics,#scan .scan-side-tools{padding:12px 14px;border-top:1px solid var(--line2);display:grid;gap:8px}
+#scan .scan-side .scan-summary b{font-size:1.3rem;font-variant-numeric:tabular-nums}
+#scan .scan-bar-track{height:8px;background:var(--line2)}#scan .scan-bar-track i{display:block;height:100%;background:var(--ink)}
+#scan .scan-distribution{display:flex;height:10px;background:var(--line2);overflow:hidden}
+#scan .scan-distribution i{background:#404040;border-right:2px solid #fff}
+@media(max-width:1100px){#scan .scan-layout{grid-template-columns:1fr}#scan .scan-side{position:static}}
+@media(max-width:720px){#scan .scan-main-form{grid-template-columns:1fr}#scan .scan-main-btn{width:100%}.shell{padding:10px}}

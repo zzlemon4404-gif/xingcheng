@@ -1,0 +1,76 @@
+{
+  "name": "shishu-inventory-v2",
+  "version": "1.0.0",
+  "private": true,
+  "description": "拾数盘点 V2 — 本地库存盘点工具",
+  "main": "electron/main.js",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron .",
+    "test": "node --test tests/domain/stock-contract.test.cjs",
+    "test:vitest": "vitest run",
+    "rebuild:native": "electron-rebuild -f -w better-sqlite3",
+    "dist:win": "electron-builder --win nsis",
+    "dist:dir": "electron-builder --dir"
+  },
+  "dependencies": {
+    "better-sqlite3": "13.2.0",
+    "exceljs": "4.4.0",
+    "jsbarcode": "3.12.3"
+  },
+  "devDependencies": {
+    "@electron/rebuild": "4.2.1",
+    "@playwright/test": "1.66.1",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "vitest": "5.1.2"
+  },
+  "build": {
+    "appId": "com.shishu.inventory",
+    "productName": "拾数盘点",
+    "asar": true,
+    "asarUnpack": [
+      "node_modules/better-sqlite3/**/*"
+    ],
+    "files": [
+      "electron/**/*",
+      "src/**/*",
+      "index.html",
+      "reconciliation.html",
+      "*.js",
+      "*.css",
+      "assets/**/*",
+      "!tests/**",
+      "!docs/**",
+      "!feedback/**",
+      "!collaboration/**",
+      "!**/*.tmp",
+      "!**/*.xlsx"
+    ],
+    "npmRebuild": true,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
+  },
+  "allowScripts": {
+    "better-sqlite3@13.2.0": true
+  }
+}

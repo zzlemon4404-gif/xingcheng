@@ -1,0 +1,90 @@
+{
+  "fixture": "synthetic-delete-one-archive-v1",
+  "command": "deleteArchive",
+  "environment": "isolated-memory-only",
+  "request": {
+    "requestId": "REQ-DELETE-ARCHIVE-SYN-001",
+    "expectedRevision": 18,
+    "archiveId": "ARCHIVE-DELETE-SYN-001",
+    "confirmed": true
+  },
+  "before": {
+    "archives": [
+      {
+        "archiveId": "ARCHIVE-DELETE-SYN-001",
+        "roundId": "ROUND-ARCHIVE-DELETE-SYN-001",
+        "snapshotId": "SNAP-DELETE-SYN-001",
+        "snapshotImmutable": true,
+        "products": [{ "productId": "P-SYN-001", "bookQtyMilli": 3000, "physicalQtyUnits": 3 }],
+        "locations": [{ "locationId": "LOC-SYN-A", "name": "Synthetic shelf A" }]
+      },
+      {
+        "archiveId": "ARCHIVE-KEEP-SYN-001",
+        "roundId": "ROUND-ARCHIVE-KEEP-SYN-001",
+        "snapshotId": "SNAP-KEEP-SYN-001",
+        "snapshotImmutable": true,
+        "products": [{ "productId": "P-SYN-002", "bookQtyMilli": 2000, "physicalQtyUnits": 2 }],
+        "locations": [{ "locationId": "LOC-SYN-B", "name": "Synthetic shelf B" }]
+      }
+    ],
+    "actualInventory": {
+      "P-SYN-001": { "physicalQtyUnits": 9, "locationBalances": { "LOC-SYN-A": 9 } },
+      "P-SYN-002": { "physicalQtyUnits": 5, "locationBalances": { "LOC-SYN-B": 5 } }
+    },
+    "currentLedger": {
+      "snapshotId": "LEDGER-CURRENT-DELETE-SYN",
+      "items": [
+        { "productId": "P-SYN-001", "bookQtyMilli": 8000 },
+        { "productId": "P-SYN-002", "bookQtyMilli": 5000 }
+      ]
+    },
+    "frozenLedger": {
+      "snapshotId": "LEDGER-FROZEN-DELETE-SYN",
+      "roundId": "ROUND-CURRENT-SYN",
+      "items": [
+        { "productId": "P-SYN-001", "bookQtyMilli": 7500 },
+        { "productId": "P-SYN-002", "bookQtyMilli": 4500 }
+      ]
+    },
+    "currentRoundId": "ROUND-CURRENT-SYN"
+  },
+  "expectedAfter": {
+    "archives": [
+      {
+        "archiveId": "ARCHIVE-KEEP-SYN-001",
+        "roundId": "ROUND-ARCHIVE-KEEP-SYN-001",
+        "snapshotId": "SNAP-KEEP-SYN-001",
+        "snapshotImmutable": true,
+        "products": [{ "productId": "P-SYN-002", "bookQtyMilli": 2000, "physicalQtyUnits": 2 }],
+        "locations": [{ "locationId": "LOC-SYN-B", "name": "Synthetic shelf B" }]
+      }
+    ],
+    "actualInventory": {
+      "P-SYN-001": { "physicalQtyUnits": 9, "locationBalances": { "LOC-SYN-A": 9 } },
+      "P-SYN-002": { "physicalQtyUnits": 5, "locationBalances": { "LOC-SYN-B": 5 } }
+    },
+    "currentLedger": {
+      "snapshotId": "LEDGER-CURRENT-DELETE-SYN",
+      "items": [
+        { "productId": "P-SYN-001", "bookQtyMilli": 8000 },
+        { "productId": "P-SYN-002", "bookQtyMilli": 5000 }
+      ]
+    },
+    "frozenLedger": {
+      "snapshotId": "LEDGER-FROZEN-DELETE-SYN",
+      "roundId": "ROUND-CURRENT-SYN",
+      "items": [
+        { "productId": "P-SYN-001", "bookQtyMilli": 7500 },
+        { "productId": "P-SYN-002", "bookQtyMilli": 4500 }
+      ]
+    },
+    "currentRoundId": "ROUND-CURRENT-SYN"
+  },
+  "expectedRemovedArchiveIds": ["ARCHIVE-DELETE-SYN-001"],
+  "snapshotMayBeEdited": false,
+  "foreignKeyPolicy": {
+    "mustRemainEnabled": true,
+    "mayDisableForDelete": false,
+    "balanceRowsMustRemainUnchanged": true
+  }
+}

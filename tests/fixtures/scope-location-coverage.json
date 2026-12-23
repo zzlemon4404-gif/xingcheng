@@ -1,0 +1,218 @@
+{
+  "fixture": "synthetic-scope-location-coverage-v2",
+  "cases": [
+    {
+      "id": "scope-ids-and-location-ids-are-distinct",
+      "readModel": {
+        "availableScopes": [
+          { "scopeId": "SCOPE-REGION-A", "roundId": "ROUND-SYN-001", "label": "区域 A", "scopeType": "location", "status": "open", "locationId": "LOC-RACK-A", "categoryId": null },
+          { "scopeId": "SCOPE-CATEGORY-SHOES", "roundId": "ROUND-SYN-001", "label": "鞋类", "scopeType": "category", "status": "open", "locationId": null, "categoryId": "CAT-SHOES" }
+        ],
+        "coverageByLocation": [
+          { "roundId": "ROUND-SYN-001", "productId": "SKU-SYN-001", "scopeId": "SCOPE-REGION-A", "locationId": "LOC-RACK-A", "coverageState": "partial", "isUnassigned": false, "verifiedComplete": false, "physicalUnits": 2 },
+          { "roundId": "ROUND-SYN-001", "productId": "SKU-SYN-001", "scopeId": "SCOPE-CATEGORY-SHOES", "locationId": "LOC-RACK-B", "coverageState": "unseen", "isUnassigned": false, "verifiedComplete": false, "physicalUnits": 0 }
+        ]
+      },
+      "commands": [
+        { "name": "scan", "request": { "scopeId": "SCOPE-REGION-A", "locationId": "LOC-RACK-A", "barcodeRaw": "SYN-001" } },
+        { "name": "adjustCount", "request": { "scopeId": "SCOPE-CATEGORY-SHOES", "locationId": null, "action": "set-total", "quantity": 2 } }
+      ],
+      "expected": {
+        "availableScopesReturned": true,
+        "coverageByLocationReturned": true,
+        "scopeIds": ["SCOPE-REGION-A", "SCOPE-CATEGORY-SHOES"],
+        "locationIds": ["LOC-RACK-A", "LOC-RACK-B"],
+        "scopeAndLocationIdsAreDisjoint": true,
+        "nullLocationIsExplicitOnUnassignedCount": true
+      }
+    },
+    {
+      "id": "business-movement-carries-scope-location-and-endpoints",
+      "movementRequest": {
+        "scopeId": "SCOPE-REGION-A",
+        "locationId": "LOC-RACK-A",
+        "sourceLocationId": "LOC-RACK-A",
+        "targetLocationId": null,
+        "movementType": "other",
+        "quantity": 1
+      },
+      "expected": {
+        "scopeAndLocationAreSeparate": true,
+        "sourceAndTargetFieldsPresent": true,
+        "targetMayBeUnknown": true,
+        "movementEffect": "not-specified-pending-business-rule"
+      }
+    },
+    {
+      "id": "finish-round-without-physical-scope-confirmation-does-not-sync",
+      "finishRoundRequest": { "roundId": "ROUND-SYN-001", "confirmedScopeIds": [], "confirmed": true },
+      "sku": {
+        "productId": "SKU-NO-SCOPE-CONFIRMATION",
+        "inConfirmedPhysicalScope": false,
+        "physicalScopeConfirmed": false,
+        "pendingReview": false,
+        "knownLocations": [
+          { "locationId": "LOC-RACK-A", "coverageState": "complete", "physicalUnits": 2 }
+        ]
+      },
+      "previousActualPhysicalUnits": 4,
+      "expected": { "finishAccepted": false, "syncAllowed": false, "preservePreviousActualPhysicalUnits": 4 }
+    },
+    {
+      "id": "finish-sync-matrix-requires-confirmed-scope-full-locations-and-no-sku-pending",
+      "finishRoundRequest": { "roundId": "ROUND-SYN-001", "confirmedScopeIds": ["SCOPE-REGION-A"], "confirmed": true },
+      "confirmedPhysicalLocations": ["LOC-RACK-A", "LOC-RACK-B"],
+      "skus": [
+        {
+          "productId": "SKU-ELIGIBLE",
+          "inConfirmedPhysicalScope": true,
+          "physicalScopeConfirmed": true,
+          "pendingReview": false,
+          "knownLocations": [
+            { "locationId": "LOC-RACK-A", "coverageState": "complete", "physicalUnits": 2 },
+            { "locationId": "LOC-RACK-B", "coverageState": "complete", "physicalUnits": 3 }
+          ],
+          "previousActualPhysicalUnits": 9,
+          "expectedSync": "sync",
+          "expectedActualPhysicalUnits": 5
+        },
+        {
+          "productId": "SKU-LOCATION-B-UNCOVERED",
+          "inConfirmedPhysicalScope": true,
+          "physicalScopeConfirmed": true,
+          "pendingReview": false,
+          "knownLocations": [
+            { "locationId": "LOC-RACK-A", "coverageState": "complete", "physicalUnits": 2 },
+            { "locationId": "LOC-RACK-B", "coverageState": "unseen", "physicalUnits": null }
+          ],
+          "previousActualPhysicalUnits": 6,
+          "expectedSync": "preserve",
+          "expectedActualPhysicalUnits": 6
+        },
+        {
+          "productId": "SKU-HAS-PENDING",
+          "inConfirmedPhysicalScope": true,
+          "physicalScopeConfirmed": true,
+          "pendingReview": true,
+          "knownLocations": [
+            { "locationId": "LOC-RACK-A", "coverageState": "complete", "physicalUnits": 2 },
+            { "locationId": "LOC-RACK-B", "coverageState": "complete", "physicalUnits": 3 }
+          ],
+          "previousActualPhysicalUnits": 8,
+          "expectedSync": "preserve",
+          "expectedActualPhysicalUnits": 8
+        },
+        {
+          "productId": "SKU-PHYSICAL-SCOPE-UNCONFIRMED",
+          "inConfirmedPhysicalScope": true,
+          "physicalScopeConfirmed": false,
+          "pendingReview": false,
+          "knownLocations": [
+            { "locationId": "LOC-RACK-A", "coverageState": "complete", "physicalUnits": 1 },
+            { "locationId": "LOC-RACK-B", "coverageState": "complete", "physicalUnits": 1 }
+          ],
+          "previousActualPhysicalUnits": 7,
+          "expectedSync": "preserve",
+          "expectedActualPhysicalUnits": 7
+        },
+        {
+          "productId": "SKU-OUTSIDE-CONFIRMED-SCOPE",
+          "inConfirmedPhysicalScope": false,
+          "physicalScopeConfirmed": false,
+          "pendingReview": false,
+          "knownLocations": [
+            { "locationId": "LOC-RACK-C", "coverageState": "complete", "physicalUnits": 4 }
+          ],
+          "previousActualPhysicalUnits": 4,
+          "expectedSync": "preserve",
+          "expectedActualPhysicalUnits": 4
+        }
+      ],
+      "expected": {
+        "roundFinishAccepted": true,
+        "syncedProductIds": ["SKU-ELIGIBLE"],
+        "preservedProductIds": ["SKU-LOCATION-B-UNCOVERED", "SKU-HAS-PENDING", "SKU-PHYSICAL-SCOPE-UNCONFIRMED", "SKU-OUTSIDE-CONFIRMED-SCOPE"]
+      }
+    },
+    {
+      "id": "unknown-and-unassigned-location-do-not-fake-complete-coverage",
+      "finishRoundRequest": { "roundId": "ROUND-SYN-001", "confirmedScopeIds": ["SCOPE-REGION-A"], "confirmed": true },
+      "skus": [
+        {
+          "productId": "SKU-UNKNOWN-LOCATION",
+          "inConfirmedPhysicalScope": true,
+          "physicalScopeConfirmed": false,
+          "pendingReview": true,
+          "knownLocations": [
+            { "locationId": "LOC-RACK-A", "coverageState": "complete", "physicalUnits": 2 },
+            { "locationId": null, "locationKnown": false, "isUnassigned": false, "coverageState": "unseen", "physicalUnits": null }
+          ],
+          "previousActualPhysicalUnits": 5,
+          "expectedSync": "preserve",
+          "expectedCoverage": "needs_review",
+          "expectedActualPhysicalUnits": 5
+        },
+        {
+          "productId": "SKU-UNASSIGNED-LOCATION",
+          "inConfirmedPhysicalScope": true,
+          "physicalScopeConfirmed": false,
+          "pendingReview": true,
+          "knownLocations": [
+            { "locationId": null, "locationKnown": true, "isUnassigned": true, "coverageState": "partial", "physicalUnits": 2 }
+          ],
+          "previousActualPhysicalUnits": 3,
+          "expectedSync": "preserve",
+          "expectedCoverage": "partial",
+          "expectedActualPhysicalUnits": 3
+        }
+      ],
+      "expected": {
+        "unknownLocationCountsAsComplete": false,
+        "unassignedLocationCountsAsComplete": false,
+        "syncedProductIds": [],
+        "preservedProductIds": ["SKU-UNKNOWN-LOCATION", "SKU-UNASSIGNED-LOCATION"]
+      }
+    },
+    {
+      "id": "transfer-location-conserves-stock-and-invalidates-round-coverage",
+      "operation": "transferLocation",
+      "request": {
+        "requestId": "REQ-TRANSFER-SYN-001",
+        "expectedRevision": 12,
+        "productId": "SKU-TRANSFER-SYN-001",
+        "fromLocationId": "LOC-RACK-A",
+        "toLocationId": "LOC-RACK-B",
+        "physicalQtyUnits": 2,
+        "roundId": "ROUND-SYN-001",
+        "scopeId": "SCOPE-REGION-A"
+      },
+      "before": {
+        "sourcePhysicalUnits": 7,
+        "targetPhysicalUnits": 1,
+        "wholeStorePhysicalUnits": 8,
+        "expectedInventoryUnits": 10,
+        "coverageByLocation": { "LOC-RACK-A": "complete", "LOC-RACK-B": "complete" },
+        "reviewStatus": "reviewed"
+      },
+      "after": {
+        "sourcePhysicalUnits": 5,
+        "targetPhysicalUnits": 3,
+        "wholeStorePhysicalUnits": 8,
+        "expectedInventoryUnits": 10,
+        "coverageByLocation": { "LOC-RACK-A": "needs_review", "LOC-RACK-B": "needs_review" },
+        "reviewStatus": "invalidated"
+      },
+      "expected": {
+        "requestIdRequired": true,
+        "expectedRevisionRequired": true,
+        "separateFromBusinessEvents": true,
+        "createsBusinessEvent": false,
+        "sourceAndTargetQuantityConserved": true,
+        "wholeStorePhysicalUnchanged": true,
+        "expectedInventoryUnchanged": true,
+        "relatedCoverageInvalidated": true,
+        "reviewPending": true
+      }
+    }
+  ]
+}

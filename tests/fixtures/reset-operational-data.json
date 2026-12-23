@@ -1,0 +1,142 @@
+{
+  "fixture": "synthetic-reset-operational-data-v1",
+  "command": "resetOperationalData",
+  "environment": "isolated-memory-only",
+  "request": {
+    "requestId": "REQ-RESET-SYN-001",
+    "expectedRevision": 12,
+    "confirmed": true
+  },
+  "clearedCollections": [
+    "historicalArchives",
+    "testRounds",
+    "scanEvents",
+    "countCorrectionEvents",
+    "holdEvents",
+    "businessEvents",
+    "scenePositionMappings"
+  ],
+  "preservedCollections": [
+    "actualInventory",
+    "currentLedger",
+    "frozenLedger",
+    "productIdentityKeys",
+    "locations",
+    "sceneReferences",
+    "sceneAssets"
+  ],
+  "before": {
+    "historicalArchives": [
+      { "archiveId": "ARCHIVE-SYN-001", "roundId": "ROUND-SYN-001", "snapshotImmutable": true },
+      { "archiveId": "ARCHIVE-SYN-002", "roundId": "ROUND-SYN-002", "snapshotImmutable": true }
+    ],
+    "testRounds": [
+      { "roundId": "ROUND-SYN-001", "state": "completed" },
+      { "roundId": "ROUND-SYN-002", "state": "open" }
+    ],
+    "scanEvents": [
+      { "eventId": "SCAN-SYN-001", "roundId": "ROUND-SYN-002", "productId": "P-SYN-001", "quantity": 1 }
+    ],
+    "countCorrectionEvents": [
+      { "eventId": "CORRECTION-SYN-001", "roundId": "ROUND-SYN-002", "productId": "P-SYN-001", "quantity": 2 }
+    ],
+    "holdEvents": [
+      { "eventId": "HOLD-SYN-001", "roundId": "ROUND-SYN-002", "productId": "P-SYN-001", "quantity": 1 }
+    ],
+    "businessEvents": [
+      { "eventId": "BUSINESS-SYN-001", "roundId": "ROUND-SYN-002", "productId": "P-SYN-001", "movementType": "sale", "quantity": 1 }
+    ],
+    "scenePositionMappings": [
+      { "productId": "P-SYN-001", "locationId": "LOC-SYN-A", "zoneId": "racket", "x": 120, "y": 48 },
+      { "productId": "P-SYN-002", "locationId": "LOC-SYN-B", "zoneId": "shoes", "x": 220, "y": 48 }
+    ],
+    "actualInventory": {
+      "P-SYN-001": { "physicalQtyUnits": 7, "locationBalances": { "LOC-SYN-A": 7 } },
+      "P-SYN-002": { "physicalQtyUnits": 4, "locationBalances": { "LOC-SYN-B": 4 } }
+    },
+    "currentLedger": {
+      "snapshotId": "LEDGER-CURRENT-SYN",
+      "items": [
+        { "productId": "P-SYN-001", "bookQtyMilli": 6000 },
+        { "productId": "P-SYN-002", "bookQtyMilli": 4000 }
+      ]
+    },
+    "frozenLedger": {
+      "snapshotId": "LEDGER-FROZEN-SYN",
+      "roundId": "ROUND-FROZEN-SYN",
+      "items": [
+        { "productId": "P-SYN-001", "bookQtyMilli": 6500 },
+        { "productId": "P-SYN-002", "bookQtyMilli": 4500 }
+      ]
+    },
+    "productIdentityKeys": [
+      { "productId": "P-SYN-001", "barcode": "TEST-BARCODE-001", "skuCode": "TEST-SKU-001" },
+      { "productId": "P-SYN-002", "barcode": "TEST-BARCODE-002", "skuCode": "TEST-SKU-002" }
+    ],
+    "locations": [
+      { "locationId": "LOC-SYN-A", "name": "Synthetic shelf A" },
+      { "locationId": "LOC-SYN-B", "name": "Synthetic shelf B" }
+    ],
+    "sceneReferences": [
+      { "sceneRefId": "SCENE-REF-FLOOR-SYN", "assetId": "SCENE-FLOORPLAN-SYN" },
+      { "sceneRefId": "SCENE-REF-RACKS-SYN", "assetId": "SCENE-RACKS-SYN" }
+    ],
+    "sceneAssets": [
+      { "assetId": "SCENE-FLOORPLAN-SYN", "kind": "floorplan" },
+      { "assetId": "SCENE-RACKS-SYN", "kind": "shelf-art" }
+    ]
+  },
+  "expectedAfter": {
+    "historicalArchives": [],
+    "testRounds": [],
+    "scanEvents": [],
+    "countCorrectionEvents": [],
+    "holdEvents": [],
+    "businessEvents": [],
+    "scenePositionMappings": [],
+    "actualInventory": {
+      "P-SYN-001": { "physicalQtyUnits": 7, "locationBalances": { "LOC-SYN-A": 7 } },
+      "P-SYN-002": { "physicalQtyUnits": 4, "locationBalances": { "LOC-SYN-B": 4 } }
+    },
+    "currentLedger": {
+      "snapshotId": "LEDGER-CURRENT-SYN",
+      "items": [
+        { "productId": "P-SYN-001", "bookQtyMilli": 6000 },
+        { "productId": "P-SYN-002", "bookQtyMilli": 4000 }
+      ]
+    },
+    "frozenLedger": {
+      "snapshotId": "LEDGER-FROZEN-SYN",
+      "roundId": "ROUND-FROZEN-SYN",
+      "items": [
+        { "productId": "P-SYN-001", "bookQtyMilli": 6500 },
+        { "productId": "P-SYN-002", "bookQtyMilli": 4500 }
+      ]
+    },
+    "productIdentityKeys": [
+      { "productId": "P-SYN-001", "barcode": "TEST-BARCODE-001", "skuCode": "TEST-SKU-001" },
+      { "productId": "P-SYN-002", "barcode": "TEST-BARCODE-002", "skuCode": "TEST-SKU-002" }
+    ],
+    "locations": [
+      { "locationId": "LOC-SYN-A", "name": "Synthetic shelf A" },
+      { "locationId": "LOC-SYN-B", "name": "Synthetic shelf B" }
+    ],
+    "sceneReferences": [
+      { "sceneRefId": "SCENE-REF-FLOOR-SYN", "assetId": "SCENE-FLOORPLAN-SYN" },
+      { "sceneRefId": "SCENE-REF-RACKS-SYN", "assetId": "SCENE-RACKS-SYN" }
+    ],
+    "sceneAssets": [
+      { "assetId": "SCENE-FLOORPLAN-SYN", "kind": "floorplan" },
+      { "assetId": "SCENE-RACKS-SYN", "kind": "shelf-art" }
+    ]
+  },
+  "expectedRemovedCounts": {
+    "historicalArchives": 2,
+    "testRounds": 2,
+    "scanEvents": 1,
+    "countCorrectionEvents": 1,
+    "holdEvents": 1,
+    "businessEvents": 1,
+    "scenePositionMappings": 2
+  }
+}

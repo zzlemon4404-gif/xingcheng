@@ -1,0 +1,28 @@
+{
+  "fixture": "synthetic-operational-path-separation-v1",
+  "isolated": true,
+  "paths": {
+    "finishRound": {
+      "command": "finishRound",
+      "fixture": "finish-round-retention.json",
+      "purpose": "freeze-six-page-round-snapshot-and-sync-qualified-actual-inventory"
+    },
+    "deleteArchive": {
+      "command": "deleteArchive",
+      "fixture": "delete-archive.json",
+      "purpose": "remove-one-history-record-without-stock-or-ledger-rollback"
+    },
+    "resetOperationalData": {
+      "command": "resetOperationalData",
+      "fixture": "reset-operational-data.json",
+      "purpose": "clear-operational-events-and-scene-mappings-while-preserving-stock-ledgers-identity-and-art"
+    },
+    "exportReport": {
+      "command": "exportReport",
+      "fixture": "stock-location-export.json",
+      "purpose": "export-stock-by-location-null-unassigned-or-omitted-all"
+    }
+  },
+  "noSharedMutationFixture": true,
+  "realDatabaseAllowed": false
+}

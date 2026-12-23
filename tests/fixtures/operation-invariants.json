@@ -1,0 +1,132 @@
+{
+  "fixture": "synthetic-confirmed-operation-invariants-v1",
+  "cases": [
+    {
+      "id": "commit-ledger-starts-a-new-round",
+      "command": "commitLedger",
+      "request": { "requestId": "REQ-COMMIT-SYN-001", "expectedRevision": 4, "previewToken": "PREVIEW-SYN-001" },
+      "expected": {
+        "createsNewRound": true,
+        "previousRoundRemainsImmutable": true
+      }
+    },
+    {
+      "id": "pause-and-resume-only-unfinished-rounds",
+      "transitions": [
+        { "from": "open", "command": "pauseRound", "outcome": "paused" },
+        { "from": "paused", "command": "resumeRound", "outcome": "open" },
+        { "from": "completed", "command": "pauseRound", "outcome": "reject" },
+        { "from": "completed", "command": "resumeRound", "outcome": "reject" },
+        { "from": "voided", "command": "pauseRound", "outcome": "reject" },
+        { "from": "voided", "command": "resumeRound", "outcome": "reject" }
+      ]
+    },
+    {
+      "id": "void-only-unfinished-with-reason-and-audit",
+      "command": "voidRound",
+      "request": { "requestId": "REQ-VOID-SYN-001", "expectedRevision": 4, "roundId": "ROUND-SYN-001", "reason": "synthetic cancellation reason" },
+      "expected": {
+        "allowedSourceStates": ["open", "paused"],
+        "reasonRequired": true,
+        "auditRecordRequired": true,
+        "completedRoundCanBeVoided": false,
+        "archivedRoundCanBeReopened": false,
+        "archivedRoundCanBeEdited": false
+      }
+    },
+    {
+      "id": "resolve-unmatched-changes-identity-only",
+      "command": "resolveUnmatched",
+      "originalScanBefore": {
+        "eventId": "SCAN-SYN-001",
+        "barcodeRaw": "UNKNOWN-SYN-01",
+        "physicalQtyUnits": 1,
+        "scopeId": "SCOPE-REGION-A",
+        "locationId": "LOC-RACK-A",
+        "occurredAt": "2026-12-22T10:00:00.000Z"
+      },
+      "originalScanAfter": {
+        "eventId": "SCAN-SYN-001",
+        "barcodeRaw": "UNKNOWN-SYN-01",
+        "physicalQtyUnits": 1,
+        "scopeId": "SCOPE-REGION-A",
+        "locationId": "LOC-RACK-A",
+        "occurredAt": "2026-12-22T10:00:00.000Z"
+      },
+      "identityMappingAfter": { "productId": "SKU-SYN-001" },
+      "expected": {
+        "onlyIdentityMappingChanges": true,
+        "originalScanEventPreserved": true,
+        "originalScanQuantityPreserved": true,
+        "duplicateScanEventCreated": false
+      }
+    },
+    {
+      "id": "manual-inventory-adjustment-is-an-independent-posting",
+      "command": "adjustInventoryBalance",
+      "request": {
+        "requestId": "REQ-BALANCE-SYN-001",
+        "expectedRevision": 9,
+        "productId": "SKU-SYN-001",
+        "locationId": "LOC-RACK-A",
+        "deltaUnits": -2,
+        "reason": "synthetic correction"
+      },
+      "before": {
+        "longTermInventoryUnits": 13,
+        "activeRoundFrozenExpectedUnits": 8,
+        "historicalSnapshotActualUnits": 7
+      },
+      "after": {
+        "longTermInventoryUnits": 11,
+        "activeRoundFrozenExpectedUnits": 8,
+        "historicalSnapshotActualUnits": 7
+      },
+      "expected": {
+        "appendsIndependentPosting": true,
+        "activeRoundSnapshotUnchanged": true,
+        "historicalSnapshotUnchanged": true
+      }
+    },
+    {
+      "id": "difference-annotation-and-review-are-fingerprint-bound",
+      "command": "reviewItem",
+      "request": {
+        "requestId": "REQ-REVIEW-SYN-001",
+        "expectedRevision": 12,
+        "roundId": "ROUND-SYN-001",
+        "productId": "SKU-SYN-001",
+        "status": "approved",
+        "reviewFingerprint": "FP-SYN-BEFORE",
+        "mark": "synthetic-difference-note",
+        "tags": ["synthetic-tag"]
+      },
+      "evidenceFingerprintBefore": "FP-SYN-BEFORE",
+      "evidenceFingerprintAfter": "FP-SYN-AFTER",
+      "expectedAfterEvidenceChanges": {
+        "reviewStatus": "stale",
+        "approvalStillCurrent": false,
+        "syncAllowed": false
+      }
+    },
+    {
+      "id": "historical-summary-exports-immutable-snapshot-without-stock-write",
+      "command": "exportReport",
+      "request": {
+        "requestId": "REQ-EXPORT-SYN-001",
+        "expectedRevision": 15,
+        "kind": "round-summary",
+        "roundId": "ROUND-ARCHIVED-SYN-001",
+        "confirmed": true
+      },
+      "sourceSnapshot": { "snapshotId": "SNAPSHOT-SYN-001", "immutable": true },
+      "currentInventoryUnitsBefore": 11,
+      "currentInventoryUnitsAfter": 11,
+      "expected": {
+        "readsArchivedSnapshot": true,
+        "inventoryWrites": 0,
+        "currentInventoryUnchanged": true
+      }
+    }
+  ]
+}
