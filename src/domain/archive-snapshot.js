@@ -1,6 +1,7 @@
 'use strict';
 
 const Inventory = require('./inventory');
+const ScanFlow = require('./scan-flow');
 const { liveInventoryReadModel } = require('./live-inventory');
 const { CommandError } = require('../main/errors');
 
@@ -301,6 +302,9 @@ function pageSnapshotsFor(db, snapshotRound, productSnapshots) {
     }));
     page.rows = structuredClone(frozenRows);
     if (view === 'ledger') page.ledgerItems = structuredClone(snapshotRound.ledgerItems);
+    if (view === 'scan') {
+      ScanFlow.decorateScanModel(page, db, snapshotRound, {});
+    }
     if (view === 'inventory' || view === 'records') {
       page.previousActualInventory = structuredClone(snapshotRound.previousActualInventory || {});
       page.postFinishActualInventory = structuredClone(snapshotRound.postFinishActualInventory || {});

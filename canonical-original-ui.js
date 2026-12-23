@@ -46,6 +46,13 @@
   let selectedArchiveId = '';
   let selectedArchiveModel = null;
   let selectedArchiveRound = null;
+  let selectedArchiveReconcile = null;
+  let recordsQuery = '';
+  let recordsStatusFilter = '';
+  let recordsDateFrom = '';
+  let recordsDateTo = '';
+  let recordsDetailTab = 'ledger';
+  let recordsReopenTarget = '';
   let reconciliationStarted = false;
   let reconciliationFrameReady = false;
   let reconcileSuppressRefreshUntil = 0;
@@ -725,12 +732,19 @@
       const round = await roundData(selectedArchiveId);
       selectedArchiveModel = round?.archiveSnapshot?.pageSnapshots?.records || null;
       selectedArchiveRound = round;
+      selectedArchiveReconcile = null;
+      try {
+        const response = await window.shishu.readModel({ view:'reconcile', roundId:selectedArchiveId });
+        if (Number.isSafeInteger(response?.revision)) revision = Math.max(revision, response.revision);
+        if (response?.ok) selectedArchiveReconcile = response.data;
+      } catch (error) { selectedArchiveReconcile = null; }
       if (!selectedArchiveModel || !round?.archiveSnapshot?.events) {
         feedback('历史冻结详情不可用：readRound 缺少 archiveSnapshot.pageSnapshots.records 或 archiveSnapshot.events。', true);
       }
     } catch (error) {
       selectedArchiveModel = null;
       selectedArchiveRound = null;
+      selectedArchiveReconcile = null;
       feedback(`历史快照读取失败：${error.message}`, true);
     }
   }
@@ -738,30 +752,186 @@
     selectedArchiveId = archiveId;
     selectedArchiveModel = null;
     selectedArchiveRound = null;
+    selectedArchiveReconcile = null;
+    recordsDetailTab = 'ledger';
     try {
       await refreshSelectedArchiveIfNeeded();
       renderRecords();
     } catch (error) { feedback(`历史读取失败：${error.message}`, true); }
   }
+  async function exportRecordsWorkbook(roundId) {
+    if (!roundId) return;
+    const result = await mutate('exportReport', { kind:'round-workbook', roundId, confirmed:true,
+      scope:{ template:'records-six' } }, '已导出轮次工作簿（六表）。');
+    if (result?.fileName) feedback(`已导出：${result.fileName}`);
+  }
+  function recordsRow(roundId) {
+    return (models.records?.rounds || []).find(item => String(item.roundId) === String(roundId)) || null;
+  }
+  function recordsMoneyCell(cents, amountState) {
+    if (cents == null) return amountState && amountState !== 'known' ? '待补价' : '—';
+    const suffix = amountState && amountState !== 'known' ? ' <small class="muted">含待补价项</small>' : '';
+    return `${esc(money(cents))}${suffix}`;
+  }
+  function recordsLedgerTabHtml() {
+    const archive = selectedArchiveRound?.archiveSnapshot;
+    const page = archive?.pageSnapshots?.ledger;
+    if (!page) return '<p class="callout" role="status">该归档缺少账面库存冻结快照。</p>';
+    const profiles = new Map((archive.productSnapshots || []).map(item => [item.productId, item]));
+    const products = page.products || [];
+    const rows = products.map((product, index) => {
+      const ledger = page.ledgerItems?.[product.productId] || {};
+      const profile = product.productAttributes || profiles.get(product.productId) || {};
+      const meta = profile.metadata || {};
+      const kind = product.productKind;
+      const goodsType = product.goodsType || meta.goodsType || (kind === 'service' ? '服务' : '—');
+      const attribute = product.attribute || meta.attribute || (kind === 'service' ? '服务' : kind === 'unknown' ? '其他' : '实物');
+      const memberCents = meta.memberPriceDecimal != null
+        ? Math.round(Number(meta.memberPriceDecimal) * 100) : null;
+      return `<tr><td class="stock-check">${int(index + 1)}</td><td class="code">${esc(product.barcode || '—')}</td><td class="code">${esc(product.skuCode || ledger.skuCode || '—')}</td><td class="stock-name">${esc(product.productName || '未命名商品')}</td><td title="${esc(product.categoryPath || '')}">${esc(product.categoryPath || product.categoryName || ledger.sourceCategory || '未填品类')}</td><td>${esc(goodsType || '—')}</td><td>${esc(attribute || '—')}</td><td class="num">${milli(product.ledgerQtyMilli)}</td><td class="num">${product.retailPriceCents == null ? '—' : esc(money(product.retailPriceCents))}</td><td class="num">${memberCents == null ? '—' : esc(money(memberCents))}</td><td class="num">${product.costPriceCents == null ? '—' : esc(money(product.costPriceCents))}</td><td>${esc(meta.note || '')}</td></tr>`;
+    }).join('');
+    const columns = ['序号','条码','款号','品名','品类','商品类型','属性','账面数量','零售价','会员价','进货价','备注'];
+    return `<section class="ledger-review"><h2>账面库存 · 冻结快照（只读）</h2><p class="muted">复用 04 账面库存的 12 列表格呈现；数据来自结轮归档，不读取当前主档或后续授权修改。共 ${int(products.length)} 行。</p><div class="table-wrap stock-table ledger-table"><table><thead><tr>${columns.map(col => `<th${['账面数量','零售价','会员价','进货价'].includes(col) ? ' class="num"' : ''}>${col}</th>`).join('')}</tr></thead><tbody>${rows || '<tr><td colspan="12" class="empty">冻结账面库存为空。</td></tr>'}</tbody></table></div></section>`;
+  }
+  function recordsScanTabHtml() {
+    const archive = selectedArchiveRound?.archiveSnapshot;
+    const page = archive?.pageSnapshots?.scan;
+    if (!page) return '<p class="callout" role="status">该归档缺少扫码记录冻结快照。</p>';
+    let entries = Array.isArray(page.scanFlow) ? page.scanFlow.slice() : null;
+    let summary = page.scanSummary || null;
+    if (!entries) {
+      const names = new Map((archive.productSnapshots || []).map(item => [item.productId, item]));
+      const events = (archive.events?.countEvents || []).slice().sort((a, b) => String(a.recordedAt || a.occurredAt || '').localeCompare(String(b.recordedAt || b.occurredAt || '')));
+      entries = events.map((event, index) => {
+        const product = names.get(event.productId) || {};
+        return {
+          seq: index + 1, barcodeRaw: event.barcodeRaw || event.barcode_raw || '', skuCode: product.skuCode || '—',
+          productName: product.productName || '—', categoryPath: product.metadata?.categoryPath || '',
+          bookQtyMilli: null, quantity: event.physicalQtyUnits ?? event.quantityUnits ?? 0, cumulativeQty: '',
+          differenceQtyMilli: null, retailPriceCents: null, costPriceCents: null,
+          status: event.eventType || event.event_type || '', note: '', occurredAt: event.occurredAt || event.occurred_at || ''
+        };
+      }).reverse();
+      summary = { scanCount: entries.filter(entry => entry.status !== 'reverse').length, physicalUnits: entries.reduce((sum, entry) => sum + (entry.status !== 'reverse' ? Number(entry.quantity || 0) : 0), 0) };
+    }
+    const columns = ['序号','条码','款号','品名','品类','账面数量','本次数量','同码累计','当前差异','零售价','进货价','状态','备注','时间','操作'];
+    const rows = entries.map(entry => {
+      const deleted = Boolean(entry.deletedAt);
+      return `<tr><td>${int(entry.seq)}</td><td class="code">${esc(entry.barcodeRaw || '—')}</td><td class="code">${esc(entry.skuCode || '—')}</td><td class="stock-name">${esc(entry.productName || '—')}</td><td>${esc(entry.categoryPath || '未分类')}</td><td class="num">${milli(entry.bookQtyMilli)}</td><td class="num">${int(entry.quantity)}</td><td class="num">${entry.cumulativeQty === '' ? '—' : int(entry.cumulativeQty)}</td><td class="num">${entry.differenceQtyMilli == null ? '—' : milli(entry.differenceQtyMilli)}</td><td class="num">${entry.retailPriceCents == null ? '—' : esc(money(entry.retailPriceCents))}</td><td class="num">${entry.costPriceCents == null ? '—' : esc(money(entry.costPriceCents))}</td><td>${esc(entry.status || (deleted ? '已删除' : ''))}${deleted ? ' <small class="muted">已删除</small>' : ''}</td><td>${esc(entry.note || '')}</td><td>${esc(time(entry.occurredAt))}</td><td><span class="muted">只读</span></td></tr>`;
+    }).join('');
+    const summaryText = summary ? `扫码次数 ${int(summary.scanCount)} · 扫码件数 ${int(summary.physicalUnits)}${summary.deletedCount ? ` · 已删除 ${int(summary.deletedCount)} 条` : ''}` : '冻结摘要未提供';
+    return `<section class="ledger-review"><h2>扫码记录 · 冻结快照（只读）</h2><p class="muted">复用 03 扫码录入的 15 列流水表呈现（操作列只读）；共 ${int(entries.length)} 条，${esc(summaryText)}。不从当前扫码表重算。</p><div class="table-wrap"><table class="scan-table scan-flow-table"><thead><tr>${columns.map(col => `<th${['账面数量','本次数量','同码累计','当前差异','零售价','进货价'].includes(col) ? ' class="num"' : ''}>${col}</th>`).join('')}</tr></thead><tbody>${rows || '<tr><td colspan="15" class="empty">冻结扫码记录为空。</td></tr>'}</tbody></table></div></section>`;
+  }
+  function reconcileRowsFromArchive() {
+    const source = selectedArchiveReconcile || selectedArchiveRound?.archiveSnapshot?.pageSnapshots?.reconcile || {};
+    return { source, rows: Array.isArray(source.products) ? source.products : [] };
+  }
+  function reconcileRowCells(row) {
+    const qty = (value, empty = '—') => value == null ? empty : milli(value);
+    const moneyCell = cents => cents == null ? '—' : esc(money(cents));
+    const mark = [row.mark, ...(Array.isArray(row.tags) ? row.tags : [])].filter(Boolean).join('、');
+    const checked = row.isReviewed ? '已核对' : row.requiresReview ? '待核对' : '无需核对';
+    return `<tr><td>${int(row.rowNumber)}</td><td class="code">${esc(row.barcode || '—')}</td><td class="code">${esc(row.skuCode || '—')}</td><td class="stock-name">${esc(row.productName || '—')}</td><td title="${esc(row.categoryPath || '')}">${esc(row.categoryPath || [row.categoryLevel1, row.categoryLevel2].filter(Boolean).join(' / ') || '未分类')}</td><td class="num">${qty(row.displayBookQtyMilli ?? row.bookQtyMilli)}</td><td class="num">${row.physicalQtyUnits == null ? '未核实' : int(row.physicalQtyUnits)}</td><td class="num">${qty(row.differenceQtyMilli, '未核实')}</td><td class="num">${moneyCell(row.retailPriceCents)}</td><td class="num">${moneyCell(row.retailDifferenceCents)}</td><td class="num">${moneyCell(row.costPriceCents)}</td><td class="num">${moneyCell(row.costDifferenceCents)}</td><td>${esc(row.status || '—')}</td><td>${esc(row.processingHint || '—')}</td><td>${esc(mark || '—')}</td><td>${esc(row.note || '')}</td><td>${esc(checked)}</td></tr>`;
+  }
+  function recordsReconcileTabHtml() {
+    const { source, rows } = reconcileRowsFromArchive();
+    const columns = source.columns || ['序号','条码','款号','品名','品类','账面数量','实盘数量','差异','零售价','差异金额','进货价','差异成本','状态','处理提示','异常标注','备注','核对'];
+    const body = rows.map(reconcileRowCells).join('');
+    return `<section class="ledger-review"><h2>差异明细 · 冻结快照（只读）</h2><p class="muted">复用 05 差异对账的 17 列明细只读呈现；数据来自结轮冻结的 reconcileSnapshot，不读取当前审核/备注/实盘变化。共 ${int(rows.length)} 行。</p><div class="table-wrap"><table class="records-reconcile-table"><thead><tr>${columns.map(col => `<th${['账面数量','实盘数量','差异','零售价','差异金额','进货价','差异成本'].includes(col) ? ' class="num"' : ''}>${esc(col)}</th>`).join('')}</tr></thead><tbody>${body || '<tr><td colspan="17" class="empty">冻结差异明细为空。</td></tr>'}</tbody></table></div></section>`;
+  }
+  function recordsSummaryTabHtml() {
+    const { source } = reconcileRowsFromArchive();
+    const summary = source.reconcileSummary || selectedArchiveReconcile?.reconcileSummary || null;
+    if (!summary) return '<p class="callout" role="status">该归档未包含冻结的差异汇总数据（reconcileSummary），无法展示分类汇总；请查看差异明细冻结快照。</p>';
+    const units = value => value == null ? '—' : Number(value).toLocaleString('zh-CN', { maximumFractionDigits:3 });
+    const amountText = (cents, pending) => cents == null ? '—' : `${esc(money(cents))}${pending ? ` <small class="muted">待补价 ${int(pending)} 项</small>` : ''}`;
+    const summaryRow = (label, row) => `<tr><td><strong>${esc(label)}</strong></td><td class="num">${int(row.skuCount)}</td><td class="num">${units(row.bookUnits)}</td><td class="num">${units(row.physicalUnits)}</td><td class="num">${units(row.differenceUnits)}</td><td class="num">${amountText(row.retailDifferenceCents, row.retailPendingCount)}</td><td class="num">${amountText(row.costDifferenceCents, row.costPendingCount)}</td></tr>`;
+    const totals = summary.totals || summary.totalRow || {};
+    const categoryRows = (summary.rows || []).map(row => `<tr><td>${esc(row.categoryLabel)}</td><td class="num">${int(row.skuCount)}</td><td class="num">${units(row.bookUnits)}</td><td class="num">${units(row.physicalUnits)}</td><td class="num">${units(row.differenceUnits)}</td><td class="num">${amountText(row.retailDifferenceCents, row.retailPendingCount)}</td><td class="num">${amountText(row.costDifferenceCents, row.costPendingCount)}</td></tr>`).join('');
+    const gain = summary.gainLoss?.gain, loss = summary.gainLoss?.loss;
+    return `<section class="ledger-review"><h2>差异汇总 · 冻结快照（只读）</h2><p class="muted">口径：${esc(summary.scopeLabel || '整轮实物')}；服务/未知属性项单独列示，不混入普通盘盈盘亏。</p><div class="table-wrap"><table class="records-summary-table"><thead><tr><th>汇总</th><th class="num">SKU 数</th><th class="num">账面件数</th><th class="num">实盘件数</th><th class="num">差异件数</th><th class="num">零售差异金额</th><th class="num">进货差异成本</th></tr></thead><tbody>${summaryRow('合计', totals)}${gain ? summaryRow('盘盈合计', gain) : ''}${loss ? summaryRow('盘亏合计', loss) : ''}</tbody></table></div><h3>分类汇总</h3><div class="table-wrap"><table class="records-summary-table"><thead><tr><th>分类</th><th class="num">SKU 数</th><th class="num">账面件数</th><th class="num">实盘件数</th><th class="num">差异件数</th><th class="num">零售差异金额</th><th class="num">进货差异成本</th></tr></thead><tbody>${categoryRows || '<tr><td colspan="7" class="empty">无分类汇总行。</td></tr>'}</tbody></table></div><h3>待处理 / 排除项</h3><div class="table-wrap"><table class="records-summary-pending"><thead><tr><th>项目</th><th class="num">SKU 数</th><th>说明</th></tr></thead><tbody><tr><td>漏扫未核实</td><td class="num">${int(summary.unconfirmedMissing?.skuCount)}</td><td>账面 ${units(summary.unconfirmedMissing?.bookUnits)} 件，实盘未核实前不伪造为 0</td></tr><tr><td>陌生商品</td><td class="num">${int(summary.strangers?.skuCount)}</td><td>实盘 ${units(summary.strangers?.physicalUnits)} 件，不混入普通盘盈</td></tr><tr><td>服务 / 排除项</td><td class="num">${int(summary.serviceExcluded?.skuCount)}</td><td>账面 ${units(summary.serviceExcluded?.bookUnits)} 件，不计入实物合计</td></tr><tr><td>属性待确认</td><td class="num">${int(summary.pendingAttribute?.skuCount)}</td><td>需先在商品类型/属性确认后再参与实物差异</td></tr></tbody></table></div></section>`;
+  }
+  function recordsDetailHtml() {
+    const row = recordsRow(selectedArchiveId);
+    const archive = selectedArchiveRound?.archiveSnapshot;
+    if (!row) return '';
+    const tabs = [['ledger','账面库存'],['scan','扫码记录'],['reconcile','差异明细'],['summary','差异汇总']];
+    const content = !archive ? '<p class="callout" role="status">正在读取冻结快照或快照不可用。</p>'
+      : recordsDetailTab === 'ledger' ? recordsLedgerTabHtml()
+        : recordsDetailTab === 'scan' ? recordsScanTabHtml()
+          : recordsDetailTab === 'reconcile' ? recordsReconcileTabHtml()
+            : recordsSummaryTabHtml();
+    return `<div class="records-toolbar"><button type="button" data-action="records-list">← 返回盘点记录列表</button><strong>${esc(row.name)} · 第 ${esc(row.roundId)} 轮 · ${esc(row.date || '')}</strong><span class="muted">已结束 · 历史冻结快照只读</span><span class="records-toolbar-actions"><button type="button" class="primary" data-action="records-export" data-round-id="${esc(row.roundId)}">导出 Excel（六表）</button>${row.canReopen ? `<button type="button" data-action="records-reopen" data-round-id="${esc(row.roundId)}">授权重开</button>` : ''}<button type="button" class="quiet" data-action="delete-archive" data-archive-id="${esc(row.roundId)}" ${archive?.archiveId ? '' : 'disabled'}>移除此条历史</button></span></div><div class="tab-row" role="tablist" aria-label="盘点记录详情标签">${tabs.map(([key,label]) => `<button type="button" role="tab" aria-selected="${recordsDetailTab === key}" aria-pressed="${recordsDetailTab === key}" data-action="records-tab" data-tab="${key}">${label}</button>`).join('')}</div>${content}`;
+  }
+  function recordsReopenDialogHtml() {
+    const row = recordsRow(recordsReopenTarget);
+    if (!row) return '';
+    const perm = models.records?.permission || { unlocked:false, hasPassword:false };
+    const passwordBlock = perm.unlocked
+      ? '<p class="muted">当前已处于管理授权解锁状态，点击确认即重开。</p>'
+      : `<label>管理密码<input name="password" type="password" minlength="4" required placeholder="${perm.hasPassword ? '请输入管理密码完成授权' : '首次授权将设置至少 4 位管理密码'}"></label>`;
+    return `<dialog id="records-reopen-dialog"><form id="records-reopen-form" class="ledger-edit-form"><div class="dialog-head"><h2>授权重开最近一次已结束盘点</h2><button type="button" data-action="records-reopen-close">取消</button></div><p class="muted">即将重开：<strong>${esc(row.name)}</strong>（${esc(row.roundId)}）。仅无活动轮时可重开最近一次已结束盘点；旧版本及其冻结快照保留在记录列表；02 实际库存维持当前值，直到新版本再次结束前不变。</p><input type="hidden" name="roundId" value="${esc(row.roundId)}">${passwordBlock}<div class="actions"><button type="submit" class="primary">确认授权重开</button><button type="button" data-action="records-reopen-close">取消</button></div></form></dialog>`;
+  }
+  async function submitRecordsReopen(event) {
+    event.preventDefault();
+    if (busy) return;
+    const data = new FormData(event.target);
+    const roundId = String(data.get('roundId') || '');
+    const password = String(data.get('password') || '');
+    const row = recordsRow(roundId);
+    if (!row) { feedback('所选盘点记录不存在或已刷新。', true); return; }
+    recordsReopenTarget = '';
+    ledgerCloseDialog('records-reopen-dialog');
+    const perm = models.records?.permission || { unlocked:false, hasPassword:false };
+    if (!perm.unlocked) {
+      if (password.length < 4) { feedback('请输入至少 4 位管理密码完成授权。', true); return; }
+      const unlocked = await mutate('editPermission', { action:'unlock', password }, '已授权解锁。');
+      if (!unlocked) return;
+    }
+    const result = await mutate('reopenRound', { roundId }, `已重开「${row.name}」为新版本（扫码中）；旧版本保留，02 实际库存再次结束前不变。`);
+    if (result) {
+      selectedArchiveId = '';
+      selectedArchiveModel = null;
+      selectedArchiveRound = null;
+      selectedArchiveReconcile = null;
+      renderRecords();
+      feedback(`已重开为「${result.roundName || result.name}」（${result.roundId}），旧版本保留；02 实际库存再次结束前不变。`);
+    }
+  }
   function renderRecords() {
     const model = models.records;
-    const archives = model?.availableArchives || [];
-    const selected = archives.find(item => String(item.roundId) === String(selectedArchiveId));
-    if (!selected) selectedArchiveId = '';
-    const frozen = selectedArchiveModel?.products || [];
-    const archiveSnapshot = selectedArchiveRound?.archiveSnapshot;
-    const hasEventSnapshot = Boolean(archiveSnapshot?.events && typeof archiveSnapshot.events === 'object');
-    const canDeleteArchive = Boolean(archiveSnapshot?.archiveId);
-    const hasPostingEvents = Array.isArray(archiveSnapshot?.events?.inventoryBalanceEvents);
-    const archiveTable = selected ? `<div class="tab-row records-toolbar"><button type="button" data-action="records-list">← 返回轮次列表</button><strong>${esc(selected.name)} · ${esc(time(selected.frozenAt))} · 冻结快照只读</strong><button type="button" data-action="delete-archive" data-archive-id="${esc(selected.roundId)}" ${canDeleteArchive ? '' : 'disabled title="readRound 未提供 deleteArchive 所需 archiveId"'}>删除此条历史</button></div>${productTable({products:frozen},{archive:true})}` : '';
-    const events = selected && hasEventSnapshot ? archiveEventRows(selectedArchiveRound) : [];
-    const eventTable = selected ? `<section class="ledger-review"><h2>冻结操作 / 审核流水</h2><p class="muted">只读 canonical readRound 的 archiveSnapshot.events 原始字段；不从当前商品主档重算。</p><div class="table-wrap"><table><thead><tr><th>原始发生时间</th><th>记录类别</th><th>事件类型</th><th>事件内容（冻结字段）</th><th>事件 ID</th></tr></thead><tbody>${events.map(event => `<tr><td>${esc(time(event.occurred))}</td><td>${esc(event.label)}</td><td>${esc(event.type)}</td><td>${esc(event.content)}</td><td>${esc(event.id || '快照未提供')}</td></tr>`).join('') || `<tr><td colspan="5" class="empty">${hasEventSnapshot ? '冻结快照没有可展示的事件记录。' : 'readRound 缺少 archiveSnapshot.events；历史事件只读区关闭，不从旧 {round, archive} 形状推断。'}</td></tr>`}</tbody></table></div></section>${pendingFeatures([!canDeleteArchive ? '单条历史删除已禁用：readRound 未提供 deleteArchive 所需 archiveId。' : '', !hasPostingEvents ? 'archiveSnapshot.events 未提供 inventoryBalanceEvents，无法关联本次 finishRound 的库存 posting；不从外部表推断。' : '', '商品逐次资料变更历史没有明确冻结口径，未展示或推断。'].filter(Boolean))}` : '';
-    const query = filterQuery.toLocaleLowerCase();
-    const visibleArchives = archives.filter(item => !query || [item.name,item.roundId,item.frozenAt].some(value => String(value || '').toLocaleLowerCase().includes(query)));
-    const listRows = visibleArchives.map(item => `<tr><td>${esc(time(item.frozenAt))}</td><td>${esc(item.name)}</td><td>${esc(item.roundId)}</td><td>${int(item.summary?.totalSkus)}</td><td>${milli(item.summary?.ledgerQtyMilli)}</td><td><button type="button" data-action="open-archive" data-archive-id="${esc(item.roundId)}">查看冻结详情</button></td></tr>`).join('');
-    const emptyRows = `<tr><td colspan="6" class="empty">${archives.length ? '没有匹配的盘点记录。' : '暂无已完成轮次的归档记录。'}</td></tr>`;
-    byId('records').innerHTML = `<div class="screen-head"><h1 id="records-title" tabindex="-1">盘点记录</h1></div><form id="records-search-form" class="page-search" role="search"><input id="records-search-text" name="query" type="search" aria-label="搜索盘点记录" value="${esc(filterQuery)}" placeholder="日期、轮次或状态"><button type="submit">搜索</button></form>${archiveTable}${eventTable}<div class="table-wrap round-list-table"><table><thead><tr><th>冻结时间</th><th>轮次</th><th>轮次 ID</th><th>商品行</th><th>冻结账面数量</th><th>操作</th></tr></thead><tbody>${listRows || emptyRows}</tbody></table></div>`;
-    if (!selected) byId('records').insertAdjacentHTML('beforeend', pendingFeatures(['此页是 SQLite 历史快照适配视图，不等于负责人原记录页完整恢复；查看详情后只呈现真实冻结字段。']));
+    const rounds = model?.rounds || [];
+    if (selectedArchiveId && !recordsRow(selectedArchiveId)) {
+      selectedArchiveId = '';
+      selectedArchiveModel = null;
+      selectedArchiveRound = null;
+      selectedArchiveReconcile = null;
+    }
+    if (!selectedArchiveId) {
+      const query = recordsQuery.trim().toLowerCase();
+      const status = recordsStatusFilter;
+      const visible = rounds.filter(row => {
+        if (status && row.state !== status) return false;
+        const date = String(row.date || '').slice(0, 10);
+        if (recordsDateFrom && (!date || date < recordsDateFrom)) return false;
+        if (recordsDateTo && (!date || date > recordsDateTo)) return false;
+        if (query && ![row.name, row.roundId, row.statusLabel, row.date].some(value => String(value || '').toLowerCase().includes(query))) return false;
+        return true;
+      });
+      const listRows = visible.map(row => {
+        const statusText = row.state === 'open' ? '扫码中' : row.state === 'paused' ? '已扫完' : '已结束';
+        const activeActions = `<button type="button" class="primary" data-action="records-continue">继续盘点</button><button type="button" data-action="records-go-reconcile">去对账</button>`;
+        const doneActions = `<button type="button" class="primary" data-action="open-archive" data-archive-id="${esc(row.roundId)}">查看详情</button><button type="button" data-action="records-export" data-round-id="${esc(row.roundId)}">导出六表</button>${row.canReopen ? `<button type="button" data-action="records-reopen" data-round-id="${esc(row.roundId)}">授权重开</button>` : ''}`;
+        return `<tr class="record-row record-${esc(row.state)}"><td class="stock-name">${esc(row.name)}</td><td>${esc(row.date || '—')}</td><td class="code">${esc(row.roundId)}</td><td>${esc(statusText)}</td><td class="num">${int(row.scanCount)}</td><td class="num">${milli(row.bookQtyMilli)}</td><td class="num">${int(row.actualUnits)}</td><td class="num">${int(row.differenceItemCount)}</td><td class="num">${recordsMoneyCell(row.retailDifferenceCents, row.amountState)}</td><td class="num">${recordsMoneyCell(row.costDifferenceCents, row.amountState)}</td><td class="record-actions">${row.active ? activeActions : doneActions}</td></tr>`;
+      }).join('');
+      const emptyRows = `<tr><td colspan="11" class="empty">${rounds.length ? '没有符合当前搜索 / 状态 / 日期筛选的盘点记录。' : '暂无盘点记录；导入账簿并创建轮次后会显示在这里。'}</td></tr>`;
+      const columns = ['盘点名称','盘点日期','轮次','状态','扫描次数','账面件数','实盘件数','差异项','差异金额（零售）','差异成本（进货）','操作'];
+      byId('records').innerHTML = `<div class="screen-head"><div><h1 id="records-title" tabindex="-1">盘点记录</h1><p class="muted">进行中与已结束盘点同表展示，最新置顶；历史详情与六表 Excel 只读冻结快照。</p></div></div><div class="filter-bar records-filters"><form id="records-search-form" class="page-search" role="search"><input id="records-search-text" name="query" type="search" aria-label="搜索盘点记录" value="${esc(recordsQuery)}" placeholder="搜索盘点名称、轮次或状态"><button type="submit">搜索</button></form><label>状态<select id="records-status" aria-label="按状态筛选盘点记录"><option value="">全部状态</option><option value="open" ${recordsStatusFilter === 'open' ? 'selected' : ''}>扫码中</option><option value="paused" ${recordsStatusFilter === 'paused' ? 'selected' : ''}>已扫完</option><option value="completed" ${recordsStatusFilter === 'completed' ? 'selected' : ''}>已结束</option></select></label><label>开始日期<input id="records-date-from" type="date" value="${esc(recordsDateFrom)}"></label><label>结束日期<input id="records-date-to" type="date" value="${esc(recordsDateTo)}"></label><button type="button" class="quiet" data-action="records-filter-reset">重置筛选</button><span class="row-stats">共 ${int(rounds.length)} 条 · 当前 ${int(visible.length)} 条</span></div><div class="table-wrap round-list-table records-11col"><table><thead><tr>${columns.map(col => `<th${col.includes('件数') || col === '扫描次数' || col === '差异项' || col.includes('金额') || col.includes('成本') ? ' class="num"' : ''}>${col}</th>`).join('')}</tr></thead><tbody>${listRows || emptyRows}</tbody></table></div>${recordsReopenDialogHtml()}`;
+      if (recordsReopenTarget) ledgerOpenDialog('records-reopen-dialog');
+      return;
+    }
+    byId('records').innerHTML = recordsDetailHtml() + recordsReopenDialogHtml();
+    if (recordsReopenTarget) ledgerOpenDialog('records-reopen-dialog');
   }
   function renderReconciliation() {
     loadReconciliationFrame();
@@ -1917,7 +2087,14 @@
     if (action === 'discard-ledger-preview') { if (blockNewLedgerImport()) return; ledgerPreviewSerial++; preview=null; lastLedgerFile=null; lastLedgerRoundName=''; renderLedger(); feedback('已放弃账簿预览；未写入。'); return; }
     if (action === 'reset-operational') { void resetOperationalData(); return; }
     if (action === 'open-archive') { void openArchive(button.dataset.archiveId); return; }
-    if (action === 'records-list') { selectedArchiveId=''; selectedArchiveModel=null; selectedArchiveRound=null; renderRecords(); return; }
+    if (action === 'records-list') { selectedArchiveId=''; selectedArchiveModel=null; selectedArchiveRound=null; selectedArchiveReconcile=null; renderRecords(); return; }
+    if (action === 'records-tab') { recordsDetailTab = button.dataset.tab || 'ledger'; renderRecords(); return; }
+    if (action === 'records-export') { void exportRecordsWorkbook(button.dataset.roundId || ''); return; }
+    if (action === 'records-reopen') { recordsReopenTarget = button.dataset.roundId || ''; renderRecords(); return; }
+    if (action === 'records-reopen-close') { recordsReopenTarget = ''; ledgerCloseDialog('records-reopen-dialog'); renderRecords(); return; }
+    if (action === 'records-continue') { void navigateAndRefresh('scan'); return; }
+    if (action === 'records-go-reconcile') { void navigateAndRefresh('reconciliation'); return; }
+    if (action === 'records-filter-reset') { recordsQuery=''; recordsStatusFilter=''; recordsDateFrom=''; recordsDateTo=''; renderRecords(); return; }
     if (action === 'delete-archive') { void deleteArchive(); return; }
   }
   function onSubmit(event) {
@@ -2015,10 +2192,17 @@
     if (form.id === 'inventory-export-form') { void exportStock(event); return; }
     if (form.id === 'inventory-transfer-form') { void transferInventory(event); return; }
     if (form.id === 'inventory-adjust-form') { void adjustInventory(event); return; }
-    if (form.id === 'inventory-search' || form.id === 'records-search-form') {
+    if (form.id === 'records-reopen-form') { void submitRecordsReopen(event); return; }
+    if (form.id === 'records-search-form') {
+      event.preventDefault();
+      recordsQuery = String(new FormData(form).get('query') || '').trim();
+      renderRecords();
+      return;
+    }
+    if (form.id === 'inventory-search') {
       event.preventDefault();
       filterQuery = String(new FormData(form).get('query') || '').trim();
-      if (form.id === 'inventory-search') inventoryPage = 1;
+      inventoryPage = 1;
       void readAll().then(renderCurrent).catch(error=>feedback(`SQLite 搜索失败：${error.message}`,true));
     }
   }
@@ -2040,6 +2224,9 @@
     else if (target.id === 'image-target-entry') { collectImageDraftFromForm(); imageState.targetEntryId = target.value; }
     else if (target.id === 'scan-image-file') { const file = target.files?.[0]; target.value = ''; if (file) readImageFile(file); }
     else if (target.id === 'scan-status') { scanStatus = target.value || ''; renderScan(); }
+    else if (target.id === 'records-status') { recordsStatusFilter = target.value || ''; renderRecords(); }
+    else if (target.id === 'records-date-from') { recordsDateFrom = target.value || ''; renderRecords(); }
+    else if (target.id === 'records-date-to') { recordsDateTo = target.value || ''; renderRecords(); }
     else if (target.id === 'stock-location') { inventoryLocationFilter = target.value || '__all__'; inventoryPage = 1; renderInventory(); }
     else if (target.id === 'stock-page-size') { const size = Number(target.value); if ([20,50,100].includes(size)) { inventoryPageSize = size; inventoryPage = 1; renderInventory(); } }
     else if (target.id === 'stock-sort' && ['default','category'].includes(target.value)) { inventorySortMode = target.value; inventoryPage = 1; renderInventory(); }
