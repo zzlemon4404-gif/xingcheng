@@ -74,6 +74,7 @@ window.CANONICAL_UI_MODE = true;
       btn.type = 'button';
       btn.id = 'reconcile-permission-btn';
       btn.textContent = '仅查看（点击解锁）';
+      btn.style.display = 'none';
       filterBar.append(btn);
     }
     const searchInput = $('#recon-search');

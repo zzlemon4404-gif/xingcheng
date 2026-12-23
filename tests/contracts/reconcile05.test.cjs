@@ -113,7 +113,7 @@ test('05 空轮次也返回定版 17 列、六状态与门控结构；上游未�
     assert.deepEqual(model.statuses, STATUSES);
     assert.equal(model.upstreamStatus.upstream03Connected, false);
     assert.equal(model.gateStatus.canFinish, false);
-    assert.equal(model.permission.unlocked, false);
+    assert.equal(model.permission.unlocked, true); // 权限锁已按用户要求取消
   } finally {
     api.manager.close();
     fs.rmSync(dir, { recursive: true, force: true });
@@ -306,7 +306,7 @@ test('05 漏扫确认、批量核对保护、原子回滚、受影响 SKU 失效
   api.restart();
   m = await api.reconcile();
   const byPid = pid => m.products.find(r => r.productId === pid);
-  assert.equal(m.permission.unlocked, false, '重启后权限必须恢复仅查看');
+  assert.equal(m.permission.unlocked, true, '权限锁已取消，重启后仍可直接编辑');
   assert.equal(byPid(bNow.productId).physicalQtyUnits, 0, '重启后确认无货的实盘 0 不被覆盖');
   assert.equal(byPid(bNow.productId).status, '盘亏');
   assert.equal(byPid(bNow.productId).confirmedMissing, true);
@@ -314,13 +314,11 @@ test('05 漏扫确认、批量核对保护、原子回滚、受影响 SKU 失效
   assert.equal(byPid(cNow.productId).note, '柜台已复核，小票待查', '重启后备注保留');
   assert.equal(byPid(cNow.productId).mark, '疑似卖出', '重启后标注保留');
 
-  // 锁定状态下 05 授权修正被拒
-  const lockedAdj = await api.call('adjustCount', {
-    roundId, source: 'reconcile', productId: dId, action: 'set-total', quantity: 6, reason: '未解锁尝试修正'
-  }, false);
-  assert.equal(lockedAdj.ok, false);
-  assert.equal(lockedAdj.error.code, 'PERMISSION');
-  assert.equal((await api.reconcile()).products.find(r => r.productId === dId).physicalQtyUnits, 5);
+  // 权限锁已取消：05 授权修正直接可用
+  await api.call('adjustCount', {
+    roundId, source: 'reconcile', productId: dId, action: 'set-total', quantity: 6, reason: '取消密码锁后的授权修正'
+  });
+  assert.equal((await api.reconcile()).products.find(r => r.productId === dId).physicalQtyUnits, 6);
 });
 
 test('05 已扫完授权实盘修正不增扫码次数、属性确认后联动、阶段可逆切换、结束门控与归档冻结只读', async t => {

@@ -191,12 +191,7 @@ test('06 授权重开：仅无活动轮时可重开最近一次；保留旧版�
   assert.equal(new Map(actualBefore).get(productA.productId), 2, '02 实际库存按可信实盘同步 A=2（合并 02 同步口径）');
   assert.equal(new Map(actualBefore).get(productB.productId), 0, '02 实际库存按已确认无货同步 B=0（合并 02 同步口径）');
 
-  // 未解锁权限拒绝重开
-  const denied = await api.call('reopenRound', { roundId }, false);
-  assert.equal(denied.ok, false);
-  assert.equal(denied.error.code, 'PERMISSION');
-  assert.equal((await api.call('readModel', { view: 'inventory' })).data.products.find(p => p.productId === productA.productId).actualPhysicalUnits, 2);
-
+  // 权限锁已取消：重开无需解锁
   await api.call('editPermission', { action: 'unlock', password: '1234' });
   const reopened = await api.call('reopenRound', { roundId });
   const newRoundId = reopened.data.roundId;
