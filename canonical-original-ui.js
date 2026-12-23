@@ -25,6 +25,11 @@
   let ledgerQuery = '';
   let ledgerView = 'book';
   let ledgerCompareBatchId = '';
+  let scanQuery = '';
+  let scanStatus = '';
+  let scanCatL1 = '';
+  let scanCatL2 = '';
+  let scanEditEntryId = '';
   let ledgerCatL1 = '';
   let ledgerCatL2 = '';
   let ledgerPage = 1;
@@ -295,7 +300,10 @@
     } catch (error) {
       feedback(`保存失败：${error.message || error}`, true);
       return null;
-    } finally { busy = false; }
+    } finally {
+      busy = false;
+      if (['scan', 'ledger'].includes(currentPage)) renderCurrent();
+    }
   }
   function navTo(page) {
     if (!viewForPage[page]) return;
@@ -464,7 +472,9 @@
   function renderScan() {
     const model = models.scan;
     const round = model?.round;
-    const scopes = (model?.availableScopes || []).filter(scope => ['open','queued','paused'].includes(scope.status));
+    const flow = model?.scanFlow || [];
+    const summary = model?.scanSummary || { scannedSkus: 0, ledgerSkus: 0, remainingSkus: 0, scanCount: 0, physicalUnits: 0, deletedCount: 0 };
+    const scopes = (model?.availableScopes || []).filter(scope => ['open', 'queued', 'paused'].includes(scope.status));
     const locations = model?.locations || [];
     if (!scopes.some(scope => scope.scopeId === scanScopeSelection)) scanScopeSelection = '';
     const selectedScope = scopes.find(scope => scope.scopeId === scanScopeSelection);
@@ -475,28 +485,41 @@
     const locationOptions = selectedScope?.scopeType === 'location' && selectedScope.locationId != null
       ? `<option value="" ${locationSelection ? '' : 'selected'}>请选择该范围货位</option>${locations.filter(location => location.locationId === selectedScope.locationId).map(location => `<option value="${esc(location.locationId)}" ${locationSelection === location.locationId ? 'selected' : ''}>${esc(location.name)}</option>`).join('')}`
       : `<option value="__unassigned__" ${locationSelection === '__unassigned__' || locationSelection == null ? 'selected' : ''}>未指定货位（null）</option>${locations.map(location => `<option value="${esc(location.locationId)}" ${location.locationId === locationSelection ? 'selected' : ''}>${esc(location.name)}</option>`).join('')}`;
-    const events = model?.events || {};
-    const productById = new Map((model?.products || []).map(product => [product.productId, product]));
-    const countEvents = (events.countEvents || []).slice().sort((a,b) => String(b.occurredAt || b.recordedAt || '').localeCompare(String(a.occurredAt || a.recordedAt || '')));
-    const rows = countEvents.map((event,index) => {
-      const product = productById.get(event.productId);
-      const eventValue = event.afterPhysicalQtyUnits ?? event.physicalQtyUnits ?? event.quantityUnits;
-      const state = product ? `${statusLabel(product)} · ${reviewLabel(product.reviewState)}` : 'readModel 商品行缺失';
-      return `<tr><td class="scan-row-idx">${index + 1}</td><td class="scan-row-code">${esc(event.barcodeRaw || product?.barcode || '—')}</td><td class="code">${esc(product?.skuCode || product?.productId || event.productId || '—')}</td><td>${esc(product?.productName || event.productId || '商品待核')}</td><td>${esc(product?.categoryName || product?.categoryPath || '未填品类')}</td><td class="num">${milli(product?.ledgerQtyMilli)}</td><td class="num">${int(product?.countedPhysicalUnits)}</td><td class="num">${int(eventValue)}</td><td>${esc(event.eventType || event.action || '数量事件')} · ${esc(state)}</td><td class="scan-row-time">${esc(time(event.occurredAt || event.recordedAt || event.createdAt))}</td></tr>`;
-    }).join('');
     const countableProducts = (model?.products || []).filter(product => product.productKind === 'physical' &&
       Array.isArray(product.pendingReasons) && !product.pendingReasons.includes('IDENTITY_UNVERIFIED') &&
       (product.allowedActions || []).includes('adjustCount'));
     const productOptions = `<option value="" selected>请选择已知实物商品</option>${countableProducts.map(product => `<option value="${esc(product.productId)}">${esc(product.productName)} · ${esc(product.skuCode || product.productId)} · ${esc(product.barcode || '无主条码')}</option>`).join('')}`;
-    const scanAvailable = Boolean(round && round.state === 'open' && (model?.availableActions || []).includes('scan') && scopes.length);
+    const scanAvailable = Boolean(round && round.state === 'open');
     const countAvailable = Boolean(round && round.state === 'open' && (model?.availableActions || []).includes('adjustCount') && scopes.length && countableProducts.length);
-    const summary = model?.summary || {};
-    const feedbackState = !round ? '请先在账面库存页预览并确认账簿，以创建 SQLite 轮次。'
-      : round.state !== 'open' ? '本轮不在进行中状态，普通扫码、已知商品计数与挂单创建已停用。'
-      : !scopes.length ? '当前 readModel 未提供可用盘点范围，无法安全提交扫码或计数。' : '';
-    const scanCallout = feedbackState ? `<p class="callout" role="status">${esc(feedbackState)}</p>` : '';
-    byId('scanner').innerHTML = `<div class="scan-taskbar"><strong>扫码盘点</strong><span>${round ? `第 ${esc(round.roundId)} 轮 · ${esc(round.name)} · ${esc(round.state)}` : '当前没有活动轮次'}</span><span>范围须由操作人明确选择；不会自动推断货位。</span></div><div class="scan-layout"><div class="scan-main-col"><section class="scan-hero"><div class="scan-work-row"><form class="scan-main-form" id="scan-form"><label class="scan-input-label" for="barcode">条码</label><input id="barcode" class="scan-main-input" name="barcodeRaw" inputmode="numeric" autocomplete="off" maxlength="500" required autofocus placeholder="扫码枪扫这里，或输入条码按回车" ${scanAvailable ? '' : 'disabled'}><button type="submit" class="primary scan-main-btn" ${scanAvailable ? '' : 'disabled'}>记一行</button></form><button type="button" class="hold-main-btn" data-action="holds" ${round?.state === 'open' ? '' : 'disabled'}>挂单未核实 / 新建挂单</button><button type="button" class="scan-big-btn" disabled title="语音识别与建档未接入 canonical 契约">语音补信息 · 待接</button><button type="button" class="scan-big-btn" disabled title="图片识别与建档未接入 canonical 契约">图片补信息 · 待接</button></div><details class="more-settings" open><summary aria-label="扫码范围与货位">扫码范围 / 货位</summary><div class="more-settings-panel"><label>盘点范围<select id="scan-scope" required ${scanAvailable ? '' : 'disabled'}>${scopeOptions}</select></label><label>扫码货位<select id="scan-location" ${scanAvailable && scanScopeSelection ? '' : 'disabled'}>${locationOptions}</select></label></div><small>范围与货位分开选择；未指定货位传 null。固定货位范围须明确选择对应货位。</small></details><section class="scan-compact-editor"><h3>已知商品计数</h3><p class="muted">可扫码记一件，或选择 readModel 中身份已核实的实物商品追加整数件数；库存状态由 SQLite 返回。</p><form class="entry scan-count-entry" id="scan-count-form"><label>商品<select name="productId" required ${countAvailable ? '' : 'disabled'}>${productOptions}</select></label><label>数量<input name="quantity" type="number" min="1" max="99999" step="1" value="1" required ${countAvailable ? '' : 'disabled'}></label><button type="submit" class="primary" ${countAvailable ? '' : 'disabled'}>追加已知商品计数</button></form></section>${scanCallout}</section><section class="scan-compact-log" aria-label="本轮扫码记录"><div class="scan-metric-heading"><strong>本轮扫码 / 数量事件</strong><small>${int(countEvents.length)} 条 canonical countEvents</small></div><div class="scan-table-wrap"><table class="scan-table"><thead><tr><th>序号</th><th>条码</th><th>款号</th><th>品名</th><th>品类</th><th class="num">冻结账面</th><th class="num">本轮实盘</th><th class="num">事件值</th><th>状态 / 类型</th><th>原始时间</th></tr></thead><tbody>${rows || '<tr><td colspan="10" class="empty">本轮尚无扫码 / 数量流水；不会从本地存储合成记录。</td></tr>'}</tbody></table></div></section></div><aside class="scan-side"><div class="scan-side-head">本轮摘要 · readModel</div><div class="scan-summary"><span>完整覆盖商品 <b>${int(summary.completeSkuCount)}</b></span><span>部分覆盖商品 <b>${int(summary.partialSkuCount)}</b></span><span>本轮已确认实盘（完整） <b>${int(summary.completeCountPhysicalUnits)}</b> 件</span><span>本轮已记录实盘（部分） <b>${int(summary.partialCountPhysicalUnits)}</b> 件</span><span>陌生条码待处理 <b>${int(summary.unknownBarcodeEvents)}</b> 条</span><button type="button" data-action="reconciliation" class="scan-recon-link">去差异对账看多了少了</button></div><section class="scan-panel-metrics"><div class="scan-metric-heading"><strong>当前操作边界</strong><small>SQLite readModel</small></div><p>${esc(round ? `轮次状态：${round.state}；写入后从 readModel 刷新。` : '无活动轮次。')}</p><p>商品条码只按 readModel 主条码精确匹配。条码别名未在 readModel 暴露，不能安全判断。</p></section></aside></div>${pendingFeatures(['陌生码 resolveUnmatched、服务项计数、语音 / 图片补信息、事件逐行冲销 / 删除及逐行恢复均待接；不发陌生码命令，不使用 localStorage。', '扫码只允许 readModel 主条码精确匹配且可执行 scan 的已知实物商品；条码别名字段未提供，别名扫码暂不接。'])}`;
+    const lastSeq = Math.max(0, ...flow.map(entry => entry.seq));
+    const query = scanQuery.toLocaleLowerCase();
+    const catTree = model?.categoryTree || [];
+    const l1 = catTree.filter(item => !item.parentId);
+    const l2 = catTree.filter(item => item.parentId && (!scanCatL1 || item.parentId === scanCatL1));
+    const filtered = flow.filter(entry => {
+      if (scanStatus && entry.status !== scanStatus) return false;
+      if (scanCatL1 && !String(entry.categoryPath || '').split('/').includes(l1.find(item => item.categoryId === scanCatL1)?.name || '\u0000')) return false;
+      if (scanCatL2 && !String(entry.categoryPath || '').split('/').includes(l2.find(item => item.categoryId === scanCatL2)?.name || '\u0000')) return false;
+      if (query && !`${entry.barcodeRaw} ${entry.skuCode || ''} ${entry.productName || ''} ${entry.categoryPath || ''} ${entry.note || ''}`.toLocaleLowerCase().includes(query)) return false;
+      return true;
+    });
+    const columns = ['序号', '条码', '款号', '品名', '品类', '账面数量', '本次数量', '同码累计', '当前差异', '零售价', '进货价', '状态', '备注', '时间', '操作'];
+    const isScanned = round?.state === 'paused';
+    const stageLabel = round ? (isScanned ? '已扫完' : round.state === 'open' ? '扫码中' : round.state) : '无活动轮次';
+    const rows = filtered.map(entry => `<tr data-scan-entry="${esc(entry.entryId)}" class="${entry.deletedAt ? 'scan-deleted' : ''} ${entry.seq === lastSeq && !entry.deletedAt ? 'scan-latest' : ''}" title="${entry.deletedAt ? '已删除，可恢复；禁止直接编辑' : '双击编辑'}"><td class="num">${int(entry.seq)}</td><td class="code barcode-cell">${esc(entry.barcodeRaw || '—')}</td><td class="code">${esc(entry.skuCode || '—')}</td><td class="stock-name">${esc(entry.productName || '陌生商品（待补录）')}</td><td title="${esc(entry.categoryPath || '')}">${esc(entry.categoryPath || '—')}</td><td class="num">${ledgerQtyText(entry.bookQtyMilli)}${entry.hasLedger ? '' : '（无账面）'}</td><td class="num">${int(entry.quantity)}</td><td class="num">${int(entry.cumulativeQty)}</td><td class="num ${entry.differenceQtyMilli < 0 ? 'neg' : entry.differenceQtyMilli > 0 ? 'pos' : ''}">${milli(entry.differenceQtyMilli)}</td><td class="num">${ledgerMoneyText(entry.retailPriceCents)}</td><td class="num">${ledgerMoneyText(entry.costPriceCents)}</td><td>${esc(entry.status)}</td><td>${esc(entry.note || '')}</td><td class="scan-row-time">${esc(time(entry.occurredAt))}</td><td>${entry.deletedAt ? `<button type="button" data-action="scan-restore" data-entry-id="${esc(entry.entryId)}" ${busy ? 'disabled' : ''}>恢复</button>` : `<button type="button" data-action="scan-delete" data-entry-id="${esc(entry.entryId)}" ${busy ? 'disabled' : ''}>删除</button>`}</td></tr>`).join('');
+    const feedbackState = !round ? '请先在账面库存页导入并确认账簿，以创建 SQLite 轮次。'
+      : round.state === 'completed' ? '本轮已结束，扫码录入为只读。'
+        : !scopes.length ? '当前 readModel 未提供可用盘点范围。' : '';
+    const catButton = (id, label, extra = '') => `<button type="button" class="cat-btn" data-action="scan-cat" data-id="${esc(id)}" data-level="${extra}" aria-pressed="${(extra === 'l1' ? scanCatL1 : scanCatL2) === id}">${esc(label)}</button>`;
+    const canEdit = ledgerCanEdit();
+    const editEntry = scanEditEntryId ? flow.find(item => item.entryId === scanEditEntryId) : null;
+    const editDialogHtml = editEntry ? `<dialog id="scan-edit-dialog"><form id="scan-edit-form" class="ledger-edit-form"><div class="dialog-head"><h2>编辑扫码流水 · 序号 ${int(editEntry.seq)}</h2><button type="button" data-action="scan-edit-close">取消</button></div><p class="muted">条码 ${esc(editEntry.barcodeRaw)}；改单次数量与备注无需解锁，改商品信息 / 价格 / 账面数量需解锁并同步 04/05。Enter 保存，Esc 取消。</p><input type="hidden" name="entryId" value="${esc(editEntry.entryId)}"><div class="ledger-edit-grid"><label>本次数量<input name="quantity" type="number" min="1" max="99999" step="1" value="${int(editEntry.quantity)}" required></label><label>备注<input name="note" maxlength="2000" value="${esc(editEntry.note || '')}"></label><label>品名<input name="productName" maxlength="300" value="${esc(editEntry.productName || '')}" ${canEdit ? '' : 'disabled'}></label><label>款号<input name="skuCode" maxlength="200" value="${esc(editEntry.skuCode || '')}" ${canEdit ? '' : 'disabled'}></label><label>品类<select name="categoryId" ${canEdit ? '' : 'disabled'}>${catTree.map(item => {
+      const selected = String(editEntry.categoryId || '') === item.categoryId;
+      return `<option value="${esc(item.categoryId)}" ${selected ? 'selected' : ''}>${esc(item.path || item.name)}</option>`;
+    }).join('')}</select></label><label>零售价（元）<input name="retailPrice" type="number" min="0" step="0.01" value="${editEntry.retailPriceCents == null ? '' : (editEntry.retailPriceCents / 100).toFixed(2)}" ${canEdit ? '' : 'disabled'}></label><label>进货价（元）<input name="costPrice" type="number" min="0" step="0.01" value="${editEntry.costPriceCents == null ? '' : (editEntry.costPriceCents / 100).toFixed(2)}" ${canEdit ? '' : 'disabled'}></label><label>账面数量（件）<input name="bookQty" type="number" min="0" step="0.001" value="${esc(ledgerQtyText(editEntry.bookQtyMilli))}" ${canEdit ? '' : 'disabled'}></label></div><label class="ledger-edit-reason">修改原因<input name="reason" maxlength="2000" placeholder="修改商品信息、价格或账面数量时必填"></label><div class="actions"><button type="submit" class="primary" ${busy ? 'disabled' : ''}>保存</button><button type="button" data-action="scan-edit-close">取消</button></div></form></dialog>` : '';
+    byId('scanner').innerHTML = `<div class="scan-taskbar"><strong>扫码录入</strong><span>${round ? `第 ${esc(round.roundId)} 轮 · ${esc(round.name)} · ${stageLabel}` : '当前没有活动轮次'}</span><span>每扫一件新增一条流水，序号稳定递增，最新置顶。</span></div><div class="scan-layout"><div class="scan-main-col"><section class="scan-hero"><div class="scan-work-row"><form class="scan-main-form" id="scan-form"><label class="scan-input-label" for="barcode">条码</label><input id="barcode" class="scan-main-input" name="barcodeRaw" inputmode="text" autocomplete="off" maxlength="500" required autofocus placeholder="扫码枪扫这里，或输入条码按回车" ${scanAvailable ? '' : 'disabled'}><button type="submit" class="primary scan-main-btn" ${scanAvailable ? '' : 'disabled'}>记一行</button></form><button type="button" class="hold-main-btn" data-action="holds" ${round?.state === 'open' ? '' : 'disabled'}>挂单未核实 / 新建挂单</button><button type="button" class="scan-big-btn" disabled title="语音逐字段方案未实测，暂不宣称完成">语音补信息 · 待接</button><button type="button" class="scan-big-btn" disabled title="微信拖图识别方案未实测，暂不宣称完成">图片补信息 · 待接</button></div><div class="scan-progress-strip"><span>已扫 <b>${int(summary.scannedSkus)}</b> / 应盘 SKU <b>${int(summary.ledgerSkus)}</b></span><span>剩余未扫 SKU <b>${int(summary.remainingSkus)}</b></span><span>实盘件数 <b>${int(summary.physicalUnits)}</b></span><span>扫码次数 <b>${int(summary.scanCount)}</b></span>${summary.deletedCount ? `<span>已删除 <b>${int(summary.deletedCount)}</b> 行</span>` : ''}${round ? `<button type="button" data-action="scan-toggle-stage" class="primary" ${busy ? 'disabled' : ''}>${isScanned ? '还没扫完 · 返回扫码' : '扫完了 · 去差异对账'}</button>` : ''}${isScanned ? `<button type="button" data-action="scan-finish" ${busy ? 'disabled' : ''}>结束盘点</button>` : ''}</div><details class="more-settings" open><summary aria-label="扫码范围与货位">挂单 / 手动追加范围与货位</summary><div class="more-settings-panel"><label>盘点范围<select id="scan-scope" ${scanAvailable ? '' : 'disabled'}>${scopeOptions}</select></label><label>扫码货位<select id="scan-location" ${scanAvailable && scanScopeSelection ? '' : 'disabled'}>${locationOptions}</select></label></div><small>扫码录入默认记入当前轮次，不依赖范围/货位；挂单与手动追加仍沿用原范围选择。</small></details><section class="scan-compact-editor"><h3>手动追加已知商品计数</h3><p class="muted">保留原有手动追加功能，不改变扫码流水的序号与查询口径。</p><form class="entry scan-count-entry" id="scan-count-form"><label>商品<select name="productId" required ${countAvailable ? '' : 'disabled'}>${productOptions}</select></label><label>数量<input name="quantity" type="number" min="1" max="99999" step="1" value="1" required ${countAvailable ? '' : 'disabled'}></label><button type="submit" class="primary" ${countAvailable ? '' : 'disabled'}>追加已知商品计数</button></form></section>${feedbackState ? `<p class="callout" role="status">${esc(feedbackState)}</p>` : ''}</section><section class="scan-compact-log" aria-label="扫码录入流水"><div class="scan-metric-heading"><strong>扫码录入流水（15 列）</strong><small>共 ${int(flow.length)} 条 · 当前显示 ${int(filtered.length)} 条</small></div><form id="scan-search-form" class="page-search" role="search"><input id="scan-search-text" name="query" type="search" aria-label="搜索扫码流水" value="${esc(scanQuery)}" placeholder="条码、款号、品名或品类"><button type="submit">搜索</button>${scanQuery ? '<button type="button" class="quiet" data-action="scan-clear">清除</button>' : ''}</form><div class="cat-row cat-buttons" role="group" aria-label="一级分类"><span class="cat-label">一级</span>${catButton('', '全部一级', 'l1')}${l1.map(item => catButton(item.categoryId, item.name, 'l1')).join('')}</div><div class="cat-row cat-buttons" role="group" aria-label="二级分类"><span class="cat-label">二级</span>${catButton('', '全部二级', 'l2')}${l2.map(item => catButton(item.categoryId, item.name, 'l2')).join('')}</div><div class="scan-filter-row"><label>状态<select id="scan-status"><option value="">全部状态</option>${['相符','盘盈','盘亏','陌生商品','新补录','已删除'].map(item => `<option value="${item}" ${scanStatus === item ? 'selected' : ''}>${item}</option>`).join('')}</select></label><span class="muted">筛选不阻止扫码；连续扫码保持输入框焦点。</span></div><div class="scan-table-wrap"><table class="scan-table scan-flow-table"><thead><tr>${columns.map(col => `<th${['账面数量','本次数量','同码累计','当前差异','零售价','进货价'].includes(col) ? ' class="num"' : ''}>${col}</th>`).join('')}</tr></thead><tbody>${rows || `<tr><td colspan="15" class="empty">${flow.length ? '当前筛选下没有流水' : '尚无扫码流水；扫码枪扫条码或手输条码按回车即可新增。'}</td></tr>`}</tbody></table></div></section></div></div>${editDialogHtml}`;
   }
+
   function getBusinessEvents(data) {
     return data?.round?.state === 'completed'
       ? data?.archiveSnapshot?.events?.businessEvents
@@ -776,38 +799,70 @@
   }
   async function submitScan(event) {
     event.preventDefault();
-    if (blockNewCountOperation()) return;
+    if (busy) return;
     const barcodeRaw = String(byId('barcode')?.value || '').trim();
-    const scopeId = byId('scan-scope')?.value;
-    const locationValue = byId('scan-location')?.value;
     if (!barcodeRaw) return feedback('条码不能为空。', true);
-    if (!scopeId) return feedback('请明确选择盘点范围；未自动选择默认范围。', true);
-    if (locationValue === '') return feedback('该范围要求明确选择对应货位。', true);
-    let pending = null;
-    try {
-      const model = await read('scan', {filters:{}});
-      models.scan = model;
-      const round = model?.round;
-      if (!round || round.state !== 'open' || !(model.availableActions || []).includes('scan')) return feedback('当前没有允许扫码的进行中轮次。', true);
-      const scope = (model.availableScopes || []).find(item => item.scopeId === scopeId && ['open','queued','paused'].includes(item.status));
-      if (!scope) return feedback('所选盘点范围已不可用；请重新选择。', true);
-      const locationId = locationValue === '__unassigned__' ? null : locationValue || null;
-      if (scope.scopeType === 'location' && scope.locationId != null && scope.locationId !== locationId) return feedback('所选范围绑定具体货位，请明确选择对应货位。', true);
-      const matches = (model.products || []).filter(product => product.barcode === barcodeRaw);
-      if (matches.length !== 1) return feedback(matches.length ? '该主条码在 readModel 中对应多个商品；未提交扫码。' : '条码未与 readModel 主条码精确匹配；未提交命令。陌生码及条码别名处理待接。', true);
-      const product = matches[0];
-      if (!isKnownPhysicalProduct(product) || !(product.allowedActions || []).includes('scan')) {
-        const reason = product.productKind === 'service' ? '服务项扫码计数尚未接入。' : '商品身份或操作范围未由 readModel 确认为可计数实物。';
-        return feedback(`${reason}未提交扫码。`, true);
+    const result = await mutate('scanEntry', { barcodeRaw }, '扫码流水已记录，页面已从 SQLite readModel 重读。');
+    if (result) {
+      const input = byId('barcode');
+      if (input) { input.value = ''; input.focus({ preventScroll: true }); }
+    }
+  }
+  function scanOpenEdit(entryId) {
+    scanEditEntryId = entryId;
+    renderScan();
+    ledgerOpenDialog('scan-edit-dialog');
+  }
+  async function submitScanEdit(event) {
+    event.preventDefault();
+    const data = new FormData(event.target);
+    const entry = (models.scan?.scanFlow || []).find(item => item.entryId === String(data.get('entryId') || ''));
+    if (!entry) return feedback('扫码流水不存在，请刷新后重试。', true);
+    const patch = {};
+    const qty = Number(data.get('quantity'));
+    if (!Number.isSafeInteger(qty) || qty < 1 || qty > 99999) return feedback('本次数量须为 1 到 99999 的整数。', true);
+    if (qty !== entry.quantity) patch.quantity = qty;
+    const note = String(data.get('note') || '').trim();
+    if (note !== String(entry.note || '')) patch.note = note;
+    if (ledgerCanEdit()) {
+      const text = (key, current, max = 300) => {
+        const value = String(data.get(key) ?? '').trim();
+        if (value !== String(current ?? '')) patch[key] = value.slice(0, max);
+      };
+      text('productName', entry.productName, 300);
+      text('skuCode', entry.skuCode, 200);
+      const catId = String(data.get('categoryId') || '');
+      if (catId !== String(entry.categoryId || '')) patch.categoryId = catId || null;
+      for (const [field, current] of [['retailPrice', entry.retailPriceCents], ['costPrice', entry.costPriceCents]]) {
+        const cents = ledgerYuanToCents(data.get(field));
+        if (!Number.isSafeInteger(cents) && cents !== null) return feedback('价格须为非负金额（最多两位小数），留空表示待补。', true);
+        const target = field === 'retailPrice' ? 'retailPriceCents' : 'costPriceCents';
+        if (cents !== current) patch[target] = cents;
       }
-      pending = createCountRequest('scan', { roundId:round.roundId, scopeId, locationId, barcodeRaw }, '已知商品扫码事件已提交；页面已从 SQLite readModel 重读。');
-      if (!pending) { blockNewCountOperation(); return; }
-      const refreshed = await sendCountRequest(pending);
-      if (refreshed) {
-        byId('barcode').value = '';
-        byId('barcode')?.focus({preventScroll:true});
-      }
-    } catch (error) { reportCountRequestError('扫码', error, pending); }
+      const milli = ledgerQtyToMilli(data.get('bookQty'));
+      if (!Number.isSafeInteger(milli)) return feedback('账面数量须为非负数字（最多三位小数）。', true);
+      if (milli !== entry.bookQtyMilli) patch.bookQtyMilli = milli;
+    }
+    const reason = String(data.get('reason') || '').trim();
+    const protectedFields = ['productName','skuCode','categoryId','retailPriceCents','costPriceCents','bookQtyMilli'];
+    if (protectedFields.some(field => Object.hasOwn(patch, field)) && !reason) return feedback('修改商品信息、价格或账面数量时请填写修改原因。', true);
+    if (!Object.keys(patch).length) { scanEditEntryId = ''; renderScan(); return feedback('没有需要保存的改动。'); }
+    const result = await mutate('editScanEntry', { entryId: entry.entryId, patch, ...(reason ? { reason } : {}) }, '扫码流水已保存。');
+    if (result) { scanEditEntryId = ''; renderScan(); }
+  }
+  async function scanToggleStage() {
+    const round = models.scan?.round;
+    if (!round) return;
+    const action = round.state === 'paused' ? 'resumeRound' : 'pauseRound';
+    const result = await mutate(action, { roundId: round.roundId }, action === 'pauseRound' ? '已标记扫完了，可进入差异对账核对。' : '已返回还没扫完，可继续扫码。');
+    if (result && action === 'pauseRound') void navigateAndRefresh('reconciliation');
+  }
+  async function scanFinishRound() {
+    const round = models.scan?.round;
+    if (!round || round.state !== 'paused') return;
+    if (!window.confirm('确认结束本轮盘点？结束后 03–05 将冻结为历史归档，且不可再扫码。')) return;
+    const confirmedScopeIds = (models.scan?.availableScopes || []).map(scope => scope.scopeId);
+    await mutate('finishRound', { roundId: round.roundId, confirmedScopeIds, confirmed: true }, '盘点已结束并归档。');
   }
   async function submitKnownCount(event) {
     event.preventDefault();
@@ -1242,6 +1297,17 @@
     if (action === 'hold-cancel') { void resolveHold(button.dataset.holdId, 'cancel'); return; }
     if (action === 'retry-ledger-commit') { void retryPendingLedgerCommit(unresolvedLedgerCommit); return; }
     if (action === 'commit-ledger') { void commitLedger(); return; }
+    if (action === 'scan-toggle-stage') { void scanToggleStage(); return; }
+    if (action === 'scan-finish') { void scanFinishRound(); return; }
+    if (action === 'scan-delete') { void mutate('deleteScanEntry', { entryId: button.dataset.entryId }, '流水已标记删除，保留原序号与恢复入口。'); return; }
+    if (action === 'scan-restore') { void mutate('restoreScanEntry', { entryId: button.dataset.entryId }, '流水已恢复并重新计入累计。'); return; }
+    if (action === 'scan-cat') {
+      if (button.dataset.level === 'l1') { scanCatL1 = button.dataset.id || ''; scanCatL2 = ''; }
+      else scanCatL2 = button.dataset.id || '';
+      renderScan(); return;
+    }
+    if (action === 'scan-clear') { scanQuery = ''; renderScan(); return; }
+    if (action === 'scan-edit-close') { scanEditEntryId = ''; renderScan(); return; }
     if (action === 'ledger-view') { ledgerView = button.dataset.id || 'book'; ledgerPage = 1; renderLedger(); return; }
     if (action === 'ledger-skip-issue') {
       void mutate('skipLedgerIssue', { batchId: button.dataset.batchId, rowNumber: Number(button.dataset.rowNumber), reason: '操作员确认跳过' }, '异常行已标记为明确跳过，原始行未改写。');
@@ -1291,6 +1357,12 @@
       return;
     }
     if (form.id === 'scan-form') { void submitScan(event); return; }
+    if (form.id === 'scan-search-form') {
+      event.preventDefault();
+      scanQuery = String(new FormData(form).get('query') || '').trim();
+      renderScan(); return;
+    }
+    if (form.id === 'scan-edit-form') { void submitScanEdit(event); return; }
     if (form.id === 'scan-count-form') { void submitKnownCount(event); return; }
     if (form.id === 'hold-create') { void submitHold(event); return; }
     if (form.id === 'ledger-form') { void submitLedger(event); return; }
@@ -1323,6 +1395,7 @@
       renderScan();
     }
     else if (target.id === 'scan-location') { scanLocationSelection = target.value; renderScan(); }
+    else if (target.id === 'scan-status') { scanStatus = target.value || ''; renderScan(); }
     else if (target.id === 'stock-location') { inventoryLocationFilter = target.value || '__all__'; inventoryPage = 1; renderInventory(); }
     else if (target.id === 'stock-page-size') { const size = Number(target.value); if ([20,50,100].includes(size)) { inventoryPageSize = size; inventoryPage = 1; renderInventory(); } }
     else if (target.id === 'stock-sort' && ['default','category'].includes(target.value)) { inventorySortMode = target.value; inventoryPage = 1; renderInventory(); }
@@ -1358,8 +1431,14 @@
     setupLedgerDrop();
     document.addEventListener('click', onClick);
     document.addEventListener('dblclick', event => {
-      const row = event.target.closest('tr[data-ledger-product]');
-      if (row && currentPage === 'ledger' && !event.target.closest('button,input,select')) ledgerOpenEdit(row.dataset.ledgerProduct);
+      if (event.target.closest('button,input,select')) return;
+      const ledgerRow = event.target.closest('tr[data-ledger-product]');
+      if (ledgerRow && currentPage === 'ledger') return ledgerOpenEdit(ledgerRow.dataset.ledgerProduct);
+      const scanRow = event.target.closest('tr[data-scan-entry]');
+      if (scanRow && currentPage === 'scan' && !scanRow.classList.contains('scan-deleted')) return scanOpenEdit(scanRow.dataset.scanEntry);
+    });
+    document.addEventListener('cancel', event => {
+      if (event.target.id === 'scan-edit-dialog') scanEditEntryId = '';
     });
     document.addEventListener('submit', onSubmit);
     document.addEventListener('change', onChange);

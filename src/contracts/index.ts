@@ -35,7 +35,8 @@ const runtime_COMMAND_NAMES = [
   'readModel', 'readRound', 'previewLedger', 'commitLedger', 'pauseRound', 'resumeRound', 'voidRound', 'scan', 'adjustCount',
   'transferLocation', 'recordMovement', 'updateProduct', 'updateCategory', 'updateNote', 'recordServiceCount',
   'createHold', 'resolveHold', 'reviewItem', 'resolveUnmatched', 'finishRound', 'adjustInventoryBalance', 'exportReport',
-  'deleteArchive', 'resetOperationalData', 'createBackup', 'restoreBackup', 'editLedger', 'editPermission', 'skipLedgerIssue'
+  'deleteArchive', 'resetOperationalData', 'createBackup', 'restoreBackup', 'editLedger', 'editPermission', 'skipLedgerIssue',
+  'scanEntry', 'editScanEntry', 'deleteScanEntry', 'restoreScanEntry'
 ] as const;
 export declare const COMMAND_NAMES: typeof runtime_COMMAND_NAMES;
 export type CommandName = typeof COMMAND_NAMES[number];
@@ -70,7 +71,11 @@ const runtime_COMMAND_MODES = {
   restoreBackup: 'replacement',
   editLedger: 'mutation',
   editPermission: 'mutation',
-  skipLedgerIssue: 'mutation'
+  skipLedgerIssue: 'mutation',
+  scanEntry: 'mutation',
+  editScanEntry: 'mutation',
+  deleteScanEntry: 'mutation',
+  restoreScanEntry: 'mutation'
 } as const satisfies Record<CommandName, CommandMode>;
 export declare const COMMAND_MODES: typeof runtime_COMMAND_MODES;
 
@@ -104,6 +109,10 @@ const runtime_IPC_CHANNELS = {
   editLedger: 'shishu:editLedger',
   editPermission: 'shishu:editPermission',
   skipLedgerIssue: 'shishu:skipLedgerIssue',
+  scanEntry: 'shishu:scanEntry',
+  editScanEntry: 'shishu:editScanEntry',
+  deleteScanEntry: 'shishu:deleteScanEntry',
+  restoreScanEntry: 'shishu:restoreScanEntry',
   onDataChanged: 'shishu:onDataChanged'
 } as const satisfies Record<CommandName | 'onDataChanged', string>;
 export declare const IPC_CHANNELS: typeof runtime_IPC_CHANNELS;
@@ -134,7 +143,11 @@ const runtime_AFFECTED_VIEWS_BY_COMMAND: Record<CommandName, readonly ViewKey[]>
   restoreBackup: ['workbench', 'inventory', 'scan', 'ledger', 'reconcile', 'records'],
   editLedger: ['ledger', 'inventory', 'scan', 'reconcile', 'records', 'workbench'],
   editPermission: [],
-  skipLedgerIssue: ['ledger']
+  skipLedgerIssue: ['ledger'],
+  scanEntry: ['scan', 'reconcile', 'ledger', 'workbench'],
+  editScanEntry: ['scan', 'reconcile', 'ledger'],
+  deleteScanEntry: ['scan', 'reconcile'],
+  restoreScanEntry: ['scan', 'reconcile']
 };
 export declare const AFFECTED_VIEWS_BY_COMMAND: typeof runtime_AFFECTED_VIEWS_BY_COMMAND;
 
@@ -150,7 +163,9 @@ const runtime_REASON_CODE_BY_COMMAND: Record<CommandName, string> = {
   finishRound: 'round_finished', adjustInventoryBalance: 'inventory_balance_adjusted',
   exportReport: 'report_exported', deleteArchive: 'archive_deleted', resetOperationalData: 'operational_data_reset',
   createBackup: 'backup_created', restoreBackup: 'backup_restored',
-  editLedger: 'ledger_edited', editPermission: 'permission_changed', skipLedgerIssue: 'ledger_issue_skipped'
+  editLedger: 'ledger_edited', editPermission: 'permission_changed', skipLedgerIssue: 'ledger_issue_skipped',
+  scanEntry: 'scan_entry_created', editScanEntry: 'scan_entry_edited',
+  deleteScanEntry: 'scan_entry_deleted', restoreScanEntry: 'scan_entry_restored'
 };
 export declare const REASON_CODE_BY_COMMAND: typeof runtime_REASON_CODE_BY_COMMAND;
 const runtime_DATA_CHANGED_CHANNEL = runtime_IPC_CHANNELS.onDataChanged;

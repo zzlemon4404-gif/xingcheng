@@ -5,7 +5,7 @@ const { randomBytes, scryptSync, timingSafeEqual } = require('node:crypto');
 const { CommandError } = require('./errors');
 
 const KEY = 'edit_password';
-const PROTECTED_COMMANDS = new Set(['editLedger', 'updateProduct', 'updateCategory', 'adjustInventoryBalance']);
+const PROTECTED_COMMANDS = new Set(['editLedger', 'updateProduct', 'updateCategory', 'adjustInventoryBalance', 'editScanEntry']);
 const digest = (password, salt) => scryptSync(password, salt, 32);
 
 function createPermissionService({ databaseManager }) {

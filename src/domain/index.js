@@ -16,6 +16,7 @@ const { createTestResetService } = require('../main/test-reset-service');
 const { UNASSIGNED_LOCATION_ID, createLocationService } = require('../main/location-service');
 const { liveInventoryReadModel } = require('./live-inventory');
 const { buildRoundArchiveSnapshot, normalizeArchiveSnapshot, filterArchivePage } = require('./archive-snapshot');
+const ScanFlow = require('./scan-flow');
 
 const EMPTY_SUMMARY = Object.freeze({
   totalSkus: 0, physicalSkus: 0, serviceSkus: 0, unknownBarcodeEvents: 0,
@@ -706,7 +707,9 @@ function createDomainServices({ databaseManager, permissionService }) {
     if (payload.view !== 'records') result.locations = database.prepare("SELECT location_id AS locationId, name, location_type AS locationType, scene_ref AS sceneRef FROM location WHERE is_active = 1 AND location_type != 'unassigned' ORDER BY name").all();
     result.products = result.products.map(product => ({ ...product, reviewFingerprint: Inventory.basisFingerprint(round, product.productId) }));
     if (payload.view === 'ledger' && round.state !== 'completed') decorateLedgerModel(result, database, round, filters);
+    const scanHelpers = { Inventory, parseJson, isoNow, json, Decimal, centsToString, permissionService, editLedger };
     if (payload.view === 'scan') {
+      ScanFlow.decorateScanModel(result, database, round, scanHelpers);
       const events = databaseRoundEventCollections(database, round);
       result.events = {
         ...events,
@@ -715,6 +718,7 @@ function createDomainServices({ databaseManager, permissionService }) {
         businessEvents: structuredClone(round.businessEvents || events.businessEvents)
       };
     }
+    if (payload.view === 'reconcile') ScanFlow.decorateReconcileModel(result, database, round, scanHelpers);
     return result;
   }
   function readRound(payload) {
@@ -926,8 +930,8 @@ function createDomainServices({ databaseManager, permissionService }) {
       for (const [key, value] of Object.entries(patch)) {
         if (key === 'retailPriceCents') round.ledgerItems[payload.productId].retailPriceDecimal = value == null ? null : centsToString(value);
         else if (key === 'costPriceCents') round.ledgerItems[payload.productId].costPriceDecimal = value == null ? null : centsToString(value);
-        else if (key === 'productName') product.productName = value;
-        else if (key === 'skuCode') product.skuCode = value;
+        else if (key === 'productName') { product.productName = value; if (ledgerItem && ledgerItem.productName !== undefined) ledgerItem.productName = value; }
+        else if (key === 'skuCode') { product.skuCode = value; if (ledgerItem && ledgerItem.skuCode !== undefined) ledgerItem.skuCode = value; }
         else if (key === 'categoryId') product.categoryId = value;
         else if (key === 'productKind') product.productKind = value;
         else product[key] = value;
@@ -1037,8 +1041,16 @@ function createDomainServices({ databaseManager, permissionService }) {
     };
     const productPatch = {};
     const nextMeta = { ...meta, manual };
-    if (patch.productName !== undefined) { productPatch.product_name = patch.productName; manual.productName = true; log('品名', current.product_name, patch.productName); }
-    if (patch.skuCode !== undefined) { productPatch.sku_code = patch.skuCode || null; manual.skuCode = true; log('款号', current.sku_code, patch.skuCode); }
+    if (patch.productName !== undefined) {
+      productPatch.product_name = patch.productName; manual.productName = true; log('品名', current.product_name, patch.productName);
+      if (round.products[payload.productId]) round.products[payload.productId].productName = patch.productName;
+      if (ledgerItem) ledgerItem.productName = patch.productName;
+    }
+    if (patch.skuCode !== undefined) {
+      productPatch.sku_code = patch.skuCode || null; manual.skuCode = true; log('款号', current.sku_code, patch.skuCode);
+      if (round.products[payload.productId]) round.products[payload.productId].skuCode = patch.skuCode || null;
+      if (ledgerItem) ledgerItem.skuCode = patch.skuCode || null;
+    }
     if (patch.categoryId !== undefined) {
       productPatch.category_id = patch.categoryId || null; manual.categoryId = true;
       log('品类', current.category_id, patch.categoryId);
@@ -1105,6 +1117,48 @@ function createDomainServices({ databaseManager, permissionService }) {
     return { batchId: payload.batchId, rowNumber: payload.rowNumber, rowStatus: row.row_status, skipConfirmedAt: now,
       issues: parseJson(row.issue_json, []) };
   }
+  function scanEntry(payload, context) {
+    const database = db();
+    const round = loadRound(database);
+    if (!round) throw new CommandError('NOT_FOUND', '当前没有可用的盘点轮次。', { retryable: false });
+    const helpers = { Inventory, parseJson, isoNow, json, Decimal, centsToString, permissionService, editLedger, persistCountEvent };
+    const result = ScanFlow.applyScanEntry(database, round, payload, context, helpers);
+    round.revision = context.revision + 1;
+    persistRoundState(database, round, context);
+    return result;
+  }
+  function editScanEntry(payload, context) {
+    const database = db();
+    const round = loadRound(database);
+    if (!round) throw new CommandError('NOT_FOUND', '当前没有可用的盘点轮次。', { retryable: false });
+    const helpers = { Inventory, parseJson, isoNow, json, Decimal, centsToString, permissionService, editLedger, persistCountEvent };
+    const result = ScanFlow.applyEditScanEntry(database, round, payload, context, helpers);
+    if (!result.delegatedPersist) {
+      round.revision = context.revision + 1;
+      persistRoundState(database, round, context);
+    }
+    return result;
+  }
+  function deleteScanEntry(payload, context) {
+    const database = db();
+    const round = loadRound(database);
+    if (!round) throw new CommandError('NOT_FOUND', '当前没有可用的盘点轮次。', { retryable: false });
+    const helpers = { Inventory, parseJson, isoNow, json, Decimal, centsToString, permissionService, editLedger, persistCountEvent };
+    const result = ScanFlow.applyDeleteScanEntry(database, round, payload, context, helpers, false);
+    round.revision = context.revision + 1;
+    persistRoundState(database, round, context);
+    return result;
+  }
+  function restoreScanEntry(payload, context) {
+    const database = db();
+    const round = loadRound(database);
+    if (!round) throw new CommandError('NOT_FOUND', '当前没有可用的盘点轮次。', { retryable: false });
+    const helpers = { Inventory, parseJson, isoNow, json, Decimal, centsToString, permissionService, editLedger, persistCountEvent };
+    const result = ScanFlow.applyDeleteScanEntry(database, round, payload, context, helpers, true);
+    round.revision = context.revision + 1;
+    persistRoundState(database, round, context);
+    return result;
+  }
   function updateNote(payload, context) {
     const database = db();
     const id = context.createId();
@@ -1166,6 +1220,7 @@ function createDomainServices({ databaseManager, permissionService }) {
     createHold: roundCommand('createHold'), resolveHold: roundCommand('resolveHold'),
     reviewItem: roundCommand('reviewItem'), resolveUnmatched: roundCommand('resolveUnmatched'),
     finishRound: roundCommand('finishRound'), adjustInventoryBalance, updateProduct, updateCategory, updateNote, editLedger, skipLedgerIssue,
+    scanEntry, editScanEntry, deleteScanEntry, restoreScanEntry,
     exportReport, deleteArchive: archive.deleteArchive, resetOperationalData: reset.resetOperationalData
   });
 }

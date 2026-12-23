@@ -1281,3 +1281,34 @@ body > .bar .nav button.nav-clear:hover,#desktop > header nav button.nav-clear:h
 #ledger .ledger-edit-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 #ledger .ledger-edit-reason{grid-column:1/-1}
 #ledger dialog{max-width:min(920px,92vw);max-height:88vh;overflow:auto}
+
+/* 03 扫码录入 15 列定版布局（仅作用于本页新增结构） */
+#scan .scan-flow-table{min-width:0!important;width:100%!important;table-layout:fixed!important}
+#scan .scan-flow-table th:nth-child(1){width:52px!important}
+#scan .scan-flow-table th:nth-child(2){width:126px!important}
+#scan .scan-flow-table th:nth-child(3){width:96px!important}
+#scan .scan-flow-table th:nth-child(4){width:auto!important;min-width:160px!important}
+#scan .scan-flow-table th:nth-child(5){width:120px!important}
+#scan .scan-flow-table th:nth-child(6){width:110px!important}
+#scan .scan-flow-table th:nth-child(7){width:74px!important}
+#scan .scan-flow-table th:nth-child(8){width:74px!important}
+#scan .scan-flow-table th:nth-child(9){width:80px!important}
+#scan .scan-flow-table th:nth-child(10){width:80px!important}
+#scan .scan-flow-table th:nth-child(11){width:80px!important}
+#scan .scan-flow-table th:nth-child(12){width:88px!important}
+#scan .scan-flow-table th:nth-child(13){width:100px!important}
+#scan .scan-flow-table th:nth-child(14){width:128px!important}
+#scan .scan-flow-table th:nth-child(15){width:76px!important}
+#scan .scan-flow-table td:nth-child(4),#scan .scan-flow-table td:nth-child(13){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#scan .scan-flow-table tr.scan-deleted{opacity:.5;background:repeating-linear-gradient(45deg,transparent,transparent 8px,rgba(0,0,0,.03) 8px,rgba(0,0,0,.03) 16px)}
+#scan .scan-flow-table tr.scan-latest{animation:scan-latest-flash 1.8s ease-out}
+@keyframes scan-latest-flash{0%{background:#d9f7e6}100%{background:transparent}}
+#scan .scan-progress-strip{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:10px 14px;margin:10px 0;background:#fff;border:1px solid var(--line);border-radius:var(--radius);font-size:13px}
+#scan .scan-progress-strip b{font-size:15px}
+#scan .scan-filter-row{display:flex;align-items:center;gap:12px;padding:6px 0}
+#scan .scan-table-wrap{max-height:none}
+#scan .scan-layout{display:block!important}
+#scan .scan-main-col{width:100%!important;max-width:none!important}
+#scan .scan-hero{display:block!important;grid-template-columns:none!important;height:auto!important;min-height:0!important;max-height:none!important;overflow:visible!important;white-space:normal!important;flex-wrap:wrap!important}
+#scan .scan-hero .more-settings{margin:8px 0!important;display:block!important}
+#scan .scan-hero .more-settings-panel{white-space:normal!important}

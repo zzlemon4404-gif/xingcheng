@@ -28,6 +28,10 @@ const FIELDS = Object.freeze({
   editLedger: [...MUTATION_FIELDS, 'productId', 'patch', 'reason'],
   editPermission: [...MUTATION_FIELDS, 'action', 'password', 'newPassword'],
   skipLedgerIssue: [...MUTATION_FIELDS, 'batchId', 'rowNumber', 'reason'],
+  scanEntry: [...MUTATION_FIELDS, 'barcodeRaw', 'quantity', 'note', 'occurredAt'],
+  editScanEntry: [...MUTATION_FIELDS, 'entryId', 'patch', 'reason'],
+  deleteScanEntry: [...MUTATION_FIELDS, 'entryId'],
+  restoreScanEntry: [...MUTATION_FIELDS, 'entryId'],
   updateNote: [...MUTATION_FIELDS, 'scopeType', 'scopeId', 'noteText', 'supersedesNoteId'],
   recordServiceCount: [...MUTATION_FIELDS, 'roundId', 'productId', 'barcodeRaw', 'quantity', 'note'],
   createHold: [...MUTATION_FIELDS, 'roundId', 'scopeId', 'productId', 'quantity', 'note', 'locationId'],
@@ -208,6 +212,27 @@ function validateCommandPayload(command, payload) {
       requiredString(payload.batchId, 'batchId', { max: 200 });
       integer(payload.rowNumber, 'rowNumber', { min: 2 });
       optionalString(payload.reason, 'reason', { max: 2000 });
+      break;
+    case 'scanEntry':
+      requiredString(payload.barcodeRaw, 'barcodeRaw', { max: 500 });
+      if (payload.quantity !== undefined) integer(payload.quantity, 'quantity', { min: 1, max: 99999 });
+      optionalString(payload.note, 'note', { max: 2000 });
+      optionalString(payload.occurredAt, 'occurredAt', { max: 80 });
+      break;
+    case 'editScanEntry':
+      requiredString(payload.entryId, 'entryId', { max: 200 });
+      optionalString(payload.reason, 'reason', { max: 2000 });
+      validatePatch(payload.patch, new Set(['quantity', 'note', 'productName', 'skuCode', 'categoryId', 'retailPriceCents', 'costPriceCents', 'bookQtyMilli', 'attribute']), 'patch');
+      if (payload.patch.quantity !== undefined) integer(payload.patch.quantity, 'quantity', { min: 1, max: 99999 });
+      if (payload.patch.note !== undefined && payload.patch.note !== null) optionalString(payload.patch.note, 'patch.note', { max: 2000 });
+      if (payload.patch.productName !== undefined) requiredString(payload.patch.productName, 'patch.productName', { max: 300 });
+      if (payload.patch.attribute !== undefined) enumValue(payload.patch.attribute, new Set(['实物', '服务', '课程', '其他']), 'patch.attribute');
+      if (payload.patch.bookQtyMilli !== undefined) integer(payload.patch.bookQtyMilli, 'patch.bookQtyMilli');
+      for (const key of ['retailPriceCents', 'costPriceCents']) if (payload.patch[key] !== undefined && payload.patch[key] !== null) integer(payload.patch[key], `patch.${key}`);
+      break;
+    case 'deleteScanEntry':
+    case 'restoreScanEntry':
+      requiredString(payload.entryId, 'entryId', { max: 200 });
       break;
     case 'editPermission':
       enumValue(payload.action, new Set(['lock', 'unlock', 'change']), 'action');
