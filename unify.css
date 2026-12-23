@@ -1688,3 +1688,5 @@ body > .bar .nav button.nav-clear:hover,#desktop > header nav button.nav-clear:h
 #records .records-11col th:nth-child(8){width:60px!important}
 #records .records-11col th:nth-child(9),#records .records-11col th:nth-child(10){width:92px!important}
 #records .records-11col th:nth-child(11){width:156px!important}
+#inventory #stock-grid th:nth-child(1){width:46px!important}
+#inventory #stock-grid td:nth-child(1){padding-left:6px!important;padding-right:6px!important}
