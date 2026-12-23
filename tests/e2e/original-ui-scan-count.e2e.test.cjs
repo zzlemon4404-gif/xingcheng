@@ -179,7 +179,7 @@ test('默认 Electron 原六页：明确 LOC-A 扫码与手动追加后 SQLite/r
         assert.equal(event.scopeId, scope.scopeId, '数量事件必须记录所选 scopeId');
       }
       assert.equal(scanEvent.locationId, null, '扫码录入按 PRD 记入当前轮次，不依赖货位');
-      const picked = (await readModel(page, 'scan', roundId)).data.availableScopes.find(sc => sc.scopeId === manualEvent.scopeId);
+      const picked = (await readModel(page, 'scan', round.roundId)).data.availableScopes.find(sc => sc.scopeId === manualEvent.scopeId);
       assert.equal(manualEvent.locationId, picked?.locationId ?? null, '手动追加货位跟随自动选中的范围（UI 范围/货位选择已删）');
       assert.equal(scanEvent.quantityUnits, 1, '单次有效扫码应记一件');
       assert.equal(manualEvent.quantityUnits, 2,
