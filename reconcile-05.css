@@ -345,3 +345,10 @@ html.embedded-reconciliation #desktop .category-filters,
   .wrap td { padding: 6px 3px !important; font-size: 11.5px !important; }
   .wrap th { font-size: 11px !important; }
 }
+
+/* 核对列简化：只用一个对号开关（未核对=空心，已核对=实心） */
+.r05-check{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;padding:0;border-radius:6px;border:1.5px solid #b9b9b9;background:#fff;color:#b9b9b9;font-size:15px;font-weight:700;line-height:1;cursor:pointer;vertical-align:middle}
+.r05-check:hover{border-color:#111;color:#111}
+.r05-check.is-strong{border-color:#111;color:#111}
+.r05-check.is-on{background:#111;border-color:#111;color:#fff}
+span.r05-check{cursor:default}

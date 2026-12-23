@@ -283,11 +283,11 @@ window.CANONICAL_UI_MODE = true;
       if (readOnly) return '<span class="r05-muted">未关联档案</span>';
       return `<div class="r05-review-cell"><button type="button" class="r05-primary-check" data-act="register-stranger" data-id="${esc(row.productId)}">补录并关联</button></div>`;
     }
-    if (readOnly) return row.isReviewed ? '<small class="r05-muted">已核对</small>' : '<span class="r05-muted">—</span>';
-    if (row.isReviewed) return `<div class="r05-review-cell"><small>已核对</small><button type="button" data-act="revoke-one" data-id="${esc(row.productId)}">撤销</button></div>`;
-    const label = row.reviewState === 'invalidated' ? '重新核对' : '核对';
-    const primary = row.status === '漏扫' || row.reviewState === 'invalidated' ? ' r05-primary-check' : '';
-    return `<div class="r05-review-cell"><button type="button" class="r05-review-btn${primary}" data-act="review-one" data-id="${esc(row.productId)}">${label}</button></div>`;
+    if (readOnly) return row.isReviewed ? '<span class="r05-check is-on" aria-label="已核对">✓</span>' : '<span class="r05-muted">—</span>';
+    if (row.isReviewed) return `<div class="r05-review-cell"><button type="button" class="r05-check is-on" data-act="revoke-one" data-id="${esc(row.productId)}" title="已核对，点击撤销" aria-pressed="true">✓</button></div>`;
+    const strong = row.reviewState === 'invalidated' || row.status === '漏扫' ? ' is-strong' : '';
+    const tip = row.reviewState === 'invalidated' ? '依据已变化，点击重新核对' : '点击核对';
+    return `<div class="r05-review-cell"><button type="button" class="r05-check${strong}" data-act="review-one" data-id="${esc(row.productId)}" title="${tip}" aria-pressed="false">✓</button></div>`;
   }
 
   function renderDetail(rows) {
