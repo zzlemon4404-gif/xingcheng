@@ -415,7 +415,7 @@
     const model = models.floor;
     const summary = model?.summary || {};
     const status = byId('status');
-    if (status) status.innerHTML = `<strong class="accent">完整覆盖 ${int(summary.completeSkuCount ?? 0)} 款</strong><span>部分覆盖 ${int(summary.partialSkuCount ?? 0)} 款</span><span>未盘 ${int(summary.unseenSkuCount ?? 0)} 款</span><span>待复核 ${int(summary.pendingSkuCount ?? 0)} 款</span><span class="note">${model?.round ? `第 ${esc(model.round.roundId)} 轮 · ${esc(model.round.name)} · ${esc(model.round.state)}` : 'SQLite 当前没有活动盘点轮次；货位布局仅表示固定 2.5D 场景。'}</span><span class="note">适配状态：这不是原工作台完整恢复。待接：2.5D 商品显示/定位与拖放转位、删除/恢复、原工作台扫码流程。</span>`;
+    if (status) status.innerHTML = `<strong class="accent">完整覆盖 ${int(summary.completeSkuCount ?? 0)} 款</strong><span>部分覆盖 ${int(summary.partialSkuCount ?? 0)} 款</span><span>未盘 ${int(summary.unseenSkuCount ?? 0)} 款</span><span>待复核 ${int(summary.pendingSkuCount ?? 0)} 款</span><span class="note">${model?.round ? `${esc(model.round.name)} · ${esc(({open:'扫码中',paused:'已扫完',completed:'已结束'})[model.round.state] || model.round.state)}` : '当前没有活动盘点轮次'}</span>`;
     const panel = byId('region-summary');
     if (!panel) return;
     panel.hidden = !selectedZone || selectedZone === 'checkout';
@@ -439,7 +439,7 @@
       const actualCells = options.archive
         ? `<td class="num">${archivedUnits('previousActualPhysicalUnits')}</td><td class="num">${archivedUnits('postFinishActualPhysicalUnits')}</td>`
         : `<td class="num">${int(product.actualPhysicalUnits)}</td>`;
-      return `<tr data-product-id="${esc(product.productId)}"><td><span class="stock-name">${esc(product.productName || '未命名商品')}</span><small class="meta">${esc(product.skuCode || product.productId)}</small>${frozenDetails ? `<small class="meta">${esc(frozenDetails)}</small>` : ''}</td><td class="code">${esc(product.barcode || '—')}</td><td>${esc(product.categoryName || product.categoryPath || '未填品类')}</td><td class="num">${milli(product.ledgerQtyMilli)}</td><td class="num">${int(product.countedPhysicalUnits)}</td>${actualCells}<td>${esc(statusLabel(product))} · ${esc(reviewLabel(product.reviewState))}${product.pendingReasons?.length ? `<small class="meta">${esc(product.pendingReasons.join('；'))}</small>` : ''}</td><td>${esc(locations)}</td></tr>`;
+      return `<tr data-product-id="${esc(product.productId)}"><td><span class="stock-name">${esc(product.productName || '未命名商品')}</span><small class="meta">${esc(product.skuCode || product.barcode || '—')}</small>${frozenDetails ? `<small class="meta">${esc(frozenDetails)}</small>` : ''}</td><td class="code">${esc(product.barcode || '—')}</td><td>${esc(product.categoryName || product.categoryPath || '未填品类')}</td><td class="num">${milli(product.ledgerQtyMilli)}</td><td class="num">${int(product.countedPhysicalUnits)}</td>${actualCells}<td>${esc(statusLabel(product))} · ${esc(reviewLabel(product.reviewState))}${product.pendingReasons?.length ? `<small class="meta">${esc(product.pendingReasons.join('；'))}</small>` : ''}</td><td>${esc(locations)}</td></tr>`;
     }).join('');
     return `<div class="table-wrap stock-table"><table><thead><tr><th>商品 / 货号</th><th>条码</th><th>品类</th><th class="num">账面数量</th><th class="num">本轮实盘</th><th class="num">${actualLabel}</th>${options.archive ? '<th class="num">结轮后实际</th>' : ''}<th>状态</th><th>货位明细</th></tr></thead><tbody>${rows || (options.archive ? '<tr><td colspan="9" class="empty">archiveSnapshot.pageSnapshots.records 未提供冻结商品行；详情保持为空。</td></tr>' : '<tr><td colspan="8" class="empty">暂无商品行；请先在账面库存页预览并确认导入。</td></tr>')}</tbody></table></div>`;
   }
@@ -522,9 +522,9 @@
     const attribute = product.attribute || (product.productKind === 'service' ? '服务' : product.productKind === 'unknown' ? '其他' : '实物');
     const actualText = isHistory ? inventoryArchivedUnits(product, 'postFinishActualPhysicalUnits') : inventoryCellUnits(product.actualPhysicalUnits);
     const previousText = isHistory ? inventoryArchivedUnits(product, 'previousActualPhysicalUnits') : '';
-    const mobile = `<div class="stock-mobile-data"><span>${esc(product.skuCode || product.productId)} · ${esc(product.barcode || '—')}</span><span>${esc(locationsText)} · 实际库存 ${esc(actualText)}</span></div>`;
+    const mobile = `<div class="stock-mobile-data"><span>${esc(product.skuCode || product.barcode || '—')} · ${esc(product.barcode || '—')}</span><span>${esc(locationsText)} · 实际库存 ${esc(actualText)}</span></div>`;
     const historyNote = isHistory ? `<small class="stock-row-note stock-history-prev">盘点前实际 ${esc(previousText)}</small>` : '';
-    return `<tr data-stock-row="${esc(product.productId)}" data-sku="${esc(product.productId)}" tabindex="-1"><td class="stock-check"><span class="stock-row-number">${int(serial)}</span></td><td class="code barcode-cell">${esc(product.barcode || '—')}</td><td class="code stock-sku-cell" title="${esc(product.skuCode || product.productId)}">${esc(product.skuCode || '—')}</td><td class="stock-name" title="${esc(name)}">${esc(name)}${mobile}${historyNote}</td><td class="stock-category-cell" title="${esc(category)}">${esc(category)}</td><td class="stock-type-cell">${esc(goodsType)}</td><td class="stock-attr-cell">${esc(attribute)}</td><td class="num stock-desktop stock-actual-cell"${isHistory ? ' title="结轮后实际"' : ''}><strong>${esc(actualText)}</strong></td><td class="num stock-price-cell">${esc(inventoryPriceText(product.retailPriceCents))}</td><td class="num stock-price-cell">${esc(inventoryPriceText(product.memberPriceCents))}</td><td class="num stock-price-cell">${esc(inventoryPriceText(product.costPriceCents))}</td><td class="stock-location-cell" title="${esc(locationsText)}">${esc(locationsText)}</td><td class="stock-note-cell" title="${esc(product.note || '—')}">${esc(product.note || '—')}</td></tr>`;
+    return `<tr data-stock-row="${esc(product.productId)}" data-sku="${esc(product.productId)}" tabindex="-1"><td class="stock-check"><span class="stock-row-number">${int(serial)}</span></td><td class="code barcode-cell">${esc(product.barcode || '—')}</td><td class="code stock-sku-cell" title="${esc(product.skuCode || product.barcode || '—')}">${esc(product.skuCode || '—')}</td><td class="stock-name" title="${esc(name)}">${esc(name)}${mobile}${historyNote}</td><td class="stock-category-cell" title="${esc(category)}">${esc(category)}</td><td class="stock-type-cell">${esc(goodsType)}</td><td class="stock-attr-cell">${esc(attribute)}</td><td class="num stock-desktop stock-actual-cell"${isHistory ? ' title="结轮后实际"' : ''}><strong>${esc(actualText)}</strong></td><td class="num stock-price-cell">${esc(inventoryPriceText(product.retailPriceCents))}</td><td class="num stock-price-cell">${esc(inventoryPriceText(product.memberPriceCents))}</td><td class="num stock-price-cell">${esc(inventoryPriceText(product.costPriceCents))}</td><td class="stock-location-cell" title="${esc(locationsText)}">${esc(locationsText)}</td><td class="stock-note-cell" title="${esc(product.note || '—')}">${esc(product.note || '—')}</td></tr>`;
   }
   async function refreshInventoryBatchIfNeeded() {
     if (!inventoryBatchId) return;
@@ -711,7 +711,7 @@
     const countableProducts = (model?.products || []).filter(product => product.productKind === 'physical' &&
       Array.isArray(product.pendingReasons) && !product.pendingReasons.includes('IDENTITY_UNVERIFIED') &&
       (product.allowedActions || []).includes('adjustCount'));
-    const productOptions = `<option value="" selected>请选择已知实物商品</option>${countableProducts.map(product => `<option value="${esc(product.productId)}">${esc(product.productName)} · ${esc(product.skuCode || product.productId)} · ${esc(product.barcode || '无主条码')}</option>`).join('')}`;
+    const productOptions = `<option value="" selected>请选择已知实物商品</option>${countableProducts.map(product => `<option value="${esc(product.productId)}">${esc(product.productName)} · ${esc(product.skuCode || product.barcode || '—')} · ${esc(product.barcode || '无主条码')}</option>`).join('')}`;
     const scanAvailable = Boolean(round && round.state === 'open');
     const countAvailable = Boolean(round && round.state === 'open' && (model?.availableActions || []).includes('adjustCount') && scopes.length && countableProducts.length);
     const lastSeq = Math.max(0, ...flow.map(entry => entry.seq));
@@ -1073,7 +1073,7 @@
     const passwordBlock = perm.unlocked
       ? '<p class="muted">当前已处于管理授权解锁状态，点击确认即重开。</p>'
       : `<label>管理密码<input name="password" type="password" minlength="4" required placeholder="${perm.hasPassword ? '请输入管理密码完成授权' : '首次授权将设置至少 4 位管理密码'}"></label>`;
-    return `<dialog id="records-reopen-dialog"><form id="records-reopen-form" class="ledger-edit-form"><div class="dialog-head"><h2>授权重开最近一次已结束盘点</h2><button type="button" data-action="records-reopen-close">取消</button></div><p class="muted">即将重开：<strong>${esc(row.name)}</strong>（${esc(row.roundId)}）。仅无活动轮时可重开最近一次已结束盘点；旧版本及其冻结快照保留在记录列表；02 实际库存维持当前值，直到新版本再次结束前不变。</p><input type="hidden" name="roundId" value="${esc(row.roundId)}">${passwordBlock}<div class="actions"><button type="submit" class="primary">确认授权重开</button><button type="button" data-action="records-reopen-close">取消</button></div></form></dialog>`;
+    return `<dialog id="records-reopen-dialog"><form id="records-reopen-form" class="ledger-edit-form"><div class="dialog-head"><h2>授权重开最近一次已结束盘点</h2><button type="button" data-action="records-reopen-close">取消</button></div><p class="muted">即将重开：<strong>${esc(row.name)}</strong>（#${esc(String(row.roundId).slice(0,8))}）。仅无活动轮时可重开最近一次已结束盘点；旧版本及其冻结快照保留在记录列表；02 实际库存维持当前值，直到新版本再次结束前不变。</p><input type="hidden" name="roundId" value="${esc(row.roundId)}">${passwordBlock}<div class="actions"><button type="submit" class="primary">确认授权重开</button><button type="button" data-action="records-reopen-close">取消</button></div></form></dialog>`;
   }
   async function submitRecordsReopen(event) {
     event.preventDefault();
@@ -1125,7 +1125,7 @@
         const statusText = row.state === 'open' ? '扫码中' : row.state === 'paused' ? '已扫完' : '已结束';
         const activeActions = `<button type="button" class="primary" data-action="records-continue">继续盘点</button><button type="button" data-action="records-go-reconcile">去对账</button>`;
         const doneActions = `<button type="button" class="primary" data-action="open-archive" data-archive-id="${esc(row.roundId)}">查看详情</button><button type="button" data-action="records-export" data-round-id="${esc(row.roundId)}">导出六表</button>${row.canReopen ? `<button type="button" data-action="records-reopen" data-round-id="${esc(row.roundId)}">授权重开</button>` : ''}`;
-        return `<tr class="record-row record-${esc(row.state)}"><td class="stock-name">${esc(row.name)}</td><td>${esc(row.date || '—')}</td><td class="code">${esc(row.roundId)}</td><td>${esc(statusText)}</td><td class="num">${int(row.scanCount)}</td><td class="num">${milli(row.bookQtyMilli)}</td><td class="num">${int(row.actualUnits)}</td><td class="num">${int(row.differenceItemCount)}</td><td class="num">${recordsMoneyCell(row.retailDifferenceCents, row.amountState)}</td><td class="num">${recordsMoneyCell(row.costDifferenceCents, row.amountState)}</td><td class="record-actions">${row.active ? activeActions : doneActions}</td></tr>`;
+        return `<tr class="record-row record-${esc(row.state)}"><td class="stock-name">${esc(row.name)}</td><td>${esc(row.date || '—')}</td><td class="code" title="${esc(row.roundId)}">#${esc(String(row.roundId).slice(0,8))}</td><td>${esc(statusText)}</td><td class="num">${int(row.scanCount)}</td><td class="num">${milli(row.bookQtyMilli)}</td><td class="num">${int(row.actualUnits)}</td><td class="num">${int(row.differenceItemCount)}</td><td class="num">${recordsMoneyCell(row.retailDifferenceCents, row.amountState)}</td><td class="num">${recordsMoneyCell(row.costDifferenceCents, row.amountState)}</td><td class="record-actions">${row.active ? activeActions : doneActions}</td></tr>`;
       }).join('');
       const emptyRows = `<tr><td colspan="11" class="empty">${rounds.length ? '没有符合当前搜索 / 状态 / 日期筛选的盘点记录。' : '暂无盘点记录；导入账簿并创建轮次后会显示在这里。'}</td></tr>`;
       const columns = ['盘点名称','盘点日期','轮次','状态','扫描次数','账面件数','实盘件数','差异项','差异金额（零售）','差异成本（进货）','操作'];
@@ -1158,7 +1158,7 @@
     }
     const round = model?.round;
     const archiveLabel = byId('archive-label');
-    if (archiveLabel) archiveLabel.textContent = round ? `${round.name} · ${round.state}` : 'SQLite · 无活动轮次';
+    if (archiveLabel) archiveLabel.textContent = round ? `${round.name} · ${({open:'扫码中',paused:'已扫完',completed:'已结束'})[round.state] || round.state}` : '无活动轮次';
     const progress = byId('roundProgress');
     if (progress) progress.textContent = round ? `${esc(round.name || '当前盘点')} · ${esc(({open:'扫码中',paused:'已扫完',completed:'已结束'})[round.state] || round.state)}` : '';
   }
