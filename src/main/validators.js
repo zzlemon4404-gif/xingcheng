@@ -20,7 +20,7 @@ const FIELDS = Object.freeze({
   resumeRound: [...MUTATION_FIELDS, 'roundId'],
   voidRound: [...MUTATION_FIELDS, 'roundId', 'reason'],
   scan: [...MUTATION_FIELDS, 'roundId', 'scopeId', 'locationId', 'barcodeRaw', 'occurredAt'],
-  adjustCount: [...MUTATION_FIELDS, 'roundId', 'scopeId', 'locationId', 'productId', 'action', 'quantity', 'originalEventId', 'reason'],
+  adjustCount: [...MUTATION_FIELDS, 'roundId', 'scopeId', 'locationId', 'productId', 'action', 'quantity', 'originalEventId', 'reason', 'source'],
   transferLocation: [...MUTATION_FIELDS, 'productId', 'fromLocationId', 'toLocationId', 'physicalQtyUnits', 'roundId', 'scopeId'],
   recordMovement: [...MUTATION_FIELDS, 'roundId', 'scopeId', 'locationId', 'sourceLocationId', 'targetLocationId', 'productId', 'barcodeRaw', 'movementType', 'quantity', 'originalEventId', 'physicalAt', 'ledgerAt', 'sourceDocumentKey', 'isInCountProjection', 'evidenceNote'],
   updateProduct: [...MUTATION_FIELDS, 'productId', 'patch'],
@@ -32,9 +32,9 @@ const FIELDS = Object.freeze({
   recordServiceCount: [...MUTATION_FIELDS, 'roundId', 'productId', 'barcodeRaw', 'quantity', 'note'],
   createHold: [...MUTATION_FIELDS, 'roundId', 'scopeId', 'productId', 'quantity', 'note', 'locationId'],
   resolveHold: [...MUTATION_FIELDS, 'holdEventId', 'resolution', 'saleEventId', 'sourceDocumentKey', 'physicalAt', 'note'],
-  reviewItem: [...MUTATION_FIELDS, 'roundId', 'productId', 'eventId', 'status', 'reviewFingerprint', 'mark', 'tags', 'reason'],
+  reviewItem: [...MUTATION_FIELDS, 'roundId', 'productId', 'eventId', 'status', 'reviewFingerprint', 'mark', 'tags', 'reason', 'source', 'mode', 'items', 'note', 'confirmMissingZero', 'scopeId'],
   resolveUnmatched: [...MUTATION_FIELDS, 'eventId', 'productId', 'newProduct'],
-  finishRound: [...MUTATION_FIELDS, 'roundId', 'confirmedScopeIds', 'confirmed'],
+  finishRound: [...MUTATION_FIELDS, 'roundId', 'confirmedScopeIds', 'confirmed', 'source'],
   adjustInventoryBalance: [...MUTATION_FIELDS, 'productId', 'locationId', 'deltaUnits', 'reason'],
   exportReport: [...MUTATION_FIELDS, 'kind', 'roundId', 'locationId', 'scope', 'filters', 'confirmed'],
   deleteArchive: [...MUTATION_FIELDS, 'archiveId', 'confirmed'],
@@ -126,6 +126,18 @@ function validateCommandPayload(command, payload) {
       optionalString(payload.occurredAt, 'occurredAt', { max: 80 });
       break;
     case 'adjustCount':
+      if (payload.source !== undefined) enumValue(payload.source, new Set(['reconcile']), 'source');
+      if (payload.source === 'reconcile') {
+        requiredString(payload.roundId, 'roundId', { max: 200 });
+        nullableId(payload.scopeId, 'scopeId', false);
+        nullableId(payload.locationId, 'locationId', false);
+        requiredString(payload.productId, 'productId', { max: 200 });
+        enumValue(payload.action, new Set(['set-total', 'confirm-zero']), 'action');
+        if (payload.action === 'set-total') integer(payload.quantity, 'quantity');
+        else if (payload.quantity !== undefined) integer(payload.quantity, 'quantity');
+        requiredString(payload.reason, 'reason', { max: 2000 });
+        break;
+      }
       requiredString(payload.roundId, 'roundId', { max: 200 });
       requiredString(payload.scopeId, 'scopeId', { max: 200 });
       nullableId(payload.locationId, 'locationId');
@@ -246,12 +258,37 @@ function validateCommandPayload(command, payload) {
       break;
     case 'reviewItem':
       requiredString(payload.roundId, 'roundId', { max: 200 });
-      if (payload.productId === undefined && payload.eventId === undefined) fail('复核必须指定商品或事件。', 'productId');
-      optionalString(payload.productId, 'productId', { max: 200 });
-      optionalString(payload.eventId, 'eventId', { max: 200 });
-      enumValue(payload.status, new Set(['approved', 'rejected', 'pending']), 'status');
-      requiredString(payload.reviewFingerprint, 'reviewFingerprint', { max: 256 });
-      if (payload.mark !== undefined && payload.mark !== null) requiredString(payload.mark, 'mark', { max: 200 });
+      if (payload.source !== undefined) enumValue(payload.source, new Set(['reconcile']), 'source');
+      if (payload.source === 'reconcile') {
+        const mode = payload.mode === undefined ? 'review' : payload.mode;
+        enumValue(mode, new Set(['review', 'revoke', 'annotate']), 'mode');
+        optionalString(payload.scopeId, 'scopeId', { max: 200 });
+        if (payload.status !== undefined) enumValue(payload.status, new Set(['approved', 'rejected', 'pending']), 'status');
+        if (payload.items !== undefined) {
+          if (!Array.isArray(payload.items) || payload.items.length === 0 || payload.items.length > 5000) fail('批量核对 items 必须是非空数组且最多 5000 项。', 'items');
+          for (const item of payload.items) {
+            if (!isObject(item)) fail('items 元素格式无效。', 'items');
+            requiredString(item.productId, 'items.productId', { max: 200 });
+            if (mode === 'review') requiredString(item.reviewFingerprint, 'items.reviewFingerprint', { max: 256 });
+            else optionalString(item.reviewFingerprint, 'items.reviewFingerprint', { max: 256 });
+            for (const key of Object.keys(item)) if (!['productId', 'reviewFingerprint'].includes(key)) fail(`items 不支持字段「${key}」。`, 'items');
+          }
+        } else {
+          requiredString(payload.productId, 'productId', { max: 200 });
+          if (mode === 'review') requiredString(payload.reviewFingerprint, 'reviewFingerprint', { max: 256 });
+          else optionalString(payload.reviewFingerprint, 'reviewFingerprint', { max: 256 });
+        }
+        if (payload.confirmMissingZero !== undefined && typeof payload.confirmMissingZero !== 'boolean') fail('confirmMissingZero 必须为布尔值。', 'confirmMissingZero');
+        if (payload.note !== undefined && (typeof payload.note !== 'string' || payload.note.length > 2000)) fail('备注不能超过 2000 字。', 'note');
+        if (payload.mark !== undefined && payload.mark !== null && (typeof payload.mark !== 'string' || payload.mark.length > 200)) fail('异常标注格式无效。', 'mark');
+      } else {
+        if (payload.productId === undefined && payload.eventId === undefined) fail('复核必须指定商品或事件。', 'productId');
+        optionalString(payload.productId, 'productId', { max: 200 });
+        optionalString(payload.eventId, 'eventId', { max: 200 });
+        enumValue(payload.status, new Set(['approved', 'rejected', 'pending']), 'status');
+        requiredString(payload.reviewFingerprint, 'reviewFingerprint', { max: 256 });
+        if (payload.mark !== undefined && payload.mark !== null) requiredString(payload.mark, 'mark', { max: 200 });
+      }
       if (payload.tags !== undefined && (!Array.isArray(payload.tags) || payload.tags.length > 32 || payload.tags.some(tag => typeof tag !== 'string' || !tag.trim() || tag.length > 80))) fail('tags 必须是最多 32 个有效短标签。', 'tags');
       optionalString(payload.reason, 'reason', { max: 2000 });
       break;
@@ -268,6 +305,7 @@ function validateCommandPayload(command, payload) {
       }
       break;
     case 'finishRound':
+      if (payload.source !== undefined) enumValue(payload.source, new Set(['reconcile']), 'source');
       requiredString(payload.roundId, 'roundId', { max: 200 });
       if (!Array.isArray(payload.confirmedScopeIds) || payload.confirmedScopeIds.some(id => typeof id !== 'string' || !id.trim())) fail('必须明确确认本轮已完成的任务段。', 'confirmedScopeIds');
       if (payload.confirmed !== true) fail('结束轮次前需要确认。', 'confirmed');

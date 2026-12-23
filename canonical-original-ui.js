@@ -41,6 +41,8 @@
   let selectedArchiveModel = null;
   let selectedArchiveRound = null;
   let reconciliationStarted = false;
+  let reconciliationFrameReady = false;
+  let reconcileSuppressRefreshUntil = 0;
   let feedbackTimer = 0;
   let busy = false;
   let inventoryCategoryFilter = '';
@@ -724,8 +726,11 @@
   }
   function renderReconciliation() {
     loadReconciliationFrame();
+    byId('reconciliation-gap')?.remove();
     const frame = byId('reconcile-frame');
-    if (frame && !byId('reconciliation-gap')) frame.insertAdjacentHTML('beforebegin', pendingFeatures(['审核只使用 readModel 提供的 opaque reviewFingerprint 原值；若字段缺失，审核保持禁用，不由 renderer 计算。', '原差异页其余本地计算/编辑流程尚未迁移到 canonical IPC。'], 'reconciliation-gap'));
+    if (frame && reconciliationFrameReady && Date.now() >= reconcileSuppressRefreshUntil) {
+      setTimeout(() => frame.contentWindow?.postMessage({channel:'shishu-ui-bridge', kind:'refresh-request'}, '*'), 0);
+    }
   }
   function renderCurrent() {
     const model = models[currentPage];
@@ -1039,7 +1044,11 @@
     if (message?.channel !== 'shishu-ui-bridge') return;
     const send = payload => frame.contentWindow.postMessage({channel:'shishu-ui-bridge', ...payload}, '*');
     if (message.kind === 'ready') {
-      const model = models.reconciliation || await read('reconcile').catch(() => null);
+      reconciliationFrameReady = true;
+      reconcileSuppressRefreshUntil = Date.now() + 1000;
+      const fresh = await window.shishu.readModel({view:'reconcile'}).catch(() => null);
+      if (Number.isSafeInteger(fresh?.revision)) revision = Math.max(revision, fresh.revision);
+      const model = fresh?.ok ? fresh.data : (models.reconciliation || null);
       send({kind:'model', model, revision});
       return;
     }
@@ -1049,7 +1058,7 @@
       return;
     }
     if (message.kind === 'refresh') {
-      try { const result = await window.shishu.readModel({view:'reconcile'}); if (Number.isSafeInteger(result?.revision)) revision = Math.max(revision,result.revision); send({kind:'response', requestId:message.requestId, result}); }
+      try { const result = await window.shishu.readModel({view:'reconcile', ...(message.roundId ? {roundId:message.roundId} : {})}); if (Number.isSafeInteger(result?.revision)) revision = Math.max(revision,result.revision); send({kind:'response', requestId:message.requestId, result}); }
       catch (error) { send({kind:'response', requestId:message.requestId, result:{ok:false,error:{message:error.message}}}); }
       return;
     }
@@ -1059,7 +1068,8 @@
       return;
     }
     if (message.kind === 'mutate') {
-      const allow = new Set(['reviewItem','adjustCount','finishRound','voidRound','exportReport']);
+      reconcileSuppressRefreshUntil = Date.now() + 1500;
+      const allow = new Set(['reviewItem','adjustCount','finishRound','voidRound','pauseRound','resumeRound','editLedger','editPermission','updateProduct','resolveUnmatched']);
       if (!allow.has(message.command) || !message.args || typeof message.args !== 'object' || Array.isArray(message.args)) {
         send({kind:'response', requestId:message.requestId, result:{response:{ok:false,error:{message:'该差异页操作不在受限主页面桥接允许列表中。'}}}});
         return;

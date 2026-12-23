@@ -16,6 +16,7 @@ const { createTestResetService } = require('../main/test-reset-service');
 const { UNASSIGNED_LOCATION_ID, createLocationService } = require('../main/location-service');
 const { liveInventoryReadModel } = require('./live-inventory');
 const { buildRoundArchiveSnapshot, normalizeArchiveSnapshot, filterArchivePage } = require('./archive-snapshot');
+const Reconcile = require('./reconcile');
 
 const EMPTY_SUMMARY = Object.freeze({
   totalSkus: 0, physicalSkus: 0, serviceSkus: 0, unknownBarcodeEvents: 0,
@@ -59,7 +60,7 @@ function applyCategoryKeywordRules(db, now) {
   return { matched, conflicts };
 }
 function emptyReadModel(db, view, filters = {}) {
-  return {
+  const base = {
     view, round: null, summary: { ...EMPTY_SUMMARY }, products: [],
     categories: db.prepare('SELECT category_id AS categoryId, name, sort_order AS sortOrder FROM category WHERE is_active = 1 ORDER BY sort_order, name').all(),
     locations: db.prepare("SELECT location_id AS locationId, name, location_type AS locationType, scene_ref AS sceneRef FROM location WHERE is_active = 1 AND location_type != 'unassigned' ORDER BY name").all(),
@@ -70,6 +71,7 @@ function emptyReadModel(db, view, filters = {}) {
       ...item, summary: parseJson(item.summaryJson, {})
     })) } : {})
   };
+  return view === 'reconcile' ? Reconcile.decorateEmptyReconcile(base) : base;
 }
 function roundRow(db, roundId) {
   if (roundId) return db.prepare('SELECT * FROM inventory_round WHERE round_id = ?').get(roundId) || null;
@@ -687,6 +689,12 @@ function createDomainServices({ databaseManager, permissionService }) {
     if (!round) return emptyReadModel(database, payload.view, payload.filters || {});
     const filters = payload.filters || {};
     if (round.state === 'completed') {
+      if (payload.view === 'reconcile' && round.reconcileSnapshot) {
+        const result = Reconcile.filterReconcileModel(round.reconcileSnapshot, filters);
+        result.archiveSnapshot = structuredClone(round.archiveSnapshot);
+        result.permission = permissionService ? permissionService.status() : { unlocked: false, hasPassword: false };
+        return result;
+      }
       const pageSnapshot = round.archiveSnapshot?.pageSnapshots?.[payload.view];
       if (!pageSnapshot) throw new CommandError('STORAGE', `归档缺少 ${payload.view} 页冻结快照。`, { retryable: false });
       const result = filterArchivePage(pageSnapshot, filters);
@@ -706,6 +714,16 @@ function createDomainServices({ databaseManager, permissionService }) {
     if (payload.view !== 'records') result.locations = database.prepare("SELECT location_id AS locationId, name, location_type AS locationType, scene_ref AS sceneRef FROM location WHERE is_active = 1 AND location_type != 'unassigned' ORDER BY name").all();
     result.products = result.products.map(product => ({ ...product, reviewFingerprint: Inventory.basisFingerprint(round, product.productId) }));
     if (payload.view === 'ledger' && round.state !== 'completed') decorateLedgerModel(result, database, round, filters);
+    if (payload.view === 'reconcile') {
+      Reconcile.decorateReconcileModel(result, {
+        database, round,
+        permission: permissionService ? permissionService.status() : { unlocked: true, hasPassword: false }
+      });
+      if (Object.keys(filters).length) {
+        const filtered = Reconcile.filterReconcileModel(result, filters);
+        return { ...result, products: filtered.products, filtersApplied: filtered.filtersApplied, filteredSummary: filtered.filteredSummary };
+      }
+    }
     if (payload.view === 'scan') {
       const events = databaseRoundEventCollections(database, round);
       result.events = {
@@ -854,10 +872,15 @@ function createDomainServices({ databaseManager, permissionService }) {
       const database = db();
       const before = activeRoundOrFail(database, payload.roundId);
       before.revision = context.revision;
-      const result = Inventory.executeRoundCommand(before, command, payload, {
+      const reconcileBranch = payload.source === Reconcile.SOURCE &&
+        (command === 'reviewItem' || command === 'adjustCount' || command === 'finishRound');
+      const options = {
         now: context.now, createId: context.createId,
         ...(command === 'finishRound' ? { currentBalances: balancesForRound(database, before) } : {})
-      });
+      };
+      const result = reconcileBranch
+        ? Reconcile.executeReconcileCommand(command, before, payload, { ...options, database, permissionService })
+        : Inventory.executeRoundCommand(before, command, payload, options);
       if (!result.response.ok) return result.response;
       const after = result.round;
       for (const productId of after.productIds) {
@@ -924,8 +947,15 @@ function createDomainServices({ databaseManager, permissionService }) {
       const product = round.products[payload.productId];
       const oldFingerprint = Inventory.basisFingerprint(round, payload.productId);
       for (const [key, value] of Object.entries(patch)) {
-        if (key === 'retailPriceCents') round.ledgerItems[payload.productId].retailPriceDecimal = value == null ? null : centsToString(value);
-        else if (key === 'costPriceCents') round.ledgerItems[payload.productId].costPriceDecimal = value == null ? null : centsToString(value);
+        if (key === 'retailPriceCents') {
+          const text = value == null ? null : centsToString(value);
+          if (round.ledgerItems[payload.productId]) round.ledgerItems[payload.productId].retailPriceDecimal = text;
+          product.retailPriceDecimal = text;
+        } else if (key === 'costPriceCents') {
+          const text = value == null ? null : centsToString(value);
+          if (round.ledgerItems[payload.productId]) round.ledgerItems[payload.productId].costPriceDecimal = text;
+          product.costPriceDecimal = text;
+        }
         else if (key === 'productName') product.productName = value;
         else if (key === 'skuCode') product.skuCode = value;
         else if (key === 'categoryId') product.categoryId = value;
