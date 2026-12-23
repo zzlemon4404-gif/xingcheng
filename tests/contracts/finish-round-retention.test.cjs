@@ -83,8 +83,10 @@ test('领域源码静态注册 finishRound handler', () => {
 test('默认 HTML 入口保留原六页并接 canonical bridge；简化 UI 仅 query 显式启用', () => {
   assert.match(indexSource, /prototype-canonical\.js/);
   assert.match(indexSource, /canonical-ui\.js/);
-  assert.doesNotMatch(indexSource, /src="(?:app|shared|inventory|ledger|review|transfers)\.js/,
-    '默认 Electron 入口不能加载 localStorage 原型业务脚本');
+  assert.match(indexSource, /src="app\.js/,
+    'app.js 受 window.shishu 守护：Electron 下只启动 canonical 原六页 UI，不进 localStorage 原型分支');
+  assert.doesNotMatch(indexSource, /src="(?:shared|inventory|ledger|review|transfers)\.js/,
+    '默认入口不得直接加载其余 localStorage 原型脚本');
   assert.match(canonicalUi, /new URLSearchParams\(location\.search\)\.get\('canonical'\) !== '1'/,
     'canonical-ui 必须由 ?canonical=1 显式启用');
   const pages = { floor: '卖场工作台', inventory: '实际库存', scan: '扫码录入', ledger: '账面库存', reconciliation: '差异对账', records: '盘点记录' };

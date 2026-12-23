@@ -132,13 +132,7 @@ for (const implementation of ['main', 'fallback']) {
     assert.equal(snapshotItem.cost_price_decimal, expectedLedger.cost);
     assert.ok(snapshotItem.source_row_id, '账面快照项应追溯到原导入行');
     const balance = db.prepare('SELECT quantity_units,state,confirmed_at,pending_reason FROM inventory_balance WHERE product_id=?').get(product.product_id);
-    if (implementation === 'main') {
-      assert.equal(balance.state, 'import-reference', '账簿导入参考数不得成为 confirmed actual');
-      assert.equal(balance.quantity_units, 7);
-      assert.equal(balance.confirmed_at, null);
-    } else {
-      assert.equal(balance, undefined, 'fallback 不写入长期库存余额，因此不得凭账面数生成 confirmed actual');
-    }
+    assert.equal(balance, undefined, '账簿导入不得写入长期库存余额（import-reference 已按 PRD 停用）');
     assert.deepEqual(db.pragma('foreign_key_check'), [], '成功提交后 FK 检查必须干净');
 
     const active = await bus.dispatch('readRound', { roundId });

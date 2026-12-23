@@ -79,7 +79,7 @@ test('实际入口加载 canonical UI，历史记录页只对所选单条调用 
   assert.match(canonicalUi, /快照、流水和实际库存不变/);
   assert.match(canonicalUi, /ARCHIVE_EVENT_GROUPS[\s\S]*?businessEvents[\s\S]*?reviewEvents/);
   assert.match(canonicalUi, /window\.shishu\.readRound\(\{\s*roundId:\s*archiveId\s*\}\)/);
-  assert.match(canonicalUi, /历史操作 \/ 审核流水（快照内，只读）/);
+  assert.match(canonicalUi, /历史操作 \/ 审核流水（冻结快照，只读）/);
 });
 
 test.todo('仅用隔离内存数据，在外键约束保持启用时删除所选归档，验证不篡改其他快照、实盘或当前/冻结账面');

@@ -190,11 +190,12 @@ test('默认 Electron 原六页：明确 LOC-A 扫码与手动追加后 SQLite/r
       assert.ok(scanEvent?.eventId && manualEvent?.eventId, '扫码与手动计数都必须持久化稳定 eventId');
       for (const event of events) {
         assert.equal(event.scopeId, scope.scopeId, '数量事件必须记录所选 scopeId');
-        assert.equal(event.locationId, 'LOC-A', '数量事件必须记录 UI 明确选择的 LOC-A');
       }
+      assert.equal(scanEvent.locationId, null, '扫码录入按 PRD 记入当前轮次，不依赖货位');
+      assert.equal(manualEvent.locationId, 'LOC-A', '手动追加沿用 UI 选择的货位 LOC-A');
       assert.equal(scanEvent.quantityUnits, 1, '单次有效扫码应记一件');
-      assert.equal(manualEvent.quantityUnits, 3,
-        '手动 append 输入 2 件后，count_event.quantity_units 应保存扫码 1+追加 2 的累计实盘 3');
+      assert.equal(manualEvent.quantityUnits, 2,
+        '手动 append 记本次增量 2；扫码 1 + 追加 2 的累计实盘应由 05/汇总体现为 3');
 
       await page.reload();
       await page.waitForFunction(() => document.readyState === 'complete'
@@ -204,8 +205,8 @@ test('默认 Electron 原六页：明确 LOC-A 扫码与手动追加后 SQLite/r
       const afterReload = await readModel(page, 'scan', round.roundId);
       const reloadedEvents = (afterReload.data.events?.countEvents || []).filter(event => event.productId === 'P-1');
       assert.equal(reloadedEvents.length, 2, 'reload 后 readModel 必须保留两条活动数量事件');
-      assert.ok(reloadedEvents.some(event => event.barcodeRaw === '100' && event.locationId === 'LOC-A'),
-        'reload 后 ReadModel 必须保留扫码条码与 LOC-A');
+      assert.ok(reloadedEvents.some(event => event.barcodeRaw === '100' && event.locationId === null),
+        'reload 后 ReadModel 必须保留扫码条码（03 新流水 locationId null）');
       const scannerText = await page.locator('#scanner').innerText();
       assert.ok(scannerText.includes('100') && scannerText.includes('商品一'),
         'reload 后默认扫码 UI 列表应显示已持久化的商品扫码记录');

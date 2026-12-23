@@ -114,8 +114,10 @@ function coverageState(round, product) {
   return { coverage: full ? 'complete' : 'partial', hasCount: true, complete: full, byLocation };
 }
 function totalPhysical(round, product) {
-  const cells = requiredLocations(round, product).map(locationId => getCell(round, product.productId, locationId));
-  const known = cells.filter(cell => cell && Number.isSafeInteger(cell.physicalQtyUnits));
+  // 实盘合计须包含该商品所有已产生计数的货位格（含 03 新扫码流水的无货位计数格），
+  // 不能只看已登记货位，否则有货位商品的扫码计数会被漏算。
+  const cells = Object.values(round.coverageCells || {}).filter(cell => cell && cell.productId === product.productId);
+  const known = cells.filter(cell => Number.isSafeInteger(cell.physicalQtyUnits));
   if (!known.length) return null;
   return known.reduce((sum, cell) => sum + cell.physicalQtyUnits, 0);
 }

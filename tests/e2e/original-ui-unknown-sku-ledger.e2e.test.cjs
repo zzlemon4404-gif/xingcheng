@@ -170,9 +170,7 @@ test('默认原六页 Electron：未知 SKU xlsx 预览→revision 冲突→重�
       assert.deepEqual(snapshotItem, { quantity_milli: quantityMilli, retail_price_decimal: '19.99', cost_price_decimal: '8.50' },
         '冻结账面快照需精确保留数量与价格');
       const balance = manager.db.prepare(`SELECT quantity_units,state,confirmed_at,pending_reason FROM inventory_balance WHERE product_id=?`).get(productId);
-      assert.equal(balance.state, 'import-reference', '账簿参考数不得成为已确认 actual');
-      assert.equal(balance.quantity_units, 7);
-      assert.equal(balance.confirmed_at, null);
+      assert.equal(balance, undefined, '账簿导入不得写入实际库存余额（import-reference 已按 PRD 停用）');
       const knownImported = manager.db.prepare(`SELECT row_status,quantity_milli,cost_price_decimal
         FROM ledger_import_row WHERE product_id=?`).get(knownProductId);
       assert.deepEqual(knownImported, { row_status: 'accepted', quantity_milli: 2500, cost_price_decimal: '15.25' },

@@ -116,7 +116,7 @@ test('默认 Electron 原六页库存：SQLite 数据、原布局、筛选分页
           header: document.querySelector('#inventory .stock-screen-head h1')?.textContent?.trim(),
           hasDashboard: Boolean(document.querySelector('#inventory .inventory-dashboard')),
           hasSearch: Boolean(document.querySelector('#inventory form#inventory-search')),
-          hasCategoryFilters: Boolean(document.querySelector('#inventory .cat-row[aria-label="按品类筛选"]')),
+          hasCategoryFilters: Boolean(document.querySelector('#inventory .cat-row[aria-label="一级分类筛选"]') && document.querySelector('#inventory .cat-row[aria-label="二级分类筛选"]')),
           hasTools: Boolean(document.querySelector('#inventory details.stock-tools')),
           hasAdjustmentForm: Boolean(document.querySelector('#inventory form#inventory-adjust-form')),
           headers: [...document.querySelectorAll('#stock-grid thead th')].slice(0, 8).map(cell => cell.textContent.trim()),

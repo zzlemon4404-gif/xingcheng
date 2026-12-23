@@ -115,7 +115,8 @@ test('内部联调 E2E（canonical-ui，非原六页产品 E2E）：结轮历史
     const roundId = commit.data.roundId;
     const loaded = await page.evaluate(roundId => window.shishu.readRound({ roundId }), roundId);
     assert.equal(loaded.ok, true, `真实 Electron readRound 应成功：${JSON.stringify(loaded.error)}`);
-    const scopeId = loaded.data.scopes[0].scopeId;
+    const scanLoaded = await page.evaluate(roundId => window.shishu.readModel({ view: 'scan', roundId }), roundId);
+    const scopeId = scanLoaded.data.availableScopes[0].scopeId;
 
     for (const [locationId, quantity] of [['LOC-A', 2], ['LOC-B', 3]]) {
       const count = await invoke(page, 'adjustCount', {

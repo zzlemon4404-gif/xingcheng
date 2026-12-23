@@ -121,7 +121,8 @@ test('默认原六页 resolveHold 只按 holdEventId 继承 scope/location，不
   const body = namedFunctionBody(originalUiSource, 'resolveHold');
   assert.ok(body.includes('const payload = { holdEventId, resolution };'));
   assert.ok(body.includes("payload.saleEventId = await stableSaleId(holdEventId)"));
-  assert.ok(body.includes('window.shishu.resolveHold(request(payload))'));
+  assert.ok(body.includes("createHoldRequest('resolveHold', payload") && body.includes('sendHoldRequest(pending)'),
+    'resolveHold 必须经 pending 队列提交原 payload（由 holdEventId 继承 scope/location）');
   assert.doesNotMatch(body, /payload\.(?:scopeId|locationId)\s*=/,
     'resolveHold UI payload 不得重复传 scopeId/locationId；由 holdEventId 继承原挂单字段');
   assert.doesNotMatch(body, /\b(?:scopeId|locationId)\s*:/,

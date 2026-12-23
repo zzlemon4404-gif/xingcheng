@@ -331,7 +331,7 @@ test('真实 SQLite 归档必须冻结 version 1 六页、商品资料与七类�
   const archive = JSON.parse(row.round_payload_json).archiveSnapshot;
   const requiredPages = ['workbench', 'inventory', 'scan', 'ledger', 'reconcile', 'records'];
   const requiredEvents = ['countEvents', 'serviceEvents', 'businessEvents', 'reviewEvents',
-    'locationTransferEvents', 'noteEvents', 'inventoryBalanceEvents'];
+    'locationTransferEvents', 'noteEvents', 'inventoryBalanceEvents', 'operationEvents', 'unknownScanEvents'];
   assert.equal(archive?.snapshotVersion, 1, '冻结 envelope 必须标记 version 1');
   assert.equal(archive?.roundId, roundId);
   assert.ok(archive?.pageSnapshots, '冻结归档必须含 pageSnapshots');
@@ -341,16 +341,16 @@ test('真实 SQLite 归档必须冻结 version 1 六页、商品资料与七类�
   assert.ok(archive.productSnapshots.some(product => product.productId === 'P-1' && product.productName === '商品一'),
     '商品身份和结轮时名称必须冻结');
   assert.ok(archive.events && typeof archive.events === 'object', '冻结归档必须含统一 events 集合');
-  assert.deepEqual(Object.keys(archive.events).sort(), requiredEvents.sort(), 'events 必须含指定的七类数组');
+  assert.deepEqual(Object.keys(archive.events).sort(), requiredEvents.sort(), 'events 必须含指定的事件数组');
   assert.ok(archive.events.countEvents.some(event => event.productId === 'P-1'));
   assert.ok(archive.events.businessEvents.some(event => event.productId === 'P-2'));
   assert.ok(archive.events.reviewEvents.some(event => event.productId === 'P-1'));
   assert.ok(archive.events.locationTransferEvents.some(event => event.productId === 'P-1' && event.fromLocationId === 'LOC-A'));
   assert.ok(archive.events.noteEvents.some(event => event.scopeType === 'round' && event.scopeId === roundId && event.noteText === '合成 QA 归档备注'));
   assert.ok(archive.events.inventoryBalanceEvents.some(event => event.roundId === roundId && event.eventType === 'round-finish-sync'));
-  assert.ok(archive.pageSnapshots.records.operationEvents.some(event => event.operationType === 'location-transfer'));
-  assert.ok(archive.pageSnapshots.records.operationEvents.some(event => event.operationType === 'note'));
-  assert.ok(archive.pageSnapshots.records.operationEvents.some(event => event.operationType === 'inventory-balance'));
+  assert.ok(archive.events.operationEvents.some(event => event.operationType === 'location-transfer'));
+  assert.ok(archive.events.operationEvents.some(event => event.operationType === 'note'));
+  assert.ok(archive.events.operationEvents.some(event => event.operationType === 'inventory-balance'));
 });
 
 test('已完成轮次缺少 round_snapshot 时历史读取与导出必须失败关闭', async t => {
@@ -437,7 +437,7 @@ test('历史读取只用冻结商品快照；库存 history posting 只收本轮
   assert.equal(read.data.archiveSnapshot.productSnapshots.find(item => item.productId === 'P-1')?.productName,
     '商品一', 'readRound 商品身份须来自冻结快照');
   assert.deepEqual(read.data.archiveSnapshot, archiveSnapshot, 'readRound 必须暴露与存档完全相同的 versioned envelope');
-  assert.ok(!read.data.archiveSnapshot.pageSnapshots.records.operationEvents.some(event => event.requestId === requestId),
+  assert.ok(!read.data.archiveSnapshot.events.operationEvents.some(event => event.requestId === requestId),
     '轮次外修正不得混入冻结操作流水');
   for (const view of ['workbench', 'inventory', 'scan', 'ledger', 'reconcile', 'records']) {
     const frozenView = await bus.dispatch('readModel', { view, roundId });
@@ -489,7 +489,7 @@ test('冻结快照与 readRound 保留审核、转位、备注和 actual 同步�
   assert.equal(read.ok, true, `readRound 应成功：${JSON.stringify(read.error)}`);
   assert.ok(read.data.archiveSnapshot.events.reviewEvents.some(event => event.productId === 'P-1'), 'readRound 应从冻结 events 返回审核流水');
   assert.ok(read.data.archiveSnapshot.events.businessEvents.some(event => event.productId === 'P-2'), 'readRound 应从冻结 events 返回营业事件');
-  assert.ok(read.data.archiveSnapshot.pageSnapshots.records.operationEvents.some(event => event.productId === 'P-2'), 'readRound 应从冻结 records 页返回完整操作流水');
+  assert.ok(read.data.archiveSnapshot.events.operationEvents.some(event => event.productId === 'P-2'), 'readRound 应从冻结 records 页返回完整操作流水');
   assert.ok(read.data.archiveSnapshot.events.locationTransferEvents.length, 'readRound 应返回冻结转位事件');
   assert.ok(read.data.archiveSnapshot.events.noteEvents.length, 'readRound 应返回冻结备注');
   assert.ok(read.data.archiveSnapshot.events.inventoryBalanceEvents.length, 'readRound 应返回冻结 actual 同步');
