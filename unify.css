@@ -1582,3 +1582,5 @@ body > .bar .nav button.nav-clear:hover,#desktop > header nav button.nav-clear:h
 .empty-guide strong { font-size: 14px; }
 .empty-guide span { color: #555; }
 .empty-guide button { margin-left: auto; height: 34px; padding: 0 14px; border-radius: 6px; }
+
+.cat-row .cat-label{flex:0 0 auto;white-space:nowrap}
