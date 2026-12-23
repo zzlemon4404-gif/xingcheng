@@ -17,7 +17,7 @@ window.CANONICAL_UI_MODE = true;
 
   let model = null, revision = 0, viewRoundId = null;
   let tab = 'detail', summaryScope = 'filtered', summaryGroup = 'leaf';
-  let query = '', level1Id = '', level2Id = '', statusFilter = 'all', reviewFilter = 'all', markFilter = 'all', onlyAbnormal = false;
+  let query = '', level1Id = '', level2Id = '', statusFilter = 'all', reviewFilter = 'all', markFilter = 'all', onlyAbnormal = true;
   let afterUnlock = null, loading = null, refreshAgain = false, feedbackTimer = null, pendingRefreshWhileEditing = false;
   const pending = new Map();
 
@@ -857,7 +857,11 @@ window.CANONICAL_UI_MODE = true;
     if (button.classList.contains('end')) { confirmFinishDialog(); return; }
     if (button.id === 'r05-stage-toggle') {
       const command = button.dataset.nextState;
-      if (command === 'pauseRound' || command === 'resumeRound') void invoke(command, { roundId: model.round.roundId });
+      if (command === 'pauseRound' || command === 'resumeRound') {
+        void invoke(command, { roundId: model.round.roundId }).then(res => {
+          if (command === 'resumeRound' && res?.ok) navigate('scan');
+        });
+      }
       return;
     }
     if (button.id === 'history') { navigate('records'); return; }
