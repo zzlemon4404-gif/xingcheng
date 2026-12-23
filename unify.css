@@ -1594,3 +1594,10 @@ body > .bar .nav button.nav-clear:hover,#desktop > header nav button.nav-clear:h
 /* 表格文字垂直居中，避免各行高低错落 */
 .table-wrap td, .table-wrap th, #scanner table td, #scanner table th { vertical-align: middle !important; }
 #scanner table td, #scanner table th { font-size: 12.5px; line-height: 1.4; }
+
+/* 表格行高收紧（新）：行内两行品类也紧凑，避免每行 56px 空散 */
+.table-wrap td, .table-wrap th { padding: 4px 8px !important; }
+.table-wrap td { line-height: 1.25 !important; }
+.table-wrap td .muted, .table-wrap td small, .table-wrap td span { line-height: 1.25; }
+#scanner table td, #scanner table th { padding: 4px 5px !important; line-height: 1.25 !important; }
+.table-wrap td.num, .table-wrap th.num { text-align: right; font-variant-numeric: tabular-nums; }
