@@ -1643,3 +1643,25 @@ body > .bar .nav button.nav-clear:hover,#desktop > header nav button.nav-clear:h
 #records .records-11col th:nth-child(8){width:60px!important}
 #records .records-11col th:nth-child(9),#records .records-11col th:nth-child(10){width:92px!important}
 #records .records-11col th:nth-child(11){width:156px!important}
+
+/* 列宽修正 v2：02 收紧品名；06 提高优先级 */
+#desktop #inventory #stock-grid th:nth-child(1){width:36px!important}
+#desktop #inventory #stock-grid th:nth-child(2){width:136px!important}
+#desktop #inventory #stock-grid th:nth-child(3){width:82px!important}
+#desktop #inventory #stock-grid th:nth-child(4){width:auto!important}
+#desktop #inventory #stock-grid th:nth-child(5){width:120px!important}
+#desktop #inventory #stock-grid th:nth-child(6){width:82px!important}
+#desktop #inventory #stock-grid th:nth-child(7){width:58px!important}
+#desktop #inventory #stock-grid th:nth-child(8),#desktop #inventory #stock-grid th:nth-child(9),#desktop #inventory #stock-grid th:nth-child(10),#desktop #inventory #stock-grid th:nth-child(11){width:76px!important}
+#desktop #inventory #stock-grid th:nth-child(12){width:110px!important}
+#desktop #inventory #stock-grid th:nth-child(13){width:132px!important}
+#desktop #records .records-11col table{table-layout:fixed!important;width:100%!important}
+#desktop #records .records-11col th:nth-child(1){width:auto!important}
+#desktop #records .records-11col th:nth-child(2){width:92px!important}
+#desktop #records .records-11col th:nth-child(3){width:60px!important}
+#desktop #records .records-11col th:nth-child(4){width:62px!important}
+#desktop #records .records-11col th:nth-child(5){width:70px!important}
+#desktop #records .records-11col th:nth-child(6),#desktop #records .records-11col th:nth-child(7){width:70px!important}
+#desktop #records .records-11col th:nth-child(8){width:60px!important}
+#desktop #records .records-11col th:nth-child(9),#desktop #records .records-11col th:nth-child(10){width:92px!important}
+#desktop #records .records-11col th:nth-child(11){width:156px!important}
