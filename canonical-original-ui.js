@@ -1935,18 +1935,18 @@
     const logs = models.ledger?.categoryChangeLogs || [];
     const logRows = logs.map(log => `<tr><td>${esc(shortTime(log.createdAt))}</td><td>${esc(catActionLabel(log.action))}</td><td>${esc(log.summary || '')}</td></tr>`).join('');
 
-    dialog.innerHTML = `<div class="cat-dialog-head"><div><h2>两级分类管理</h2><p class="muted">第一排一级，第二排对应二级；默认顺序：球拍、服装、鞋、羽毛球线、配件、其他。拖拽卡片或点 ↑↓ 排序，重启后保持。</p></div><div class="cat-head-actions"><span class="cat-perm-pill ${canEdit ? 'ok' : 'locked'}">${canEdit ? '已解锁 · 可修改' : '仅查看（修改前请解锁）'}</span><button type="button" class="quiet" data-action="cat-open-auth">${canEdit ? '锁定' : '解锁编辑'}</button><button type="button" class="quiet" data-action="cat-refresh">刷新</button><button type="button" data-action="cat-close">关闭</button></div></div>
-      <div class="cat-dialog-scroll">
+    const miniL2 = l2OfActive.map((item, index) => `<div class="cat-l2-item" draggable="true" data-cat-drag="1" data-cat-id="${esc(item.categoryId)}" data-cat-parent="${esc(activeL1?.categoryId || '')}" title="拖拽排序">
+      <span class="cat-grip" aria-hidden="true">⋮⋮</span><input class="cat-row-input" value="${esc(item.name)}" data-cat-rename="${esc(item.categoryId)}" aria-label="分类名称"><span class="cat-row-meta">${int(counts.get(item.categoryId) || 0)} 件</span>
+      <span class="cat-step-btns"><button type="button" data-action="cat-reorder-step" data-id="${esc(item.categoryId)}" data-dir="-1" ${index === 0 ? 'disabled' : ''} title="上移">↑</button><button type="button" data-action="cat-reorder-step" data-id="${esc(item.categoryId)}" data-dir="1" ${index === l2OfActive.length - 1 ? 'disabled' : ''} title="下移">↓</button></span>
+      <button type="button" class="cat-row-x" data-action="cat-quick-delete" data-id="${esc(item.categoryId)}" data-name="${esc(item.name)}" title="删除该二级分类">×</button></div>`).join('') || '<p class="muted">这个一级下面还没有二级分类。</p>';
+    dialog.innerHTML = `<div class="cat-dialog-head"><div><h2>分类管理</h2></div><button type="button" class="quiet" data-action="cat-close">关闭</button></div>
       <p id="cat-dialog-status" class="cat-dialog-status" role="status">${esc(prevStatus)}</p>
-      <section class="cat-panel"><div class="cat-panel-title"><strong>一级分类（拖拽排序 · 点击名称查看其下二级）</strong><span class="muted">全部商品 ${int(productTotal)} 款</span></div><div class="cat-sort-list" id="cat-l1-drag-list">${l1Chips || '<span class="muted">暂无一级分类</span>'}</div></section>
-      <section class="cat-panel"><div class="cat-panel-title"><strong>二级分类 · 所属一级：${activeL1 ? esc(activeL1.name) : '—'}</strong><button type="button" class="quiet" data-action="cat-create-sub-preset" ${activeL1 ? '' : 'disabled'}>＋ 在此一级下新增二级</button></div><div class="cat-l2-list" id="cat-l2-drag-list">${l2Rows || '<p class="muted" style="margin:6px 0">该一级下暂无二级分类；可在下方「新增分类」添加。</p>'}</div></section>
-      <div class="cat-forms-grid">
-        <form id="ledger-category-create-form" class="cat-subform"><h3>新增分类</h3><label>上一级<select name="parentId"><option value="">无（新增一级）</option>${catOptionList(l1, catUi.createParentId || '', p => p.name)}</select></label><label>名称<input name="name" maxlength="200" required placeholder="分类名称"></label><label>关键词<input name="keywords" maxlength="1000" placeholder="逗号分隔，可选"></label><button type="submit" class="primary">新增分类</button></form>
-        <form id="ledger-category-update-form" class="cat-subform"><h3>改名 / 移动 / 关键词</h3><label>选择分类<select name="categoryId" data-cat-role="edit-select">${catOptionList(tree, editItem?.categoryId || '', p => p.path || p.name)}</select></label><label>名称<input name="name" maxlength="200" value="${esc(editItem?.name || '')}" required></label><label>关键词<input name="keywords" maxlength="1000" value="${esc(editItem?.keywords || '')}"></label><label>所属一级（二级可移动）<span class="cat-edit-parent">${editParentSelect}</span></label><label class="cat-check-label"><input type="checkbox" name="confirmed" value="1" ${editItem?.confirmed ? 'checked' : ''}> 人工已确认（优先于关键词自动匹配）</label><button type="submit" class="primary">保存修改</button></form>
-        <form id="ledger-category-delete-form" class="cat-subform"><h3>删除 / 迁移（不删商品）</h3><label>删除分类<select name="categoryId" data-cat-role="delete-select">${catOptionList(tree, delItem?.categoryId || '', p => p.path || p.name)}</select></label><div class="cat-impact-note">影响商品 <b>${int(delItem ? counts.get(delItem.categoryId) || 0 : 0)}</b> 件${deleteIsL1 ? `；下级二级 <b>${deleteChildCount}</b> 个${''}` : ''}。${deleteIsL1 ? '选目标一级时，下级二级随之迁到目标下（同名自动合并，绝不提升为一级）；不选目标时下级二级一并停用。' : '商品只会解除或迁移品类引用，历史快照不受影响。'}</div><label>迁移至<select name="migrateToCategoryId">${`<option value="">${deleteIsL1 ? '不迁移：商品解绑、子二级停用（均保留商品）' : '不迁移：解除商品与该品类关联（商品保留）'}</option>`}${catOptionList(deleteTargets, '', p => deleteIsL1 ? p.name : (p.path || p.name))}</select></label><button type="submit">删除并按所选迁移</button></form>
-        <form id="ledger-category-merge-form" class="cat-subform"><h3>分类合并（重导不复活）</h3><label>源分类<select name="categoryId" data-cat-role="merge-select">${catOptionList(tree, mergeItem?.categoryId || '', p => p.path || p.name)}</select></label><label>合并目标<select name="migrateToCategoryId">${mergeTargetOptions || '<option value="">无可用目标</option>'}</select></label><p class="muted cat-mini-note">源分类商品与关键词并入目标；一级合并时其下级二级迁到目标一级下。之后重新导入 JD 账簿不会把已合并源分类复活。</p><button type="submit">确认合并到所选目标</button></form>
-      </div>
-      <details class="cat-audit-details" open><summary>分类变更回溯记录（最近 ${logs.length} 条）</summary><div class="table-wrap cat-log-wrap"><table><thead><tr><th>时间</th><th>动作</th><th>内容</th></tr></thead><tbody>${logRows || '<tr><td colspan="3" class="empty">暂无分类变更记录</td></tr>'}</tbody></table></div></details>
+      <div class="cat-dialog-scroll">
+      <section class="cat-panel"><div class="cat-panel-title"><strong>一级分类</strong><span class="muted">点名称看它的二级；可拖动或 ↑↓ 排序</span></div><div class="cat-sort-list" id="cat-l1-drag-list">${l1Chips}</div></section>
+      <section class="cat-panel"><div class="cat-panel-title"><strong>二级分类 · ${activeL1 ? esc(activeL1.name) : '—'}</strong><span class="muted">改名称直接在框里改；可拖动或 ↑↓ 排序；× 删除</span></div>
+        <div class="cat-l2-list" id="cat-l2-drag-list">${miniL2}</div>
+        <form id="cat-quick-add" class="cat-quick-add"><input name="name" placeholder="新增二级名称（加到当前一级）" maxlength="60" required><button type="submit" class="primary">＋ 新增</button></form>
+      </section>
       </div>`;
     restoreCatDrafts(drafts);
     if (preserveDrafts) {
@@ -2181,7 +2181,7 @@
       const children = tree.filter(c => c.parentId === deleteId).length;
       const seen = new Set(); let goods = 0;
       for (const p of [...(models.ledger?.products || []), ...(models.inventory?.products || [])]) { if (p.categoryId === deleteId && !seen.has(p.productId)) { seen.add(p.productId); goods++; } }
-      if (children || goods) return feedback(`「${deleteName || '该分类'}」下还有 ${children} 个子分类、${goods} 个商品，请到「管理分类」里迁移/合并后再删。`, true);
+      if (children || goods) return feedback(`「${deleteName || '该分类'}」下还有 ${children} 个子分类、${goods} 个商品，请先把它下面的商品或子分类迁移走，再删除。`, true);
       if (!window.confirm(`删除空分类「${deleteName}」？`)) return;
       void mutate('updateCategory', { action: 'delete', categoryId: deleteId, migrateToCategoryId: null }, '分类已删除。');
       return;
@@ -2414,6 +2414,13 @@
     if (form.id === 'ledger-form') { void submitLedger(event); return; }
     if (form.id === 'ledger-permission-form') { void submitLedgerPermission(event); return; }
     if (form.id === 'ledger-edit-form') { void submitLedgerEdit(event); return; }
+    if (form.id === 'cat-quick-add') {
+      event.preventDefault();
+      const name = String(new FormData(form).get('name') || '').trim();
+      if (!name) return;
+      void runCategoryAction({ action: 'create', parentId: catUi.activeL1Id || null, name, keywords: '' }, '分类已新增。').then(() => { byId('cat-quick-add')?.reset(); });
+      return;
+    }
     if (form.id === 'ledger-category-create-form') { void submitLedgerCategoryCreate(event); return; }
     if (form.id === 'ledger-category-update-form') { void submitLedgerCategoryUpdate(event); return; }
     if (form.id === 'ledger-category-delete-form') { void submitLedgerCategoryDelete(event); return; }
@@ -2445,6 +2452,12 @@
   }
   function onChange(event) {
     const target = event.target;
+    if (target.matches('input[data-cat-rename]')) {
+      const renameId = target.dataset.catRename || '';
+      const nextName = String(target.value || '').trim();
+      if (renameId && nextName) void runCategoryAction({ categoryId: renameId, patch: { name: nextName } }, '分类已改名。');
+      return;
+    }
     if (target.matches('input[data-import-file]')) {
       const file = target.files?.[0];
       target.value = '';

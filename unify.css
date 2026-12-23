@@ -1690,3 +1690,15 @@ body > .bar .nav button.nav-clear:hover,#desktop > header nav button.nav-clear:h
 #records .records-11col th:nth-child(11){width:156px!important}
 #inventory #stock-grid th:nth-child(1){width:46px!important}
 #inventory #stock-grid td:nth-child(1){padding-left:6px!important;padding-right:6px!important}
+
+/* 极简分类管理弹窗 */
+.cat-l2-list{display:flex;flex-direction:column;gap:6px}
+.cat-l2-item{display:flex;align-items:center;gap:8px;padding:6px 10px;border:1px solid #d8d8d8;border-radius:8px;background:#fff}
+.cat-row-input{flex:0 0 300px;height:32px;font-size:13px;border:1px solid transparent;background:transparent;border-radius:6px;padding:2px 8px}
+.cat-row-input:hover,.cat-row-input:focus{border-color:#c8c8c8;background:#fff;outline:none}
+.cat-l2-item .cat-row-meta{flex:1;font-size:12px;color:#777}
+.cat-row-x{height:28px;width:28px;border:1px solid #ddd;border-radius:6px;background:#fff;color:#999;cursor:pointer}
+.cat-row-x:hover{color:#c0392b;border-color:#c0392b}
+.cat-quick-add{display:flex;gap:8px;margin-top:10px}
+.cat-quick-add input{flex:1;height:34px;border:1px solid #c8c8c8;border-radius:6px;padding:4px 10px;font-size:13px}
+.cat-quick-add button{height:34px;padding:0 14px;border-radius:6px}
