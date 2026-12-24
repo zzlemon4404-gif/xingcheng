@@ -604,7 +604,9 @@ function barcodeFigure(code){
     const list = String(words || '').split(/[,，、;；|]/).map(w => w.trim().toLowerCase()).filter(Boolean);
     if (!list.length) return [];
     const products = models.ledger?.products || [];
+    // 用户要求：不挪用已分类的商品，只匹配“还没分类”的
     return products.filter(p => {
+      if (p.categoryId) return false;
       const hay = `${p.productName || ''} ${p.skuCode || ''}`.toLowerCase();
       return list.some(w => hay.includes(w));
     });
