@@ -873,7 +873,7 @@ function barcodeFigure(code){
     const canCreate = model.round.state === 'open' && available.length > 0 && (model.availableActions || []).includes('createHold');
     const scopeOptions = `<option value="" selected>请选择盘点范围</option>${available.map(item => `<option value="${esc(item.scopeId)}">${esc(item.label)} · ${esc(item.status)}</option>`).join('')}`;
     const locationOptions = (model.locations || []).filter(location => location.locationId !== '__unassigned__').map(location => `<option value="${esc(location.locationId)}">${esc(location.name)}</option>`).join('');
-    dialog.innerHTML = `<div class="dialog-head hold-head"><div><h1 id="detail-title" tabindex="-1">临时挂单</h1><small>创建时按所选盘点范围与货位登记；未选具体货位时不记录货位、不推断商品位置。确认成交按原挂单与销售记录提交，并沿用挂单已保存的范围与货位。</small></div><button type="button" data-action="close-detail" aria-label="关闭">关闭</button></div><div class="dialog-body"><form class="entry hold-create" id="hold-create"><label class="barcode">商品<input id="hold-product-input" name="product" list="hold-products" required placeholder="输入商品 ID、条码或品名" autocomplete="off" ${canCreate ? '' : 'disabled'}><datalist id="hold-products">${holdProducts.map(product => `<option value="${esc(product.productId)}">${esc(product.productName)} · ${esc(product.barcode || '')}</option><option value="${esc(product.barcode || '')}">${esc(product.productName)}</option>`).filter(option=>!option.includes('value=""')).join('')}</datalist></label><label>数量<input class="quantity" name="amount" type="number" min="1" max="99999" step="1" value="1" required ${canCreate ? '' : 'disabled'}></label><label>盘点范围<select name="scopeId" required ${canCreate ? '' : 'disabled'}>${scopeOptions}</select></label><label>挂单货位（可选；未选传 null）<select name="locationId" ${canCreate ? '' : 'disabled'}><option value="" selected>未指定 / 位置未知</option>${locationOptions}</select></label><label>备注<input name="note" maxlength="2000" placeholder="可不填" ${canCreate ? '' : 'disabled'}></label><button class="primary" ${canCreate ? '' : 'disabled'}>保存挂单</button></form><p id="hold-create-error" class="warn" role="alert"></p>${canCreate ? '' : '<p class="callout">当前轮次或 readModel 没有创建挂单所需的可用命令 / 范围。</p>'}<ul class="log hold-list" id="hold-list">${rows || '<li class="muted">暂无挂单记录。</li>'}</ul></div>`;
+    dialog.innerHTML = `<div class="dialog-head hold-head"><div><h1 id="detail-title" tabindex="-1">临时挂单</h1><small>创建时按所选盘点范围与货位登记；未选具体货位时不记录货位、不推断商品位置。确认成交按原挂单与销售记录提交，并沿用挂单已保存的范围与货位。</small></div><button type="button" data-action="close-detail" aria-label="关闭">关闭</button></div><div class="dialog-body"><form class="entry hold-create" id="hold-create"><label>一级品类<select id="hold-cat-l1" ${canCreate ? '' : 'disabled'}><option value="">全部</option>${((model.categoryTree || []).filter(t => !t.parentId)).map(t => `<option value="${esc(t.categoryId)}">${esc(t.name)}</option>`).join('')}</select></label><label>二级品类<select id="hold-cat-l2" ${canCreate ? '' : 'disabled'}><option value="">全部</option></select></label><label class="barcode">商品<input id="hold-product-input" name="product" list="hold-products" required placeholder="输入商品 ID、条码或品名" autocomplete="off" ${canCreate ? '' : 'disabled'}><datalist id="hold-products">${holdProducts.map(product => `<option value="${esc(product.productId)}">${esc(product.productName)} · ${esc(product.barcode || '')}</option><option value="${esc(product.barcode || '')}">${esc(product.productName)}</option>`).filter(option=>!option.includes('value=""')).join('')}</datalist></label><label>数量<input class="quantity" name="amount" type="number" min="1" max="99999" step="1" value="1" required ${canCreate ? '' : 'disabled'}></label><label>盘点范围<select name="scopeId" required ${canCreate ? '' : 'disabled'}>${scopeOptions}</select></label><label>挂单货位（可选；未选传 null）<select name="locationId" ${canCreate ? '' : 'disabled'}><option value="" selected>未指定 / 位置未知</option>${locationOptions}</select></label><label>备注<input name="note" maxlength="2000" placeholder="可不填" ${canCreate ? '' : 'disabled'}></label><button class="primary" ${canCreate ? '' : 'disabled'}>保存挂单</button></form><p id="hold-create-error" class="warn" role="alert"></p>${canCreate ? '' : '<p class="callout">当前轮次或 readModel 没有创建挂单所需的可用命令 / 范围。</p>'}<ul class="log hold-list" id="hold-list">${rows || '<li class="muted">暂无挂单记录。</li>'}</ul></div>`;
     const holdScopeSelect = dialog.querySelector('select[name="scopeId"]');
     const holdLocationSelect = dialog.querySelector('select[name="locationId"]');
     const updateHoldLocationOptions = () => {
@@ -889,6 +889,26 @@ function barcodeFigure(code){
     };
     holdScopeSelect?.addEventListener('change', updateHoldLocationOptions);
     updateHoldLocationOptions();
+    {
+      const treeAll = model.categoryTree || [];
+      const byId = new Map(treeAll.map(t => [t.categoryId, t]));
+      const chainOf = id => { const out = []; let cur = byId.get(id); while (cur) { out.push(cur.categoryId); cur = cur.parentId ? byId.get(cur.parentId) : null; } return out; };
+      const dl = dialog.querySelector('#hold-products');
+      const l1Sel = dialog.querySelector('#hold-cat-l1');
+      const l2Sel = dialog.querySelector('#hold-cat-l2');
+      const rebuild = () => {
+        const l1 = l1Sel.value, l2 = l2Sel.value;
+        const hit = holdProducts.filter(p => (!l1 || chainOf(p.categoryId).includes(l1)) && (!l2 || chainOf(p.categoryId).includes(l2)));
+        if (dl) dl.innerHTML = hit.map(product => `<option value="${esc(product.productId)}">${esc(product.productName)} · ${esc(product.barcode || '')}</option><option value="${esc(product.barcode || '')}">${esc(product.productName)}</option>`).filter(o => !o.includes('value=""')).join('');
+      };
+      l1Sel?.addEventListener('change', () => {
+        const l1 = l1Sel.value;
+        const subs = l1 ? treeAll.filter(t => t.parentId === l1) : [];
+        if (l2Sel) l2Sel.innerHTML = `<option value="">全部</option>` + subs.map(t => `<option value="${esc(t.categoryId)}">${esc(t.name)}</option>`).join('');
+        rebuild();
+      });
+      l2Sel?.addEventListener('change', rebuild);
+    }
     if (!dialog.open) dialog.showModal();
     byId('hold-product-input')?.focus({preventScroll:true});
   }
