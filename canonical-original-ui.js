@@ -598,6 +598,7 @@ function barcodeFigure(code){
     await mutate('editPermission', payload, successText);
   }
   function catInlineAddHtml(level) {
+    return ''; // 用户：筛选行只能加不能减 → 干脆不能加减，只留筛选
     const ph = level === 'l1' ? '新一级名称' : '新二级名称';
     return `<form class="cat-inline-add" data-cat-inline-add="${level}"><input name="name" maxlength="60" placeholder="${ph}" required><button type="submit" class="primary">确定</button><button type="button" data-action="cat-inline-cancel">取消</button></form><button type="button" class="cat-plus" data-action="cat-inline-open" data-level="${level}" title="新增${level === 'l1' ? '一级' : '二级'}分类">＋</button>`;
   }
