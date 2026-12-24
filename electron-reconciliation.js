@@ -555,9 +555,8 @@ window.CANONICAL_UI_MODE = true;
     openModal(`${modalHead(`实盘未扫核实 · ${row.productName}`)}
       <p>账面数量：<b>${esc(fmtQtyMilli(row.bookQtyMilli))}</b> 件；本轮尚未扫到，实盘当前为「未核实」，不会提前计入确认亏损。</p>
       <p class="r05-muted">按定版规则：确认仓库确实无货，才把实盘确认为 0；若仓库有货，请去补扫或使用授权修正。</p>
-      <label class="r05-check-line"><input type="checkbox" id="r05-missing-zero-check"> <span>我已检查货架无此商品，确认将实盘记为 0（记 0 后状态为盘亏并计入差异）</span></label>
       <div class="r05-modal-actions">
-        <button type="button" class="primary" data-missing-zero="${esc(row.productId)}" disabled>确认无货，实盘记 0 并核对</button>
+        <button type="button" class="primary" data-missing-zero="${esc(row.productId)}">确认无货，实盘记 0 并核对</button>
         <button type="button" data-go-scan>仓库有货，返回扫码页补扫</button>
         <button type="button" data-missing-adjust="${esc(row.productId)}">有货或数量有误，授权修正实盘</button>
       </div>`);
@@ -869,7 +868,6 @@ window.CANONICAL_UI_MODE = true;
     if (button.dataset.goScan !== undefined || button.id === 'scan') { closeModal(); navigate('scan'); return; }
     if (button.dataset.missingAdjust) { closeModal(); openAdjustDialog(button.dataset.missingAdjust); return; }
     if (button.dataset.missingZero) {
-      if (!$('#r05-missing-zero-check')?.checked) return feedback('请先勾选确认仓库无货。', true);
       const row = model.products.find(r => r.productId === button.dataset.missingZero);
       if (!row) return;
       button.disabled = true;
