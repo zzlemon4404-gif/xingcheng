@@ -48,6 +48,8 @@
   let selectedArchiveRound = null;
   let selectedArchiveReconcile = null;
   let recordsQuery = '';
+  let recordsScanQuery = '';
+  let recordsScanCat = '';
   let recordsStatusFilter = '';
   let recordsDateFrom = '';
   let recordsDateTo = '';
@@ -1035,12 +1037,20 @@ function barcodeFigure(code){
       summary = { scanCount: entries.filter(entry => entry.status !== 'reverse').length, physicalUnits: entries.reduce((sum, entry) => sum + (entry.status !== 'reverse' ? Number(entry.quantity || 0) : 0), 0) };
     }
     const columns = ['序号','条码','款号','品名','品类','账面数量','本次数量','同码累计','当前差异','零售价','进货价','状态','备注','时间','操作'];
-    const rows = entries.map(entry => {
+    const allCats = [...new Set(entries.map(e => String(e.categoryPath || '').split('/')[0]).filter(Boolean))];
+    const qText = recordsScanQuery.trim().toLowerCase();
+    const shown = entries.filter(entry => {
+      if (recordsScanCat && String(entry.categoryPath || '').split('/')[0] !== recordsScanCat) return false;
+      if (!qText) return true;
+      return [entry.barcodeRaw, entry.skuCode, entry.productName, entry.categoryPath, entry.status, entry.note].some(v => String(v || '').toLowerCase().includes(qText));
+    });
+    const scanFilterHtml = `<div class="filter-bar records-scan-filter"><form id="records-scan-filter-form" class="page-search" role="search"><input id="records-scan-q" name="q" type="search" aria-label="搜索扫码记录" placeholder="条码、款号、品名、品类" value="${esc(recordsScanQuery)}"><button type="submit">搜索</button>${recordsScanQuery ? '<button type="button" data-action="records-scan-filter-reset">清除</button>' : ''}</form><div class="cat-row cat-buttons" role="group" aria-label="品类筛选"><span class="cat-label">品类</span><button type="button" class="cat-btn${recordsScanCat ? '' : ' active'}" data-action="records-scan-cat" data-id="" aria-pressed="${!recordsScanCat}">全部 <b>${int(entries.length)}</b></button>${allCats.map(c => `<button type="button" class="cat-btn${recordsScanCat === c ? ' active' : ''}" data-action="records-scan-cat" data-id="${esc(c)}" aria-pressed="${recordsScanCat === c}">${esc(c)}</button>`).join('')}</div><span class="muted">显示 ${int(shown.length)} / ${int(entries.length)} 条</span></div>`;
+    const rows = shown.map(entry => {
       const deleted = Boolean(entry.deletedAt);
       return `<tr><td>${int(entry.seq)}</td><td class="code">${esc(entry.barcodeRaw || '—')}</td><td class="code">${esc(entry.skuCode || '—')}</td><td class="stock-name">${esc(entry.productName || '—')}</td><td>${esc(entry.categoryPath || '未分类')}</td><td class="num">${milli(entry.bookQtyMilli)}</td><td class="num">${int(entry.quantity)}</td><td class="num">${entry.cumulativeQty === '' ? '—' : int(entry.cumulativeQty)}</td><td class="num">${entry.differenceQtyMilli == null ? '—' : milli(entry.differenceQtyMilli)}</td><td class="num">${entry.retailPriceCents == null ? '—' : esc(money(entry.retailPriceCents))}</td><td class="num">${entry.costPriceCents == null ? '—' : esc(money(entry.costPriceCents))}</td><td>${esc(entry.status || (deleted ? '已删除' : ''))}${deleted ? ' <small class="muted">已删除</small>' : ''}</td><td>${esc(entry.note || '')}</td><td>${esc(time(entry.occurredAt))}</td><td><span class="muted">只读</span></td></tr>`;
     }).join('');
     const summaryText = summary ? `扫码次数 ${int(summary.scanCount)} · 扫码件数 ${int(summary.physicalUnits)}${summary.deletedCount ? ` · 已删除 ${int(summary.deletedCount)} 条` : ''}` : '冻结摘要未提供';
-    return `<section class="ledger-review"><h2>扫码记录 · 冻结快照（只读）</h2><p class="muted">复用 03 扫码录入的 15 列流水表呈现（操作列只读）；共 ${int(entries.length)} 条，${esc(summaryText)}。不从当前扫码表重算。</p><div class="table-wrap"><table class="scan-table scan-flow-table"><thead><tr>${columns.map(col => `<th${['账面数量','本次数量','同码累计','当前差异','零售价','进货价'].includes(col) ? ' class="num"' : ''}>${col}</th>`).join('')}</tr></thead><tbody>${rows || '<tr><td colspan="15" class="empty">冻结扫码记录为空。</td></tr>'}</tbody></table></div></section>`;
+    return `<section class="ledger-review"><h2>扫码记录 · 冻结快照（只读）</h2><p class="muted">复用 03 扫码录入的 15 列流水表呈现（操作列只读）；共 ${int(entries.length)} 条，${esc(summaryText)}。不从当前扫码表重算。</p>${scanFilterHtml}<div class="table-wrap"><table class="scan-table scan-flow-table"><thead><tr>${columns.map(col => `<th${['账面数量','本次数量','同码累计','当前差异','零售价','进货价'].includes(col) ? ' class="num"' : ''}>${col}</th>`).join('')}</tr></thead><tbody>${rows || '<tr><td colspan="15" class="empty">冻结扫码记录为空。</td></tr>'}</tbody></table></div></section>`;
   }
   function reconcileRowsFromArchive() {
     const source = selectedArchiveReconcile || selectedArchiveRound?.archiveSnapshot?.pageSnapshots?.reconcile || {};
@@ -2356,6 +2366,8 @@ function barcodeFigure(code){
     if (action === 'open-archive') { void openArchive(button.dataset.archiveId); return; }
     if (action === 'records-list') { selectedArchiveId=''; selectedArchiveModel=null; selectedArchiveRound=null; selectedArchiveReconcile=null; renderRecords(); return; }
     if (action === 'records-tab') { recordsDetailTab = button.dataset.tab || 'ledger'; renderRecords(); return; }
+    if (action === 'records-scan-cat') { recordsScanCat = button.dataset.id || ''; renderRecords(); return; }
+    if (action === 'records-scan-filter-reset') { recordsScanQuery = ''; recordsScanCat = ''; renderRecords(); return; }
     if (action === 'records-export') { void exportRecordsWorkbook(button.dataset.roundId || ''); return; }
     if (action === 'records-reopen') { recordsReopenTarget = button.dataset.roundId || ''; renderRecords(); return; }
     if (action === 'records-reopen-close') { recordsReopenTarget = ''; ledgerCloseDialog('records-reopen-dialog'); renderRecords(); return; }
@@ -2386,6 +2398,11 @@ function barcodeFigure(code){
       return;
     }
     if (form.id === 'scan-form') { void submitScan(event); return; }
+    if (form.id === 'records-scan-filter-form') {
+      event.preventDefault();
+      recordsScanQuery = String(new FormData(form).get('q') || '').trim();
+      renderRecords(); return;
+    }
     if (form.id === 'scan-search-form') {
       event.preventDefault();
       scanQuery = String(new FormData(form).get('query') || '').trim();
