@@ -325,7 +325,10 @@ function barcodeFigure(code){
     }
     if (Number.isSafeInteger(response.revision)) revision = Math.max(revision, response.revision);
     try {
-      await readAll();
+      // 只重读当前页的 readModel（切页时会重读），避免每次按键都把 5 个页面全量重读
+      const curView = viewForPage[currentPage];
+      if (curView) models[currentPage] = await read(curView);
+      pushReconcileModel();
       await refreshSelectedArchiveIfNeeded();
       await refreshInventoryBatchIfNeeded();
       renderCurrent();
@@ -1279,7 +1282,7 @@ function barcodeFigure(code){
     if (location.hash !== `#${page}`) history.pushState(null, '', `#${page}`);
     for (const name of Object.keys(viewForPage)) byId(name).hidden = name !== page;
     if (page === 'reconciliation') loadReconciliationFrame();
-    try { await readAll(); }
+    try { models[page] = await read(viewForPage[page]); }
     catch (error) { feedback(`SQLite 读取失败：${error.message}`, true); }
     renderCurrent();
     pushReconcileModel();
