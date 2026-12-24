@@ -920,13 +920,24 @@ ${preview}${hits.length > 6 ? ' …等' : ''}
     }
     return chain;
   }
+  function ledgerManualCat(catId) {
+    if (!catId) return null;
+    const cat = (models.ledger?.categoryTree || []).find(c => c.categoryId === catId);
+    return cat && cat.sourceName === 'manual' ? cat : null;
+  }
+  function ledgerManualMatch(product, cat) {
+    if (!cat) return false;
+    const hay = `${product.productName || ''} ${product.skuCode || ''}`.toLowerCase();
+    return hay.includes(String(cat.name || '').toLowerCase());
+  }
   function ledgerFilteredProducts() {
     const query = ledgerQuery.toLocaleLowerCase();
     return (models.ledger?.products || []).filter(product => {
       const chain = ledgerChainOf(product.categoryId);
       const path = product.categoryPath || product.categoryName || '';
-      if (ledgerCatL1 && !chain.includes(ledgerCatL1)) return false;
-      if (ledgerCatL2 && !chain.includes(ledgerCatL2)) return false;
+      const m1 = ledgerManualCat(ledgerCatL1), m2 = ledgerManualCat(ledgerCatL2);
+      if (ledgerCatL1 && (m1 ? !ledgerManualMatch(product, m1) : !chain.includes(ledgerCatL1))) return false;
+      if (ledgerCatL2 && (m2 ? !ledgerManualMatch(product, m2) : !chain.includes(ledgerCatL2))) return false;
       if (query && !`${product.barcode || ''} ${product.skuCode || ''} ${product.productName || ''} ${path}`.toLocaleLowerCase().includes(query)) return false;
       return true;
     });
@@ -970,7 +981,7 @@ ${preview}${hits.length > 6 ? ' …等' : ''}
     const visible = products.slice(first, first + ledgerPageSize);
     const l1 = ledgerLevel1();
     const l2 = ledgerLevel2(ledgerCatL1);
-    const catCount = id => allProducts.filter(product => ledgerChainOf(product.categoryId).includes(id)).length;
+    const catCount = id => { const mc = ledgerManualCat(id); return allProducts.filter(product => mc ? ledgerManualMatch(product, mc) : ledgerChainOf(product.categoryId).includes(id)).length; };
     const subCount = id => allProducts.filter(product => {
       const chain = ledgerChainOf(product.categoryId);
       return chain.includes(id) && (!ledgerCatL1 || chain.includes(ledgerCatL1));
