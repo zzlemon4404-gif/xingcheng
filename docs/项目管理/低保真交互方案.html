@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>拾数盘点 · 02-06 页交互方案（黑白紧凑）</title>
+<style>
+:root{--paper:#f4f4f4;--surface:#fff;--ink:#111;--muted:#666;--line:#d8d8d8;--line2:#e8e8e8;--fill:#f0f0f0;--red:#c00000;--radius:4px}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Microsoft YaHei",system-ui,sans-serif;background:var(--paper);color:var(--ink);font-size:14px;line-height:1.5}
+.wrap{max-width:1120px;margin:0 auto;padding:16px 16px 60px}
+.head{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:14px 18px;margin-bottom:12px}
+.head h1{font-size:18px;font-weight:700}
+.head h1 .tag{font-size:11px;font-weight:600;color:#fff;background:var(--ink);border-radius:3px;padding:2px 8px;vertical-align:2px;margin-left:8px}
+.head .goal{margin-top:6px;color:var(--muted);font-size:13px}
+.flow{display:flex;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:10px 14px;margin-bottom:12px;overflow-x:auto}
+.flow .step{display:flex;align-items:center;gap:7px;white-space:nowrap}
+.flow .num{width:22px;height:22px;border-radius:50%;background:var(--fill);color:var(--muted);font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.flow .num.hot{background:var(--ink);color:#fff}
+.flow .t{font-size:12px;font-weight:600}.flow .d{font-size:11px;color:var(--muted)}
+.flow .arrow{color:var(--line);margin:0 8px}
+.layout{display:grid;grid-template-columns:270px 1fr;gap:12px;align-items:start}
+@media(max-width:900px){.layout{grid-template-columns:1fr}}
+.aside{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:14px 16px}
+.aside h2{font-size:13px;font-weight:700;margin-bottom:10px}
+.pr{margin-bottom:10px;padding-bottom:10px;border-bottom:1px dashed var(--line)}
+.pr:last-child{border:none;margin:0;padding:0}
+.pr .k{font-weight:700;font-size:12.5px;margin-bottom:2px}
+.pr .v{color:var(--muted);font-size:12px}
+.note{margin-top:12px;background:var(--fill);border:1px solid var(--line);border-radius:4px;padding:9px 11px;font-size:12px;color:var(--ink)}
+.mock{background:var(--surface);border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.mock-label{font-size:11px;color:var(--muted);padding:7px 14px;border-bottom:1px solid var(--line);background:var(--paper)}
+.bar{display:flex;align-items:center;gap:10px;background:#fff;border-bottom:1px solid var(--line);padding:8px 14px;flex-wrap:wrap}
+.brand{font-weight:700;font-size:14px}
+.nav{display:flex;gap:4px;flex-wrap:wrap}
+.nav button{padding:5px 12px;border:1px solid transparent;background:transparent;color:#333;border-radius:var(--radius);cursor:pointer;font-size:13px}
+.nav button.active{background:var(--ink);color:#fff;font-weight:700}
+.nav button.frozen{color:#999}
+.bar .right{margin-left:auto;display:flex;gap:6px}
+.chip{border:1px solid var(--line);border-radius:var(--radius);padding:3px 9px;background:#fff;font-size:12px;color:var(--muted);white-space:nowrap}
+.main{background:var(--paper);min-height:560px;display:flex;flex-direction:column}
+.pagehead{display:flex;align-items:center;gap:10px;padding:10px 14px 8px;flex-wrap:wrap}
+.pagehead .title{font-size:16px;font-weight:700}
+.pagehead .state{font-size:11px;font-weight:600;padding:2px 8px;border-radius:3px;background:var(--fill);color:var(--muted)}
+.pagehead .stats{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.pagehead .stats b{color:var(--ink);font-size:13px}
+.pagehead .primary{margin-left:auto;background:var(--ink);color:#fff;border:none;border-radius:var(--radius);padding:7px 15px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.pagehead .primary.ghost{background:#fff;color:var(--ink);border:1px solid var(--ink)}
+.tabs{display:flex;gap:2px;padding:0 14px 6px;border-bottom:1px solid var(--line);align-items:center}
+.tabs .tab{padding:5px 12px;font-size:12px;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent}
+.tabs .tab.active{color:var(--ink);border-bottom-color:var(--ink);font-weight:700}
+.filters{display:flex;align-items:center;gap:8px;padding:8px 14px;flex-wrap:wrap;border-bottom:1px solid var(--line);background:#fff}
+.filters .search{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:var(--radius);background:#fff;padding:4px 8px;min-width:170px;color:var(--muted);font-size:12px}
+.filters .sel{border:1px solid var(--line);border-radius:var(--radius);background:#fff;padding:4px 8px;font-size:12px;color:var(--ink);cursor:pointer;white-space:nowrap}
+.filters .mng{margin-left:auto;color:var(--ink);font-size:12px;cursor:pointer;font-weight:700;text-decoration:underline;white-space:nowrap}
+.filters .hint{font-size:11px;color:var(--muted)}
+.table-wrap{flex:1;overflow:auto;padding:0 14px 10px}
+.table{border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;min-width:760px}
+.thead{display:flex;background:var(--ink);color:#fff;font-size:12px;font-weight:700}
+.thead .th{padding:0 8px;border-right:1px solid #3a3a3a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;height:36px;display:flex;align-items:center}
+.thead .th:last-child{border:none}
+.tr{display:flex;border-bottom:1px solid var(--line2);font-size:12px;background:#fff}
+.tr:last-child{border:none}
+.tr:nth-child(even){background:#fafafa}
+.td{padding:0 8px;border-right:1px solid var(--line2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#333;height:34px;display:flex;align-items:center}
+.td:last-child{border:none}
+.td.r{justify-content:flex-end}
+.pill{display:inline-block;font-size:11px;padding:1px 7px;border-radius:3px;border:1px solid #999;font-weight:700}
+.pill.red{background:#fff;color:var(--red);border-color:var(--red)}
+.pill.black{background:#000;color:#fff;border-color:#000}
+.pill.gray{background:var(--fill);color:#555;border-color:#ccc}
+.foot{display:flex;align-items:center;gap:10px;padding:7px 14px;border-top:1px solid var(--line);font-size:12px;color:var(--muted);background:#fff;flex-wrap:wrap}
+.foot .sum{font-weight:700;color:var(--ink)}
+.foot .pg{margin-left:auto;display:flex;gap:4px}
+.foot .pg .btn{border:1px solid var(--line);border-radius:3px;padding:2px 8px;background:#fff;cursor:pointer;font-size:11px}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--muted);padding:7px 14px;border-top:1px dashed var(--line)}
+.screen{display:none;flex-direction:column;flex:1}
+.screen.active{display:flex}
+.mock-foot{font-size:11px;color:var(--muted);padding:7px 14px;border-top:1px dashed var(--line)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="head"><h1>拾数盘点 · 第二至第六页交互方案<span class="tag">黑白紧凑 · 待确认</span></h1><div class="goal"><b>风格</b>：沿用现在这套黑白紧凑（浅灰底＋白卡片＋黑字＋黑表头＋黑色主按钮）。<b>只改布局和交互</b>，解决乱、堆、截断。请确认结构方向，确认后再落到工程。</div></div>
+<div class="flow"><div class="step"><span class="num">1</span><span><span class="t">导入账面</span><br><span class="d">04 账面库存</span></span></div><span class="arrow">→</span><div class="step"><span class="num hot">2</span><span><span class="t">逐件扫码</span><br><span class="d">03 扫码录入</span></span></div><span class="arrow">→</span><div class="step"><span class="num">3</span><span><span class="t">差异对账</span><br><span class="d">05 差异对账</span></span></div><span class="arrow">→</span><div class="step"><span class="num">4</span><span><span class="t">结束归档</span><br><span class="d">06 盘点记录</span></span></div><span class="arrow">→</span><div class="step"><span class="num">5</span><span><span class="t">库存落账</span><br><span class="d">02 实际库存</span></span></div></div>
+<div class="layout">
+<div class="aside">
+<h2>核心改动（只改布局，不改风格）</h2>
+<div class="pr"><div class="k">① 五页统一骨架</div><div class="v">顶部导航＋页头＋筛选条＋表格，五页同一套；风格照旧（黑白紧凑）。</div></div>
+<div class="pr"><div class="k">② 每页一个主操作</div><div class="v">黑色主按钮放页头右侧；低频功能收进齿轮或行内。</div></div>
+<div class="pr"><div class="k">③ 统计收敛一行</div><div class="v">不堆大卡片；关键数字一行紧凑展示，详细汇总进 05「汇总」。</div></div>
+<div class="pr"><div class="k">④ 表格不截断</div><div class="v">黑表头固定、操作列吸右、宽表滚动，不再硬塞一屏被裁切。</div></div>
+<div class="pr"><div class="k">⑤ 分类管理一键直达</div><div class="v">筛选条「管理分类」，点开是两级分类树＋增删改移。</div></div>
+<div class="pr"><div class="k">⑥ 扫码页以扫码为中心</div><div class="v">大扫码框常驻焦点，进度紧贴，「扫完了／还没扫完」主操作，其余降级。</div></div>
+<div class="pr"><div class="k">⑦ 空态引导</div><div class="v">空数据给下一步提示，不再一张空表让人猜。</div></div>
+<div class="note">⚠ 只重排结构与交互，不动已定版表头、业务口径、数据层；五页功能和列全保留。</div>
+</div>
+<div class="mock">
+<div class="mock-label">应用窗口线框 —— 点顶部导航切换五页（黑白紧凑）</div>
+<div class="bar"><span class="brand">拾数盘点</span><div class="nav"><button class="frozen">卖场工作台</button><button data-p="p02">实际库存</button><button data-p="p03" class="active">扫码录入</button><button data-p="p04">账面库存</button><button data-p="p05">差异对账</button><button data-p="p06">盘点记录</button></div><div class="right"><span class="chip">🔒 已锁定</span><span class="chip">⚙ 设置</span></div></div>
+<div class="main">
+<div class="screen" id="p02">
+<div class="pagehead"><span class="title">实际库存</span><span class="state">当前</span><span class="stats"><span class="s">SKU <b>1028</b></span><span class="s">件数 <b>11,031</b></span><span class="s">货值 <b>¥791,840</b></span><span class="s">成本 <b>¥346,017</b></span></span></div>
+<div class="tabs"><span class="tab active">库存总表</span><span class="tab">库存变动记录</span><span class="hint" style="margin-left:auto">批次：当前库存 ▾</span></div>
+<div class="filters"><span class="search">🔍 搜索条码 / 款号 / 品名</span><span class="sel">分类：全部 ▾</span><span class="sel">货位：全部 ▾</span><span class="mng">＋ 管理分类</span></div>
+<div class="table-wrap"><div class="table">
+<div class="thead"><span class="th" style="flex:.4">序号</span><span class="th" style="flex:.9">条码</span><span class="th" style="flex:.8">款号</span><span class="th" style="flex:1.6">品名</span><span class="th" style="flex:.9">品类</span><span class="th" style="flex:.7">类型</span><span class="th" style="flex:.6">属性</span><span class="th" style="flex:.7">实际库存</span><span class="th" style="flex:.7">零售价</span><span class="th" style="flex:.7">会员价</span><span class="th" style="flex:.7">进货价</span><span class="th" style="flex:.7">货位</span><span class="th" style="flex:1">备注</span></div>
+<div class="tr"><span class="td" style="flex:.4">1</span><span class="td" style="flex:.9">6901234…</span><span class="td" style="flex:.8">AXF-001</span><span class="td" style="flex:1.6">天斧 99 Pro 羽毛球拍</span><span class="td" style="flex:.9">配件</span><span class="td" style="flex:.7">标品</span><span class="td" style="flex:.6">实物</span><span class="td r" style="flex:.7">8</span><span class="td r" style="flex:.7">¥1,880</span><span class="td r" style="flex:.7">¥1,600</span><span class="td r" style="flex:.7">¥1,150</span><span class="td" style="flex:.7">A-12</span><span class="td" style="flex:1"></span></div>
+<div class="tr"><span class="td" style="flex:.4">2</span><span class="td" style="flex:.9">6909012…</span><span class="td" style="flex:.8">SHB-65</span><span class="td" style="flex:1.6">尤尼克斯 羽毛球鞋</span><span class="td" style="flex:.9">鞋</span><span class="td" style="flex:.7">标品</span><span class="td" style="flex:.6">实物</span><span class="td r" style="flex:.7">16</span><span class="td r" style="flex:.7">¥899</span><span class="td r" style="flex:.7">¥820</span><span class="td r" style="flex:.7">¥560</span><span class="td" style="flex:.7">C-07</span><span class="td" style="flex:1"></span></div>
+</div></div>
+<div class="foot"><span class="sum">共 <b>1028</b> 款 · <b>11,031</b> 件</span><span class="hint">手工调整需解锁（齿轮 → 解锁）</span></div>
+<div class="legend"><span><b>主操作</b>＝无（只读查看）；</span><span><b>手工调整</b>＝行内＋解锁；</span><span><b>历史批次</b>＝顶部下拉切换（只读）</span></div>
+<div class="mock-foot">02 是「最近可信盘点结果」，日常只读。调整库存是低频动作，收进解锁流程，不占主界面。</div>
+</div>
+<div class="screen active" id="p03">
+<div class="pagehead"><span class="title">扫码录入</span><span class="state">扫码中</span><span class="stats"><span class="s">已扫 SKU <b>312</b>/1028</span><span class="s">剩余 <b>716</b></span><span class="s">实盘件数 <b>3,241</b></span></span><button class="primary">扫完了 →</button></div>
+<div class="filters" style="padding:10px 14px"><div class="search" style="flex:1;max-width:520px;padding:9px 12px;font-size:14px;border:2px solid var(--ink)"><span>▌ 扫码枪对准条码，自动录入（焦点常驻）</span></div><span class="sel">＋ 手动追加</span><span class="sel">🎤 语音</span><span class="sel">🖼 图片</span><span class="mng">＋ 管理分类</span></div>
+<div class="filters" style="border-top:1px dashed var(--line);padding:6px 14px"><span class="search" style="min-width:160px">🔍 搜索</span><span class="sel">分类：全部 ▾</span><span class="sel">状态：全部 ▾</span><span class="hint">筛选不打断扫码，焦点始终在扫码框</span></div>
+<div class="table-wrap"><div class="table">
+<div class="thead"><span class="th" style="flex:.35">序号</span><span class="th" style="flex:.8">条码</span><span class="th" style="flex:.7">款号</span><span class="th" style="flex:1.4">品名</span><span class="th" style="flex:.8">品类</span><span class="th" style="flex:.6">账面</span><span class="th" style="flex:.6">本次</span><span class="th" style="flex:.6">累计</span><span class="th" style="flex:.6">差异</span><span class="th" style="flex:.6">零售价</span><span class="th" style="flex:.6">进货价</span><span class="th" style="flex:.55">状态</span><span class="th" style="flex:.6">备注</span><span class="th" style="flex:.8">时间</span><span class="th" style="flex:.5">操作</span></div>
+<div class="tr" style="background:#f2f2f2"><span class="td" style="flex:.35">341</span><span class="td" style="flex:.8">6901234…</span><span class="td" style="flex:.7">AXF-001</span><span class="td" style="flex:1.4">天斧 99 Pro 羽毛球拍</span><span class="td" style="flex:.8">配件</span><span class="td r" style="flex:.6">8</span><span class="td r" style="flex:.6">1</span><span class="td r" style="flex:.6">3</span><span class="td r" style="flex:.6;color:var(--red)">-5</span><span class="td r" style="flex:.6">¥1880</span><span class="td r" style="flex:.6">¥1150</span><span class="td" style="flex:.55"><span class="pill red">盘亏</span></span><span class="td" style="flex:.6"></span><span class="td" style="flex:.8">14:32</span><span class="td" style="flex:.5">✎</span></div>
+<div class="tr" style="opacity:.5"><span class="td" style="flex:.35">340</span><span class="td" style="flex:.8">6909012…</span><span class="td" style="flex:.7">SHB-65</span><span class="td" style="flex:1.4">尤尼克斯 羽毛球鞋</span><span class="td" style="flex:.8">鞋</span><span class="td r" style="flex:.6">16</span><span class="td r" style="flex:.6">1</span><span class="td r" style="flex:.6">—</span><span class="td r" style="flex:.6">—</span><span class="td r" style="flex:.6">¥899</span><span class="td r" style="flex:.6">¥560</span><span class="td" style="flex:.55"><span class="pill gray">已删</span></span><span class="td" style="flex:.6"></span><span class="td" style="flex:.8">14:28</span><span class="td" style="flex:.5">↩ 恢复</span></div>
+</div></div>
+<div class="foot"><span class="sum">已扫 <b>312</b> SKU · 实盘 <b>3,241</b> 件</span><span class="hint">最新一条高亮提示 · 删除行半透明可恢复</span></div>
+<div class="legend"><span><b>主操作</b>＝扫完了（锁定并跳 05）；</span><span><b>次操作</b>＝手动追加 / 语音 / 图片；</span><span><b>行内</b>＝双击编辑（Enter 存 / Esc 取消）</span></div>
+<div class="mock-foot">扫码是整轮最频繁的动作 → 扫码框最大、焦点常驻、进度紧贴；其它入口降级，不跟扫码抢注意力。</div>
+</div>
+<div class="screen" id="p04">
+<div class="pagehead"><span class="title">账面库存</span><span class="state">京东导入</span><span class="stats"><span class="s">SKU <b>1028</b></span><span class="s">件数 <b>11,031</b></span></span><button class="primary">导入京东 Excel</button></div>
+<div class="tabs"><span class="tab active">账面库存</span><span class="tab">账面/扫码比对</span><span class="tab">明细</span><span class="tab">导入记录</span></div>
+<div class="filters"><span class="search">🔍 搜索条码 / 款号 / 品名</span><span class="sel">分类：全部 ▾</span><span class="sel">类型：标品/非标品 ▾</span><span class="sel">属性：实物/服务 ▾</span><span class="mng">＋ 管理分类</span></div>
+<div class="table-wrap"><div class="table">
+<div class="thead"><span class="th" style="flex:.4">序号</span><span class="th" style="flex:.9">条码</span><span class="th" style="flex:.8">款号</span><span class="th" style="flex:1.6">品名</span><span class="th" style="flex:.9">品类</span><span class="th" style="flex:.7">类型</span><span class="th" style="flex:.6">属性</span><span class="th" style="flex:.7">账面数量</span><span class="th" style="flex:.7">零售价</span><span class="th" style="flex:.7">会员价</span><span class="th" style="flex:.7">进货价</span><span class="th" style="flex:1">备注</span></div>
+<div class="tr"><span class="td" style="flex:.4">1</span><span class="td" style="flex:.9">6901234…</span><span class="td" style="flex:.8">AXF-001</span><span class="td" style="flex:1.6">天斧 99 Pro 羽毛球拍</span><span class="td" style="flex:.9">配件</span><span class="td" style="flex:.7">标品</span><span class="td" style="flex:.6">实物</span><span class="td r" style="flex:.7">8</span><span class="td r" style="flex:.7">¥1,880</span><span class="td r" style="flex:.7">¥1,600</span><span class="td r" style="flex:.7">¥1,150</span><span class="td" style="flex:1"></span></div>
+<div class="tr"><span class="td" style="flex:.4">2</span><span class="td" style="flex:.9"></span><span class="td" style="flex:.8"></span><span class="td" style="flex:1.6">羽毛球穿线服务</span><span class="td" style="flex:.9">配件</span><span class="td" style="flex:.7">非标</span><span class="td" style="flex:.6">服务</span><span class="td r" style="flex:.7">—</span><span class="td r" style="flex:.7">¥30</span><span class="td r" style="flex:.7">—</span><span class="td r" style="flex:.7">—</span><span class="td" style="flex:1">不计实物</span></div>
+</div></div>
+<div class="foot"><span class="sum">共 <b>1028</b> 款 · 实物 <b>1014</b> · 服务 <b>8</b> · 待确认 <b>6</b></span><span class="hint">账面修正需解锁；原始导入留痕</span></div>
+<div class="legend"><span><b>主操作</b>＝导入京东 Excel；</span><span><b>四视图</b>＝账面库存 / 比对 / 明细 / 导入记录（沿用）；</span><span><b>编辑</b>＝解锁后行内改</span></div>
+<div class="mock-foot">04 是每轮起点（导入账面）。导入是主操作放页头；四视图保留，需要时切换，不堆主界面。</div>
+</div>
+<div class="screen" id="p05">
+<div class="pagehead"><span class="title">差异对账</span><span class="state">已扫完</span><span class="stats"><span class="s">差异 <b style="color:var(--red)">-10,490</b> 件</span><span class="s">差异金额 <b>¥-620,354</b></span><span class="s">待核对 <b>23</b></span></span><button class="primary">结束盘点</button><button class="primary ghost">还没扫完</button></div>
+<div class="tabs"><span class="tab active">明细</span><span class="tab">汇总</span><span class="hint" style="margin-left:auto">核对进度：128 / 151</span></div>
+<div class="filters"><span class="search">🔍 搜索</span><span class="sel">分类：全部 ▾</span><span class="sel">状态：相符/盘盈/盘亏/漏扫/陌生 ▾</span><span class="sel">待核对/已核对 ▾</span><span class="sel">特别标注 ▾</span><span class="mng">＋ 管理分类</span></div>
+<div class="table-wrap"><div class="table">
+<div class="thead"><span class="th" style="flex:.3">序号</span><span class="th" style="flex:.75">条码</span><span class="th" style="flex:.65">款号</span><span class="th" style="flex:1.3">品名</span><span class="th" style="flex:.75">品类</span><span class="th" style="flex:.55">账面</span><span class="th" style="flex:.55">实盘</span><span class="th" style="flex:.55">差异</span><span class="th" style="flex:.6">零售价</span><span class="th" style="flex:.7">差异金额</span><span class="th" style="flex:.6">进货价</span><span class="th" style="flex:.7">差异成本</span><span class="th" style="flex:.5">状态</span><span class="th" style="flex:.9">处理提示</span><span class="th" style="flex:.55">异常</span><span class="th" style="flex:.6">备注</span><span class="th" style="flex:.5">核对</span></div>
+<div class="tr"><span class="td" style="flex:.3">1</span><span class="td" style="flex:.75">6901234…</span><span class="td" style="flex:.65">AXF-001</span><span class="td" style="flex:1.3">天斧 99 Pro 羽毛球拍</span><span class="td" style="flex:.75">配件</span><span class="td r" style="flex:.55">8</span><span class="td r" style="flex:.55">3</span><span class="td r" style="flex:.55;color:var(--red)">-5</span><span class="td r" style="flex:.6">¥1880</span><span class="td r" style="flex:.7;color:var(--red)">-9,400</span><span class="td r" style="flex:.6">¥1150</span><span class="td r" style="flex:.7;color:var(--red)">-5,750</span><span class="td" style="flex:.5"><span class="pill red">盘亏</span></span><span class="td" style="flex:.9">核实少货</span><span class="td" style="flex:.55">!</span><span class="td" style="flex:.6"></span><span class="td" style="flex:.5"><span class="pill gray">核对</span></span></div>
+<div class="tr"><span class="td" style="flex:.3">2</span><span class="td" style="flex:.75">6909012…</span><span class="td" style="flex:.65">SHB-65</span><span class="td" style="flex:1.3">尤尼克斯 羽毛球鞋</span><span class="td" style="flex:.75">鞋</span><span class="td r" style="flex:.55">16</span><span class="td r" style="flex:.55">16</span><span class="td r" style="flex:.55">0</span><span class="td r" style="flex:.6">¥899</span><span class="td r" style="flex:.7">0</span><span class="td r" style="flex:.6">¥560</span><span class="td r" style="flex:.7">0</span><span class="td" style="flex:.5"><span class="pill gray">相符</span></span><span class="td" style="flex:.9">数量一致</span><span class="td" style="flex:.55"></span><span class="td" style="flex:.6"></span><span class="td" style="flex:.5"><span class="pill gray">已核</span></span></div>
+</div></div>
+<div class="foot"><span class="sum">差异 <b style="color:var(--red)">-10,490</b> 件 · 差额 <b>¥-620,354</b> · 成本差 <b>¥-262,166</b></span><span class="hint">汇总视图含七列分类表 · 不在这里堆大卡片</span></div>
+<div class="legend"><span><b>主操作</b>＝结束盘点（仅已扫完显示）＋还没扫完（可逆返回 03）；</span><span><b>行内</b>＝核对 / 异常标注 / 备注</span></div>
+<div class="mock-foot">05 是「查差异、做判断」。明细为主，汇总（五项总数＋七列分类表）进「汇总」标签，不和明细抢空间。</div>
+</div>
+<div class="screen" id="p06">
+<div class="pagehead"><span class="title">盘点记录</span><span class="stats"><span class="s">共 <b>4</b> 轮</span><span class="s">进行中 <b>1</b></span></span></div>
+<div class="filters"><span class="search">🔍 搜索盘点名称</span><span class="sel">状态：全部 ▾</span><span class="sel">日期：起止 ▾</span></div>
+<div class="table-wrap"><div class="table">
+<div class="thead"><span class="th" style="flex:1.5">盘点名称</span><span class="th" style="flex:.8">日期</span><span class="th" style="flex:.5">轮次</span><span class="th" style="flex:.7">状态</span><span class="th" style="flex:.6">扫码次数</span><span class="th" style="flex:.6">账面件数</span><span class="th" style="flex:.6">实盘件数</span><span class="th" style="flex:.6">差异项</span><span class="th" style="flex:.9">差异金额(零售)</span><span class="th" style="flex:.9">差异成本(进货)</span><span class="th" style="flex:.7">操作</span></div>
+<div class="tr"><span class="td" style="flex:1.5">12月盘点</span><span class="td" style="flex:.8">12-23</span><span class="td" style="flex:.5">1</span><span class="td" style="flex:.7"><span class="pill gray">已扫完</span></span><span class="td r" style="flex:.6">3,241</span><span class="td r" style="flex:.6">11,031</span><span class="td r" style="flex:.6">566</span><span class="td r" style="flex:.6">312</span><span class="td r" style="flex:.9">-620,354</span><span class="td r" style="flex:.9">-262,166</span><span class="td" style="flex:.7"><span class="pill gray">继续</span></span></div>
+<div class="tr"><span class="td" style="flex:1.5">11月盘点</span><span class="td" style="flex:.8">11-30</span><span class="td" style="flex:.5">1</span><span class="td" style="flex:.7"><span class="pill gray">已结束</span></span><span class="td r" style="flex:.6">5,120</span><span class="td r" style="flex:.6">11,056</span><span class="td r" style="flex:.6">11,032</span><span class="td r" style="flex:.6">18</span><span class="td r" style="flex:.9">-2,340</span><span class="td r" style="flex:.9">-1,180</span><span class="td" style="flex:.7"><span class="pill gray">查看</span></span></div>
+</div></div>
+<div class="foot"><span class="sum">最新一轮置顶 · 进行中与已结束同表</span><span class="hint">已结束 → 点「查看」进四标签只读详情（账面/扫码/差异明细/差异汇总）</span></div>
+<div class="legend"><span><b>行内操作</b>＝继续盘点（进行中）/ 查看（已结束）；</span><span><b>重开 / 删除 / 导出</b>＝收纳在「查看」详情内或齿轮</span></div>
+<div class="mock-foot">06 是历史台账，一屏看清所有轮次。详情（四标签只读＋六表导出）在点「查看」后进入，不铺主列表。</div>
+</div>
+</div>
+<div class="legend" style="border-top:1px solid var(--line)"><span>图例：<b>黑底白字</b>＝表头/主操作/激活　<b>红</b>＝盘亏/异常　<b>灰</b>＝正常/相符　🔒＝查看/可修改权限锁（跨页共享，解锁一次全页可用）</span></div>
+</div>
+</div>
+<div class="head" style="margin-top:12px"><h1 style="font-size:15px">统一骨架（五页共用，风格照旧）</h1><div class="goal" style="margin-top:6px">顶部导航（六页，激活黑底白字）　→　页头（标题＋状态＋紧凑统计＋<b>一个黑色主操作</b>）　→　标签（按需：四视图/双视图/明细汇总）　→　筛选条（搜索＋两级分类＋状态＋<b>管理分类</b>）　→　表格（黑表头固定＋操作列吸右＋宽表滚动）　→　底部（紧凑合计＋分页）。搜索框统一放每页同一位置。</div></div>
+</div>
+<script>
+var items=document.querySelectorAll('.nav button[data-p]');
+items.forEach(function(it){it.addEventListener('click',function(){items.forEach(function(x){x.classList.remove('active')});it.classList.add('active');var p=it.getAttribute('data-p');document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('active')});document.getElementById(p).classList.add('active');});});
+</script>
+</body>
+</html>
