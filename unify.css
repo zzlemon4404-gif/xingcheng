@@ -1711,3 +1711,9 @@ body > .bar .nav button.nav-clear:hover,#desktop > header nav button.nav-clear:h
 .cat-plus{height:28px;padding:0 10px;border:1px dashed #b8b8b8;border-radius:6px;background:#fff;color:#444;cursor:pointer;font-size:13px}
 .cat-plus:hover{border-color:#111;color:#111}
 .cat-manage-inline{display:none!important}
+
+/* 条码图缩小，数字不截断 */
+.table-barcode svg{max-width:112px!important;height:26px!important}
+.table-barcode .scan-code-copy{padding:0!important;max-width:100%;display:inline-flex;gap:4px;align-items:center}
+.barcode-num{font-size:11px!important;letter-spacing:0!important;white-space:nowrap}
+#ledger table th:nth-child(2),#ledger table td:nth-child(2){min-width:132px}
