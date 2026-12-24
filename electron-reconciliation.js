@@ -507,12 +507,7 @@ window.CANONICAL_UI_MODE = true;
       toggle.hidden = !(state === 'open' || state === 'paused');
       toggle.textContent = state === 'paused' ? '还没扫完' : '扫完了';
       toggle.dataset.nextState = state === 'paused' ? 'resumeRound' : 'pauseRound';
-      let backScan = $('#r05-back-scan');
-      if (!backScan) {
-        backScan = document.createElement('button'); backScan.id = 'r05-back-scan'; backScan.type = 'button'; backScan.textContent = '还没扫完 · 回扫码页';
-        toggle.parentNode.insertBefore(backScan, toggle.nextSibling);
-      }
-      backScan.hidden = !(state === 'open' || state === 'paused');
+
       endBtn.hidden = state !== 'paused';
       endBtn.textContent = '结束盘点';
       footerNote.textContent = state === 'completed' ? '本轮已归档冻结；前往「盘点记录」查看历史。' : '';
@@ -905,7 +900,6 @@ window.CANONICAL_UI_MODE = true;
       return;
     }
     if (button.classList.contains('end')) { confirmFinishDialog(); return; }
-    if (button.id === 'r05-back-scan') { navigate('scan'); return; }
     if (button.id === 'r05-stage-toggle') {
       const command = button.dataset.nextState;
       if (command === 'resumeRound' || command === 'pauseRound') {
