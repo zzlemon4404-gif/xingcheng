@@ -1883,10 +1883,9 @@ function barcodeFigure(code){
           if (!next?.ok) throw new Error(next?.error?.message || '命令已提交，但 SQLite readModel 刷新失败。');
           refreshedModel = next.data; revision = Math.max(revision,next.revision);
           try {
-            // 只重读当前页（切页时会重读），避免每按一次按钮都把 5 个页面全量重读导致卡
-            const curView = viewForPage[currentPage];
-            if (curView) models[currentPage] = await read(curView);
-            renderCurrent();
+            // 05 命令已带回了最新的 reconcile 模型：直接用，不再额外重读
+            if (currentPage === 'reconciliation') { models.reconciliation = refreshedModel; renderCurrent(); }
+            else { const curView = viewForPage[currentPage]; if (curView) models[currentPage] = await read(curView); renderCurrent(); }
           } catch (error) { feedback(`命令已提交且差异页已刷新；当前页 SQLite readModel 刷新失败：${error.message}`, true); }
         }
         send({kind:'response', requestId:message.requestId, result:{response:commandResponse, model:refreshedModel}});
