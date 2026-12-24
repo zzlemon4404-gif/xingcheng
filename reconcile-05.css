@@ -356,3 +356,8 @@ span.r05-check{cursor:default}
 /* 隐藏开发说明与作废入口 */
 #r05-upstream{display:none!important}
 #void{display:none!important}
+
+/* 05 明细分页（每页 100 条，避免 1028 行全渲染导致卡顿） */
+#r05-pager{display:flex;align-items:center;gap:8px;padding:8px 10px;font-size:12.5px;color:#333}
+#r05-pager button{height:28px;min-height:28px;padding:0 10px;border:1px solid #c8c8c8;border-radius:6px;background:#fff;font-size:12.5px}
+#r05-pager button:disabled{opacity:.45}

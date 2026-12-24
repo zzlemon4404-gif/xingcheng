@@ -19,6 +19,8 @@ window.CANONICAL_UI_MODE = true;
 
   let model = null, revision = 0, viewRoundId = null;
   let tab = 'detail', summaryScope = 'filtered', summaryGroup = 'leaf';
+  let detailPage = 1;
+  const DETAIL_PAGE_SIZE = 100;
   let query = '', level1Id = '', level2Id = '', statusFilter = 'all', reviewFilter = 'all', markFilter = 'all', onlyAbnormal = true;
   let afterUnlock = null, loading = null, refreshAgain = false, feedbackTimer = null, pendingRefreshWhileEditing = false;
   const pending = new Map();
@@ -298,6 +300,11 @@ window.CANONICAL_UI_MODE = true;
 
   function renderDetail(rows) {
     const readOnly = Boolean(model?.gateStatus?.isReadOnly);
+    const totalRows = rows.length;
+    const totalPages = Math.max(1, Math.ceil(totalRows / DETAIL_PAGE_SIZE));
+    detailPage = Math.min(Math.max(1, detailPage), totalPages);
+    const offset = (detailPage - 1) * DETAIL_PAGE_SIZE;
+    rows = rows.slice(offset, offset + DETAIL_PAGE_SIZE);
     $('#cols').innerHTML = COL_WIDTHS.map(w => `<col style="width:${w}%">`).join('');
     const table = $('.wrap table');
     table.style.setProperty('width', '100%', 'important');
@@ -318,7 +325,7 @@ window.CANONICAL_UI_MODE = true;
         ? `<span>${esc(row.productName)}</span>`
         : `<button type="button" class="r05-link" data-act="edit-row" data-id="${esc(row.productId)}" title="点击打开授权修正">${esc(row.productName)}</button>`;
       return `<tr class="${row.isReviewed ? 'r05-row-done' : ''}" data-pid="${esc(row.productId)}">
-        <td>${index + 1}</td>
+        <td>${offset + index + 1}</td>
         <td class="r05-code">${esc(row.barcode || '—')}</td>
         <td>${esc(row.skuCode || '—')}</td>
         <td>${nameCell}</td>
@@ -337,6 +344,9 @@ window.CANONICAL_UI_MODE = true;
         <td>${reviewCellHtml(row, readOnly)}</td>
       </tr>`;
     }).join('') || '<tr><td colspan="17" style="text-align:center;height:100px;color:#666">没有符合当前筛选条件的商品。</td></tr>';
+    let pagerEl = document.getElementById('r05-pager');
+    if (!pagerEl) { pagerEl = document.createElement('div'); pagerEl.id = 'r05-pager'; table.parentNode.insertBefore(pagerEl, table.nextSibling); }
+    pagerEl.innerHTML = `<span>共 ${totalRows} 条 · 第 ${detailPage} / ${totalPages} 页</span><button type="button" id="r05-page-prev" ${detailPage <= 1 ? 'disabled' : ''}>上一页</button><button type="button" id="r05-page-next" ${detailPage >= totalPages ? 'disabled' : ''}>下一页</button>`;
   }
 
   function sumMoney(values) {
@@ -843,6 +853,8 @@ window.CANONICAL_UI_MODE = true;
       render();
       return;
     }
+    if (button.id === 'r05-page-prev') { detailPage -= 1; render(); return; }
+    if (button.id === 'r05-page-next') { detailPage += 1; render(); return; }
     if (button.id === 'r05-batch-review') { openBatchReviewDialog(); return; }
     if (button.id === 'r05-review-all') { reviewAllItems(); return; }
     if (button.id === 'r05-batch-revoke') { void batchRevoke(); return; }
