@@ -370,7 +370,12 @@ function barcodeFigure(code){
       else button.removeAttribute('aria-current');
     }
     if (location.hash !== `#${page}`) history.pushState(null, '', `#${page}`);
-    if (page === 'reconciliation') loadReconciliationFrame();
+    if (page === 'reconciliation') {
+      // 每次进入 05 都重新加载 iframe，保证按钮/阶段状态跟数据库一致（之前只加载一次，暂停/恢复后状态会残留）
+      const frame = byId('reconcile-frame');
+      if (frame) { reconciliationStarted = true; frame.src = `./reconciliation.html?embed=1&ui=6&v=${Date.now()}&round=`; }
+      else loadReconciliationFrame();
+    }
     renderCurrent();
     window.scrollTo(0, page === 'floor' || page === 'scan' ? 0 : 0);
     if (page === 'scan') setTimeout(() => byId('barcode')?.focus({preventScroll:true}), 0);
