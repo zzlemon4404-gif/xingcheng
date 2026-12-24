@@ -1606,7 +1606,7 @@ body > .bar .nav button.nav-clear:hover,#desktop > header nav button.nav-clear:h
 /* 03 流水表列宽定版（#scanner 实际容器；旧 #scan 选择器是死规则，已废弃） */
 #scanner .scan-table{width:100%!important;table-layout:fixed!important}
 #scanner .scan-table th:nth-child(1){width:44px!important}
-#scanner .scan-table th:nth-child(2){width:110px!important}
+#scanner .scan-table th:nth-child(2){width:128px!important}
 #scanner .scan-table th:nth-child(3){width:70px!important}
 #scanner .scan-table th:nth-child(4){width:auto!important}
 #scanner .scan-table th:nth-child(5){width:110px!important}
