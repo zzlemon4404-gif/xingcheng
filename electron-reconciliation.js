@@ -508,7 +508,7 @@ window.CANONICAL_UI_MODE = true;
       toggle.textContent = state === 'paused' ? '还没扫完' : '扫完了';
       toggle.dataset.nextState = state === 'paused' ? 'resumeRound' : 'pauseRound';
 
-      endBtn.hidden = state !== 'paused';
+      endBtn.hidden = !(state === 'open' || state === 'paused'); // 结束盘点与「扫完了」并排常显
       endBtn.textContent = '结束盘点';
       footerNote.textContent = state === 'completed' ? '本轮已归档冻结；前往「盘点记录」查看历史。' : '';
       footerNote.hidden = state !== 'completed';
