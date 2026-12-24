@@ -768,7 +768,13 @@ window.CANONICAL_UI_MODE = true;
   }
   function confirmFinishDialog() {
     const round = model?.round, scopes = model?.availableScopes || [];
-    if (!round || round.state !== 'paused') return feedback('请先点底部「扫完了」再结束盘点。', true);
+    if (!round) return feedback('当前没有活动盘点轮次。', true);
+    if (round.state === 'open') {
+      // 扫码中直接点结束盘点：先自动置为「已扫完」再继续
+      void invoke('pauseRound', { roundId: round.roundId }).then(res => { if (res?.ok) confirmFinishDialog(); });
+      return;
+    }
+    if (round.state !== 'paused') return feedback('本轮已结束。', true);
     if (!model.gateStatus?.canFinish) {
       const pending = (model.products || []).filter(r => r.requiresReview && !r.isReviewed && !r.isServiceExcluded);
       const missing = pending.filter(r => r.status === '漏扫');
