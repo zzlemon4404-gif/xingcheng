@@ -505,8 +505,8 @@ window.CANONICAL_UI_MODE = true;
     const toggle = $('#r05-stage-toggle'), endBtn = $('.end'), footerNote = $('#r05-footer-note');
     if (toggle && endBtn) {
       toggle.hidden = !(state === 'open' || state === 'paused');
-      toggle.textContent = state === 'paused' ? '还没扫完' : '扫完了';
-      toggle.dataset.nextState = state === 'open' ? 'pauseRound' : 'resumeRound';
+      toggle.textContent = '还没扫完'; // 一直显示：扫码中直接回扫码页；已扫完则恢复扫码并回扫码页
+      toggle.dataset.nextState = state === 'paused' ? 'resumeRound' : 'goScan';
       endBtn.hidden = state !== 'paused';
       endBtn.textContent = '结束盘点';
       footerNote.textContent = state === 'completed' ? '本轮已归档冻结；前往「盘点记录」查看历史。' : '';
@@ -901,10 +901,11 @@ window.CANONICAL_UI_MODE = true;
     if (button.classList.contains('end')) { confirmFinishDialog(); return; }
     if (button.id === 'r05-stage-toggle') {
       const command = button.dataset.nextState;
-      if (command === 'pauseRound' || command === 'resumeRound') {
-        void invoke(command, { roundId: model.round.roundId }).then(res => {
-          if (command === 'resumeRound' && res?.ok) navigate('scan');
-        });
+      if (command === 'goScan') { navigate('scan'); }
+      else if (command === 'resumeRound') {
+        void invoke(command, { roundId: model.round.roundId }).then(res => { if (res?.ok) navigate('scan'); });
+      } else if (command === 'pauseRound') {
+        void invoke(command, { roundId: model.round.roundId });
       }
       return;
     }
