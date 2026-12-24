@@ -621,6 +621,25 @@ window.CANONICAL_UI_MODE = true;
     const tree = model?.categoryTree || [];
     return `<option value="">未分类</option>` + tree.map(item => `<option value="${esc(item.categoryId)}"${item.categoryId === selectedId ? ' selected' : ''}>${item.parentId ? '　└ ' : ''}${esc(item.path || item.name)}</option>`).join('');
   }
+  function catL1Options(selectedId) {
+    const tree = model?.categoryTree || [];
+    const l1s = tree.filter(item => !item.parentId);
+    const l1 = l1s.find(item => item.categoryId === selectedId) || (selectedId ? null : null);
+    const curL1 = l1 ? l1.categoryId : (selectedId && tree.find(t => t.categoryId === selectedId)?.parentId) || '';
+    return `<option value="">未分类</option>` + l1s.map(item => `<option value="${esc(item.categoryId)}"${item.categoryId === curL1 ? ' selected' : ''}>${esc(item.name)}</option>`).join('');
+  }
+  function catL2Options(selectedId) {
+    const tree = model?.categoryTree || [];
+    const sel = selectedId ? tree.find(t => t.categoryId === selectedId) : null;
+    const l1Id = sel ? (sel.parentId || sel.categoryId) : '';
+    const subs = l1Id ? tree.filter(item => item.parentId === l1Id) : [];
+    return `<option value="">（不选二级）</option>` + subs.map(item => `<option value="${esc(item.categoryId)}"${item.categoryId === selectedId ? ' selected' : ''}>${esc(item.name)}</option>`).join('');
+  }
+  function catL2OptionsFor(l1Id) {
+    const tree = model?.categoryTree || [];
+    const subs = l1Id ? tree.filter(item => item.parentId === l1Id) : [];
+    return `<option value="">（不选二级）</option>` + subs.map(item => `<option value="${esc(item.categoryId)}">${esc(item.name)}</option>`).join('');
+  }
   function openAdjustDialog(productId) {
     if (model?.gateStatus?.isReadOnly) return feedback('本轮已结束，只读不能修正。', true);
     const row = (model?.products || []).find(item => item.productId === productId);
@@ -668,11 +687,12 @@ window.CANONICAL_UI_MODE = true;
     const canPhysical = row.hasLedger && row.productKind === 'physical' && !row.isServiceExcluded;
     openModal(`${modalHead(`授权修正 · ${row.productName}`)}
       <form id="r05-adjust-form" data-product-id="${esc(row.productId)}" data-has-ledger="${row.hasLedger ? '1' : '0'}" data-can-physical="${canPhysical ? '1' : '0'}">
-        <p class="r05-muted">条码：${esc(row.barcode || '—')} · 当前状态：${esc(row.status)} · 修改需管理密码已解锁，保存后记录原因与前后值。</p>
+        <p class="r05-muted">条码：${esc(row.barcode || '—')} · 当前状态：${esc(row.status)} · 保存后记录原因与前后值。</p>
         <div class="r05-grid">
           <label>品名<input name="productName" maxlength="300" value="${esc(row.productName || '')}"></label>
           <label>款号<input name="skuCode" maxlength="200" value="${esc(row.skuCode || '')}"></label>
-          <label>品类<select name="categoryId">${categorySelectHtml(row.categoryId)}</select></label>
+          <label>一级品类<select name="catL1" data-cat-l1>${catL1Options(row.categoryId)}</select></label>
+          <label>二级品类<select name="catL2" data-cat-l2>${catL2Options(row.categoryId)}</select></label>
           ${row.hasLedger ? `<label>属性<select name="attribute">${row.attribute ? '' : '<option value="" selected disabled>待确认（请选择）</option>'}${['实物', '服务', '课程', '其他'].map(a => `<option value="${a}"${row.attribute === a ? ' selected' : ''}>${a}</option>`).join('')}</select></label>` : `<label>商品类型<select name="productKind"><option value="physical"${row.productKind !== 'service' ? ' selected' : ''}>实物</option><option value="service"${row.productKind === 'service' ? ' selected' : ''}>服务</option></select></label>`}
           ${row.hasLedger ? `<label>账面数量（件）<input type="number" name="bookQty" min="0" step="0.001" value="${esc(row.bookQtyMilli / 1000)}"></label>` : ''}
           <label>零售价（元，留空为待补）<input name="retailPrice" inputmode="decimal" value="${esc(priceInputText(row.retailPriceCents))}" placeholder="留空待补，0 为真实 0 元"></label>
@@ -684,6 +704,10 @@ window.CANONICAL_UI_MODE = true;
         <label class="r05-field">修改原因（必填）<input name="reason" maxlength="2000" required placeholder="例如：复核货架清点 / 回架补登 / 补录档案"></label>
         <div class="r05-modal-actions-row"><button type="submit" class="primary">保存授权修正</button><button type="button" data-close-modal>取消</button></div>
       </form>`);
+    $('[data-cat-l1]')?.addEventListener('change', ev => {
+      const l2 = $('[data-cat-l2]');
+      if (l2) l2.innerHTML = catL2OptionsFor(ev.target.value);
+    });
   }
 
   async function submitAdjustForm(form) {
@@ -701,7 +725,7 @@ window.CANONICAL_UI_MODE = true;
     const name = String(data.get('productName') || '').trim();
     if (!name) return feedback('品名不能为空。', true);
     const sku = String(data.get('skuCode') || '').trim();
-    const catId = String(data.get('categoryId') || '') || null;
+    const catId = String(data.get('catL2') || data.get('catL1') || '') || null;
 
     if (hasLedger) {
       const patch = {};
@@ -826,7 +850,13 @@ window.CANONICAL_UI_MODE = true;
       }
       return;
     }
-    if (form.id === 'r05-adjust-form') { event.preventDefault(); await submitAdjustForm(form); }
+    if (form.id === 'r05-adjust-form') { event.preventDefault(); await submitAdjustForm(form); return; }
+    if (event.target.matches?.('[data-cat-l1]')) {
+      const formEl = event.target.closest('form');
+      const l2 = formEl?.querySelector('[data-cat-l2]');
+      if (l2) l2.innerHTML = catL2OptionsFor(event.target.value);
+      return;
+    }
     if (form.id === 'r05-stranger-form') { event.preventDefault(); await submitStrangerForm(form); }
   }
 
