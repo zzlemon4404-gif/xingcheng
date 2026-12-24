@@ -611,24 +611,10 @@ function barcodeFigure(code){
       return list.some(w => hay.includes(w));
     });
   }
-  async function applyKeywordsToExisting(categoryId, name, keywords) {
-    const hits = categoryKeywordHits(keywords).filter(p => p.categoryId !== categoryId);
-    if (!hits.length) { feedback('识别词没有匹配到商品（按品名/款号包含判断）。没有改动。'); return; }
-    const preview = hits.slice(0, 6).map(p => p.productName || p.skuCode || p.productId).join('、');
-    if (!window.confirm(`「${name}」的识别词匹配到 ${hits.length} 个商品：
-${preview}${hits.length > 6 ? ' …等' : ''}
-
-确认把这 ${hits.length} 个商品归到「${name}」下？（原来的品类会被改挂）`)) return;
-    let done = 0; let firstErr = '';
-    for (const p of hits) {
-      try {
-        const res = await window.shishu.editLedger(request({ productId: p.productId, patch: { categoryId }, reason: `按「${name}」识别批量归类` }));
-        if (Number.isSafeInteger(res?.revision)) revision = Math.max(revision, res.revision);
-        if (res?.ok) done += 1; else if (!firstErr) firstErr = res?.error?.message || '';
-      } catch (error) { if (!firstErr) firstErr = error?.message || String(error); }
-    }
-    await refreshAfterWrite(done ? `已把 ${done} 个商品归到「${name}」下。` : `归类失败：${firstErr || '未知错误'}`, { ok: done > 0 });
-    renderCurrent();
+  async function applyKeywordsToExisting(categoryId, name) {
+    // 自定义分类 = 按名字匹配的“视图”：点它就显示名字含该分类名的商品，不挪动商品原分类
+    const hits = categoryKeywordHits(name).length;
+    feedback(hits ? `「${name}」已创建：点这个分类就能看到名字含「${name}」的 ${hits} 个商品（原分类不变）。` : `「${name}」已创建：目前没有商品名字含「${name}」。`);
   }
   function scanInlineRename(span) {
     const productId = span.dataset.scanInlineName || '';
