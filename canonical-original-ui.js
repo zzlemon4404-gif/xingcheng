@@ -599,7 +599,35 @@ function barcodeFigure(code){
   }
   function catInlineAddHtml(level) {
     const ph = level === 'l1' ? '新一级名称' : '新二级名称';
-    return `<form class="cat-inline-add" data-cat-inline-add="${level}"><input name="name" maxlength="60" placeholder="${ph}" required><button type="submit" class="primary">确定</button><button type="button" data-action="cat-inline-cancel">取消</button></form><button type="button" class="cat-plus" data-action="cat-inline-open" data-level="${level}" title="新增${level === 'l1' ? '一级' : '二级'}分类">＋</button>`;
+    return `<form class="cat-inline-add" data-cat-inline-add="${level}"><input name="name" maxlength="60" placeholder="${ph}" required><input name="keywords" maxlength="200" placeholder="识别词（逗号隔开，可空，按品名/款号匹配）"><button type="submit" class="primary">确定</button><button type="button" data-action="cat-inline-cancel">取消</button></form><button type="button" class="cat-plus" data-action="cat-inline-open" data-level="${level}" title="新增${level === 'l1' ? '一级' : '二级'}分类">＋</button>`;
+  }
+  function categoryKeywordHits(words) {
+    const list = String(words || '').split(/[,，、;；|]/).map(w => w.trim().toLowerCase()).filter(Boolean);
+    if (!list.length) return [];
+    const products = models.ledger?.products || [];
+    return products.filter(p => {
+      const hay = `${p.productName || ''} ${p.skuCode || ''}`.toLowerCase();
+      return list.some(w => hay.includes(w));
+    });
+  }
+  async function applyKeywordsToExisting(categoryId, name, keywords) {
+    const hits = categoryKeywordHits(keywords).filter(p => p.categoryId !== categoryId);
+    if (!hits.length) { feedback('识别词没有匹配到商品（按品名/款号包含判断）。没有改动。'); return; }
+    const preview = hits.slice(0, 6).map(p => p.productName || p.skuCode || p.productId).join('、');
+    if (!window.confirm(`「${name}」的识别词匹配到 ${hits.length} 个商品：
+${preview}${hits.length > 6 ? ' …等' : ''}
+
+确认把这 ${hits.length} 个商品归到「${name}」下？（原来的品类会被改挂）`)) return;
+    let done = 0;
+    for (const p of hits) {
+      try {
+        const res = await window.shishu.updateProduct(request({ productId: p.productId, patch: { categoryId }, reason: '按识别词批量归类' }));
+        if (Number.isSafeInteger(res?.revision)) revision = Math.max(revision, res.revision);
+        if (res?.ok) done += 1;
+      } catch (error) { /* 单个失败继续 */ }
+    }
+    await refreshAfterWrite(`已按识别词把 ${done} 个商品归到「${name}」下。`, { ok: true });
+    renderCurrent();
   }
   function renderInventory() {
     const model = models.inventory;
@@ -2474,12 +2502,18 @@ function barcodeFigure(code){
     if (form.matches('form.cat-inline-add')) {
       event.preventDefault();
       const level = form.dataset.catInlineAdd;
-      const name = String(new FormData(form).get('name') || '').trim();
+      const data = new FormData(form);
+      const name = String(data.get('name') || '').trim();
+      const kw = String(data.get('keywords') || '').trim();
       if (!name) return;
       const hashPage = String(location.hash || '').replace('#', '');
       const parentId = level === 'l2' ? (hashPage === 'inventory' ? inventoryCatL1 : hashPage === 'scan' ? scanCatL1 : ledgerCatL1) : null;
       if (level === 'l2' && !parentId) return feedback('请先选一个一级分类，再给它加二级分类。', true);
-      void mutate('updateCategory', { action: 'create', parentId, name, keywords: '' }, '分类已新增。');
+      void mutate('updateCategory', { action: 'create', parentId, name, keywords: kw }, '分类已新增。').then(res => {
+        if (!res || !kw) return;
+        const created = res.categoryId || sharedCategoryTree().find(c => c.name === name && (c.parentId || null) === (parentId || null))?.categoryId;
+        if (created) void applyKeywordsToExisting(created, name, kw);
+      });
       return;
     }
     if (form.id === 'cat-quick-add') {
