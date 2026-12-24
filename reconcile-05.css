@@ -361,3 +361,6 @@ span.r05-check{cursor:default}
 #r05-pager{display:flex;align-items:center;gap:8px;padding:8px 10px;font-size:12.5px;color:#333}
 #r05-pager button{height:28px;min-height:28px;padding:0 10px;border:1px solid #c8c8c8;border-radius:6px;background:#fff;font-size:12.5px}
 #r05-pager button:disabled{opacity:.45}
+
+/* 已核对：行沉底 + 对号变绿 */
+.r05-check.is-on{background:#1a7f37!important;border-color:#1a7f37!important;color:#fff!important}

@@ -271,7 +271,7 @@ window.CANONICAL_UI_MODE = true;
       if (onlyAbnormal && !isAbnormalRow(row)) return false;
       if (q && !`${row.barcode || ''} ${row.skuCode || ''} ${row.productName || ''} ${row.categoryPath || ''} ${row.mark || ''} ${row.note || ''}`.toLocaleLowerCase().includes(q)) return false;
       return true;
-    });
+    }).sort((a, b) => (a.isReviewed ? 1 : 0) - (b.isReviewed ? 1 : 0));
   }
 
   function cellMoney(diffMilli, cents) {
