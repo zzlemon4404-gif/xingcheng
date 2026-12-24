@@ -617,15 +617,15 @@ function barcodeFigure(code){
 ${preview}${hits.length > 6 ? ' …等' : ''}
 
 确认把这 ${hits.length} 个商品归到「${name}」下？（原来的品类会被改挂）`)) return;
-    let done = 0;
+    let done = 0; let firstErr = '';
     for (const p of hits) {
       try {
-        const res = await window.shishu.updateProduct(request({ productId: p.productId, patch: { categoryId }, reason: '按识别词批量归类' }));
+        const res = await window.shishu.editLedger(request({ productId: p.productId, patch: { categoryId }, reason: `按「${name}」识别批量归类` }));
         if (Number.isSafeInteger(res?.revision)) revision = Math.max(revision, res.revision);
-        if (res?.ok) done += 1;
-      } catch (error) { /* 单个失败继续 */ }
+        if (res?.ok) done += 1; else if (!firstErr) firstErr = res?.error?.message || '';
+      } catch (error) { if (!firstErr) firstErr = error?.message || String(error); }
     }
-    await refreshAfterWrite(`已按识别词把 ${done} 个商品归到「${name}」下。`, { ok: true });
+    await refreshAfterWrite(done ? `已把 ${done} 个商品归到「${name}」下。` : `归类失败：${firstErr || '未知错误'}`, { ok: done > 0 });
     renderCurrent();
   }
   function scanInlineRename(span) {
