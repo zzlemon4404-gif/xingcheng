@@ -364,3 +364,7 @@ span.r05-check{cursor:default}
 
 /* 已核对：行沉底 + 对号变绿 */
 .r05-check.is-on{background:#1a7f37!important;border-color:#1a7f37!important;color:#fff!important}
+
+/* 把「扫完了/还没扫完」挪到结束盘点旁边（一起靠右） */
+#desktop > footer #r05-stage-toggle { margin-left: auto !important; }
+#desktop > footer .end { margin-left: 8px !important; }
