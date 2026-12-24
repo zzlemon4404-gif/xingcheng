@@ -2610,6 +2610,23 @@ function barcodeFigure(code){
       }
     });
     document.addEventListener('keydown', e => { if (e.key === 'Escape') { const z = document.getElementById('barcode-zoom'); if (z && !z.hidden) { z.hidden = true; e.stopPropagation(); } } }, true);
+    /* 点击条码数字复制 */
+    document.addEventListener('click', e => {
+      const copyBtn = e.target.closest('[data-copy-code]');
+      if (!copyBtn) return;
+      const codeToCopy = copyBtn.dataset.copyCode || '';
+      if (!codeToCopy) return;
+      const done = () => feedback(`已复制条码：${codeToCopy}`);
+      const fallback = () => {
+        const ta = document.createElement('textarea');
+        ta.value = codeToCopy; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); done(); } catch (err) { feedback('复制失败，请手动选择条码数字复制。', true); }
+        ta.remove();
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(codeToCopy).then(done, fallback);
+      else fallback();
+    });
 
     ensureCategoryDialogRoot();
     document.addEventListener('dragstart', event => {
