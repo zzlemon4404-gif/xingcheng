@@ -83,6 +83,18 @@
   let unresolvedCountRequest = null;
   let unresolvedHoldRequest = null;
 
+const code128Patterns={"0":"BaBbBb","1":"BbBaBb","2":"BbBbBa","3":"AbAbBc","4":"AbAcBb","5":"AcAbBb","6":"AbBbAc","7":"AbBcAb","8":"AcBbAb","9":"BbAbAc","10":"BbAcAb","11":"BcAbAb","12":"AaBbCb","13":"AbBaCb","14":"AbBbCa","15":"AaCbBb","16":"AbCaBb","17":"AbCbBa","18":"BbCbAa","19":"BbAaCb","20":"BbAbCa","21":"BaCbAb","22":"BbCaAb","23":"CaBaCa","24":"CaAbBb","25":"CbAaBb","26":"CbAbBa","27":"CaBbAb","28":"CbBaAb","29":"CbBbAa","30":"BaBaBc","31":"BaBcBa","32":"BcBaBa","33":"AaAcBc","34":"AcAaBc","35":"AcAcBa","36":"AaBcAc","37":"AcBaAc","38":"AcBcAa","39":"BaAcAc","40":"BcAaAc","41":"BcAcAa","42":"AaBaCc","43":"AaBcCa","44":"AcBaCa","45":"AaCaBc","46":"AaCcBa","47":"AcCaBa","48":"CaCaBa","49":"BaAcCa","50":"BcAaCa","51":"BaCaAc","52":"BaCcAa","53":"BaCaCa","54":"CaAaBc","55":"CaAcBa","56":"CcAaBa","57":"CaBaAc","58":"CaBcAa","59":"CcBaAa","60":"CaDaAa","61":"BbAdAa","62":"DcAaAa","63":"AaAbBd","64":"AaAdBb","65":"AbAaBd","66":"AbAdBa","67":"AdAaBb","68":"AdAbBa","69":"AaBbAd","70":"AaBdAb","71":"AbBaAd","72":"AbBdAa","73":"AdBaAb","74":"AdBbAa","75":"BdAbAa","76":"BbAaAd","77":"DaCaAa","78":"BdAaAb","79":"AcDaAa","80":"AaAbDb","81":"AbAaDb","82":"AbAbDa","83":"AaDbAb","84":"AbDaAb","85":"AbDbAa","86":"DaAbAb","87":"DbAaAb","88":"DbAbAa","89":"BaBaDa","90":"BaDaBa","91":"DaBaBa","92":"AaAaDc","93":"AaAcDa","94":"AcAaDa","95":"AaDaAc","96":"AaDcAa","97":"DaAaAc","98":"DaAcAa","99":"AaCaDa","100":"AaDaCa","101":"CaAaDa","102":"DaAaCa","103":"BaAdAb","104":"BaAbAd","105":"BaAbCb","106":"BcCaAaB"};
+function barcodeFigure(code){
+  code=String(code||'').trim().slice(0,40);
+  if(!code||/[^\x20-\x7e]/.test(code))return '<span class="scan-barcode-empty">—</span>';
+  const ids=[104,...Array.from(code,c=>c.charCodeAt(0)-32)];
+  const seq=[...ids,ids.reduce((v,n,i)=>v+n*(i||1),0)%103,106].map(k=>code128Patterns[k]).join('');
+  let x=10,path='';
+  for(const k of seq){const w=k.toLowerCase().charCodeAt(0)-96;if(k===k.toUpperCase())path+='M'+x+' 0h'+w+'v34h-'+w+'Z';x+=w;}
+  return '<svg class="scan-barcode-svg" preserveAspectRatio="none" viewBox="0 0 '+(x+10)+' 34" role="img" aria-label="条形码 '+esc(code)+'"><rect width="100%" height="100%" fill="#ffffff"/><path d="'+path+'" fill="#111111"/></svg>'
+    +'<button type="button" class="scan-code-copy" data-copy-code="'+esc(code)+'" title="点击复制条码数字"><span class="barcode-num">'+esc(code)+'</span><span class="barcode-copy-icon" aria-hidden="true">⧉</span></button>';
+}
+
   function feedback(message, error = false) {
     const node = byId('feedback');
     if (!node) return;
@@ -524,7 +536,7 @@
     const previousText = isHistory ? inventoryArchivedUnits(product, 'previousActualPhysicalUnits') : '';
     const mobile = `<div class="stock-mobile-data"><span>${esc(product.skuCode || product.barcode || '—')} · ${esc(product.barcode || '—')}</span><span>${esc(locationsText)} · 实际库存 ${esc(actualText)}</span></div>`;
     const historyNote = isHistory ? `<small class="stock-row-note stock-history-prev">盘点前实际 ${esc(previousText)}</small>` : '';
-    return `<tr data-stock-row="${esc(product.productId)}" data-sku="${esc(product.productId)}" tabindex="-1"><td class="stock-check"><span class="stock-row-number">${int(serial)}</span></td><td class="code barcode-cell">${esc(product.barcode || '—')}</td><td class="code stock-sku-cell" title="${esc(product.skuCode || product.barcode || '—')}">${esc(product.skuCode || '—')}</td><td class="stock-name" title="${esc(name)}">${esc(name)}${mobile}${historyNote}</td><td class="stock-category-cell" title="${esc(category)}">${esc(category)}</td><td class="stock-type-cell">${esc(goodsType)}</td><td class="stock-attr-cell">${esc(attribute)}</td><td class="num stock-desktop stock-actual-cell"${isHistory ? ' title="结轮后实际"' : ''}><strong>${esc(actualText)}</strong></td><td class="num stock-price-cell">${esc(inventoryPriceText(product.retailPriceCents))}</td><td class="num stock-price-cell">${esc(inventoryPriceText(product.memberPriceCents))}</td><td class="num stock-price-cell">${esc(inventoryPriceText(product.costPriceCents))}</td><td class="stock-location-cell" title="${esc(locationsText)}">${esc(locationsText)}</td><td class="stock-note-cell" title="${esc(product.note || '—')}">${esc(product.note || '—')}</td></tr>`;
+    return `<tr data-stock-row="${esc(product.productId)}" data-sku="${esc(product.productId)}" tabindex="-1"><td class="stock-check"><span class="stock-row-number">${int(serial)}</span></td><td class="code barcode-cell"><figure class="table-barcode">${barcodeFigure(product.barcode)}</figure></td><td class="code stock-sku-cell" title="${esc(product.skuCode || product.barcode || '—')}">${esc(product.skuCode || '—')}</td><td class="stock-name" title="${esc(name)}">${esc(name)}${mobile}${historyNote}</td><td class="stock-category-cell" title="${esc(category)}">${esc(category)}</td><td class="stock-type-cell">${esc(goodsType)}</td><td class="stock-attr-cell">${esc(attribute)}</td><td class="num stock-desktop stock-actual-cell"${isHistory ? ' title="结轮后实际"' : ''}><strong>${esc(actualText)}</strong></td><td class="num stock-price-cell">${esc(inventoryPriceText(product.retailPriceCents))}</td><td class="num stock-price-cell">${esc(inventoryPriceText(product.memberPriceCents))}</td><td class="num stock-price-cell">${esc(inventoryPriceText(product.costPriceCents))}</td><td class="stock-location-cell" title="${esc(locationsText)}">${esc(locationsText)}</td><td class="stock-note-cell" title="${esc(product.note || '—')}">${esc(product.note || '—')}</td></tr>`;
   }
   async function refreshInventoryBatchIfNeeded() {
     if (!inventoryBatchId) return;
@@ -736,7 +748,7 @@
     const columns = ['序号', '条码', '款号', '品名', '品类', '账面数量', '本次数量', '同码累计', '当前差异', '零售价', '进货价', '状态', '备注', '时间', '操作'];
     const isScanned = round?.state === 'paused';
     const stageLabel = round ? (isScanned ? '已扫完' : round.state === 'open' ? '扫码中' : round.state) : '无活动轮次';
-    const rows = filtered.map(entry => `<tr data-scan-entry="${esc(entry.entryId)}" class="${entry.deletedAt ? 'scan-deleted' : ''} ${entry.seq === lastSeq && !entry.deletedAt ? 'scan-latest' : ''}" title="${entry.deletedAt ? '已删除，可恢复；禁止直接编辑' : '双击编辑'}"><td class="num">${int(entry.seq)}</td><td class="code barcode-cell">${esc(entry.barcodeRaw || '—')}</td><td class="code">${esc(entry.skuCode || '—')}</td><td class="stock-name">${esc(entry.productName || '陌生商品（待补录）')}</td><td title="${esc(entry.categoryPath || '')}">${esc(entry.categoryPath || '—')}</td><td class="num">${ledgerQtyText(entry.bookQtyMilli)}${entry.hasLedger ? '' : '（无账面）'}</td><td class="num">${int(entry.quantity)}</td><td class="num">${int(entry.cumulativeQty)}</td><td class="num ${entry.differenceQtyMilli < 0 ? 'neg' : entry.differenceQtyMilli > 0 ? 'pos' : ''}">${entry.hasLedger ? milli(entry.differenceQtyMilli) : '—'}</td><td class="num">${ledgerMoneyText(entry.retailPriceCents)}</td><td class="num">${ledgerMoneyText(entry.costPriceCents)}</td><td>${esc(entry.status)}</td><td>${esc(entry.note || '')}</td><td class="scan-row-time" title="${esc(time(entry.occurredAt))}">${esc(shortTime(entry.occurredAt))}</td><td>${entry.deletedAt ? `<button type="button" data-action="scan-restore" data-entry-id="${esc(entry.entryId)}" ${busy || !scanAvailable ? 'disabled' : ''}>恢复</button>` : `<button type="button" data-action="scan-delete" data-entry-id="${esc(entry.entryId)}" ${busy || !scanAvailable ? 'disabled' : ''}>删除</button>`}</td></tr>`).join('');
+    const rows = filtered.map(entry => `<tr data-scan-entry="${esc(entry.entryId)}" class="${entry.deletedAt ? 'scan-deleted' : ''} ${entry.seq === lastSeq && !entry.deletedAt ? 'scan-latest' : ''}" title="${entry.deletedAt ? '已删除，可恢复；禁止直接编辑' : '双击编辑'}"><td class="num">${int(entry.seq)}</td><td class="code barcode-cell"><figure class="table-barcode">${barcodeFigure(entry.barcodeRaw)}</figure></td><td class="code">${esc(entry.skuCode || '—')}</td><td class="stock-name">${esc(entry.productName || '陌生商品（待补录）')}</td><td title="${esc(entry.categoryPath || '')}">${esc(entry.categoryPath || '—')}</td><td class="num">${ledgerQtyText(entry.bookQtyMilli)}${entry.hasLedger ? '' : '（无账面）'}</td><td class="num">${int(entry.quantity)}</td><td class="num">${int(entry.cumulativeQty)}</td><td class="num ${entry.differenceQtyMilli < 0 ? 'neg' : entry.differenceQtyMilli > 0 ? 'pos' : ''}">${entry.hasLedger ? milli(entry.differenceQtyMilli) : '—'}</td><td class="num">${ledgerMoneyText(entry.retailPriceCents)}</td><td class="num">${ledgerMoneyText(entry.costPriceCents)}</td><td>${esc(entry.status)}</td><td>${esc(entry.note || '')}</td><td class="scan-row-time" title="${esc(time(entry.occurredAt))}">${esc(shortTime(entry.occurredAt))}</td><td>${entry.deletedAt ? `<button type="button" data-action="scan-restore" data-entry-id="${esc(entry.entryId)}" ${busy || !scanAvailable ? 'disabled' : ''}>恢复</button>` : `<button type="button" data-action="scan-delete" data-entry-id="${esc(entry.entryId)}" ${busy || !scanAvailable ? 'disabled' : ''}>删除</button>`}</td></tr>`).join('');
     const feedbackState = !round ? '请先在账面库存页导入并确认账簿，以创建 SQLite 轮次。'
       : round.state === 'completed' ? '本轮已结束，扫码录入为只读。'
         : !scopes.length ? '当前 readModel 未提供可用盘点范围。' : '';
@@ -884,7 +896,7 @@
       const compareCells = ledgerView === 'compare'
         ? `<td class="num">${int(product.countedPhysicalUnits)}</td><td class="num">${milli(product.differenceQtyMilli)}</td><td>${esc(statusLabel(product))}</td>`
         : '';
-      return `<tr data-ledger-product="${esc(product.productId)}" title="${canEdit ? '双击授权修改' : '当前仅查看，点右上角解锁'}"><td class="stock-check">${int(first + index + 1)}</td><td class="code barcode-cell">${esc(product.barcode || '—')}</td><td class="code">${esc(product.skuCode || '—')}</td><td class="stock-name">${esc(product.productName || '未命名商品')}</td><td title="${esc(product.categoryPath || '')}">${esc(product.categoryPath || product.categoryName || '未填品类')}</td><td>${esc(product.goodsType || '—')}</td><td>${esc(product.attribute || '—')}</td><td class="num">${ledgerQtyText(product.ledgerQtyMilli)}</td><td class="num">${ledgerMoneyText(product.retailPriceCents)}</td><td class="num">${ledgerMoneyText(product.memberPriceCents)}</td><td class="num">${ledgerMoneyText(product.costPriceCents)}</td><td>${esc(product.note || '')}</td>${compareCells}</tr>`;
+      return `<tr data-ledger-product="${esc(product.productId)}" title="${canEdit ? '双击授权修改' : '当前仅查看，点右上角解锁'}"><td class="stock-check">${int(first + index + 1)}</td><td class="code barcode-cell"><figure class="table-barcode">${barcodeFigure(product.barcode)}</figure></td><td class="code">${esc(product.skuCode || '—')}</td><td class="stock-name">${esc(product.productName || '未命名商品')}</td><td title="${esc(product.categoryPath || '')}">${esc(product.categoryPath || product.categoryName || '未填品类')}</td><td>${esc(product.goodsType || '—')}</td><td>${esc(product.attribute || '—')}</td><td class="num">${ledgerQtyText(product.ledgerQtyMilli)}</td><td class="num">${ledgerMoneyText(product.retailPriceCents)}</td><td class="num">${ledgerMoneyText(product.memberPriceCents)}</td><td class="num">${ledgerMoneyText(product.costPriceCents)}</td><td>${esc(product.note || '')}</td>${compareCells}</tr>`;
     }).join('');
     const compareExtra = ledgerView === 'compare' ? ['本次数量','当前差异','状态'] : [];
     const colSpan = columns.length + compareExtra.length;
@@ -2569,6 +2581,19 @@
     });
     document.addEventListener('submit', onSubmit);
     document.addEventListener('change', onChange);
+    /* 条码点击放大：× / Esc / 点背景关闭 */
+    document.addEventListener('click', e => {
+      const svg = e.target.closest('.table-barcode svg,.scan-barcode-svg,.inline-barcode svg');
+      if (svg) {
+        let z = document.getElementById('barcode-zoom');
+        if (!z) { z = document.createElement('div'); z.id = 'barcode-zoom'; z.innerHTML = '<button type="button" class="zoom-close" aria-label="关闭放大条码" title="关闭（Esc）">×</button><div class="zoom-card"></div><div class="zoom-hint">点外面或按 Esc 关闭</div>'; document.body.appendChild(z); z.addEventListener('click', ev => { if (ev.target === z || ev.target.closest('.zoom-close')) z.hidden = true; }); }
+        const codeText = svg.getAttribute('aria-label')?.replace('条形码 ', '') || '';
+        z.querySelector('.zoom-card').innerHTML = svg.outerHTML + '<div class="zoom-code">' + codeText + '</div>';
+        z.hidden = false; z.querySelector('.zoom-close').focus(); return;
+      }
+    });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') { const z = document.getElementById('barcode-zoom'); if (z && !z.hidden) { z.hidden = true; e.stopPropagation(); } } }, true);
+
     ensureCategoryDialogRoot();
     document.addEventListener('dragstart', event => {
       const item = event.target?.closest?.('[data-cat-drag]');
