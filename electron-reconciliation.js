@@ -20,7 +20,7 @@ window.CANONICAL_UI_MODE = true;
   let model = null, revision = 0, viewRoundId = null;
   let tab = 'detail', summaryScope = 'filtered', summaryGroup = 'leaf';
   let detailPage = 1;
-  const DETAIL_PAGE_SIZE = 100;
+  const DETAIL_PAGE_SIZE = 50;
   let query = '', level1Id = '', level2Id = '', statusFilter = 'all', reviewFilter = 'all', markFilter = 'all', onlyAbnormal = true;
   let afterUnlock = null, loading = null, refreshAgain = false, feedbackTimer = null, pendingRefreshWhileEditing = false;
   const pending = new Map();
