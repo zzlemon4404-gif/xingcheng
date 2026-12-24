@@ -1717,3 +1717,10 @@ body > .bar .nav button.nav-clear:hover,#desktop > header nav button.nav-clear:h
 .table-barcode .scan-code-copy{padding:0!important;max-width:100%;display:inline-flex;gap:4px;align-items:center}
 .barcode-num{font-size:11px!important;letter-spacing:0!important;white-space:nowrap}
 #ledger table th:nth-child(2),#ledger table td:nth-child(2){min-width:132px}
+
+/* 02/03/04 条码列与条码图尺寸统一 */
+#inventory #stock-grid th:nth-child(2),#inventory #stock-grid td:nth-child(2),
+#scanner .scan-table th:nth-child(2),#scanner .scan-table td:nth-child(2),
+#ledger .ledger-table th:nth-child(2),#ledger .ledger-table td:nth-child(2),
+#desktop .wrap th:nth-child(2),#desktop .wrap td:nth-child(2){width:136px!important;min-width:136px!important;max-width:136px!important}
+.table-barcode svg{width:112px!important;height:26px!important;max-width:100%!important;display:block}
