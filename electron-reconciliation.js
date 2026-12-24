@@ -112,6 +112,7 @@ window.CANONICAL_UI_MODE = true;
       toolbar.id = 'r05-toolbar';
       toolbar.innerHTML = `<div class="r05-actions">
           <button type="button" id="r05-batch-review">核对全部（当前显示）</button>
+          <button type="button" id="r05-review-all">全部核对（本轮全部）</button>
           <button type="button" id="r05-batch-revoke">撤销核对（当前显示）</button>
           <button type="button" id="r05-edit-selected">授权修正商品 / 账面 / 价格 / 实盘</button>
         </div><span id="r05-stage-label"></span><div id="r05-upstream"></div>`;
@@ -287,6 +288,7 @@ window.CANONICAL_UI_MODE = true;
       return `<div class="r05-review-cell"><button type="button" class="r05-primary-check" data-act="register-stranger" data-id="${esc(row.productId)}">补录并关联</button></div>`;
     }
     if (readOnly) return row.isReviewed ? '<span class="r05-check is-on" aria-label="已核对">✓</span>' : '<span class="r05-muted">—</span>';
+    if (!row.requiresReview && !row.isReviewed) return '<span class="r05-muted">—</span>';
     if (row.isReviewed) return `<div class="r05-review-cell"><button type="button" class="r05-check is-on" data-act="revoke-one" data-id="${esc(row.productId)}" title="已核对，点击撤销" aria-pressed="true">✓</button></div>`;
     const strong = row.reviewState === 'invalidated' || row.status === '漏扫' ? ' is-strong' : '';
     const tip = row.reviewState === 'invalidated' ? '依据已变化，点击重新核对' : '点击核对';
@@ -550,6 +552,21 @@ window.CANONICAL_UI_MODE = true;
       </div>`);
   }
 
+  function reviewAllItems() {
+    if (model?.gateStatus?.isReadOnly) return feedback('本轮已结束，只读不能核对。', true);
+    const pending = (model.products || []).filter(r => r.requiresReview && !r.isReviewed && !r.isServiceExcluded);
+    if (!pending.length) return feedback('没有待核对的项。');
+    const missing = pending.filter(r => r.status === '漏扫');
+    openModal(`${modalHead('全部核对（本轮全部）')}
+      <p>共 <b>${pending.length}</b> 项待核对${missing.length ? `，其中实盘未扫 <b>${missing.length}</b> 项将按无货记 0` : ''}。</p>
+      <p class="r05-muted">核对只标记“已核对”，不改账面、实盘和价格。</p>
+      <div class="r05-modal-actions-row"><button type="button" class="primary" id="r05-review-all-confirm">确认全部核对（${pending.length} 项）</button><button type="button" data-close-modal>取消</button></div>`);
+    $('#r05-review-all-confirm')?.addEventListener('click', async () => {
+      closeModal();
+      await invoke('reviewItem', { roundId: model.round.roundId, source: 'reconcile', mode: 'review', status: 'approved', items: pending.map(r => ({ productId: r.productId, reviewFingerprint: r.reconcileFingerprint || r.reviewFingerprint })), confirmMissingZero: true, reason: '05全部核对（含漏扫确认无货）' });
+    });
+  }
+
   function openBatchReviewDialog() {
     if (model?.gateStatus?.isReadOnly) return feedback('本轮已结束，只读不能核对。', true);
     const candidates = visibleProducts().filter(r => r.requiresReview && !r.isReviewed);
@@ -740,8 +757,21 @@ window.CANONICAL_UI_MODE = true;
   }
   function confirmFinishDialog() {
     const round = model?.round, scopes = model?.availableScopes || [];
-    if (!round || round.state !== 'paused') return openGateDialog();
-    if (!model.gateStatus?.canFinish) return openGateDialog();
+    if (!round || round.state !== 'paused') return feedback('请先点底部「扫完了」再结束盘点。', true);
+    if (!model.gateStatus?.canFinish) {
+      const pending = (model.products || []).filter(r => r.requiresReview && !r.isReviewed && !r.isServiceExcluded);
+      const missing = pending.filter(r => r.status === '漏扫');
+      openModal(`${modalHead('结束盘点')}
+      <p>还有 <b>${pending.length}</b> 项未核对${missing.length ? `（含实盘未扫 ${missing.length} 项，将按无货记 0）` : ''}。点下面按钮会把它们全部标记已核对，然后立刻结束盘点。</p>
+      <div class="r05-modal-actions-row"><button type="button" class="primary" id="r05-review-all-finish">全部核对并结束（${pending.length} 项）</button><button type="button" data-close-modal>取消</button></div>`);
+      $('#r05-review-all-finish')?.addEventListener('click', async () => {
+        closeModal();
+        const res = await invoke('reviewItem', { roundId: round.roundId, source: 'reconcile', mode: 'review', status: 'approved', items: pending.map(r => ({ productId: r.productId, reviewFingerprint: r.reconcileFingerprint || r.reviewFingerprint })), confirmMissingZero: true, reason: '结束前全部核对（含漏扫确认无货）' });
+        if (!res?.ok) return;
+        await invoke('finishRound', { roundId: round.roundId, confirmedScopeIds: scopes.length ? scopes.map(s => s.scopeId) : [], confirmed: true, source: 'reconcile' });
+      });
+      return;
+    }
     openModal(`${modalHead('结束盘点确认')}
       <p>盘点名称：${esc(round.roundName || round.name || round.roundId)}</p>
       <p>当前为「已扫完」，未核实漏扫 0 项、未核对异常 0 项。结束后本轮原子归档并冻结为只读，03–05 不再显示为活动轮。</p>
@@ -813,6 +843,7 @@ window.CANONICAL_UI_MODE = true;
       return;
     }
     if (button.id === 'r05-batch-review') { openBatchReviewDialog(); return; }
+    if (button.id === 'r05-review-all') { reviewAllItems(); return; }
     if (button.id === 'r05-batch-revoke') { void batchRevoke(); return; }
     if (button.id === 'r05-edit-selected') {
       const candidates = visibleProducts().filter(r => !r.isServiceExcluded);
