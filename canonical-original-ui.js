@@ -1882,10 +1882,12 @@ function barcodeFigure(code){
           const next = await window.shishu.readModel({view:'reconcile'});
           if (!next?.ok) throw new Error(next?.error?.message || '命令已提交，但 SQLite readModel 刷新失败。');
           refreshedModel = next.data; revision = Math.max(revision,next.revision);
-          if (message.command !== 'reviewItem') {
-            try { await readAll(); renderCurrent(); }
-            catch (error) { feedback(`命令已提交且差异页已刷新；其他 SQLite readModel 刷新失败：${error.message}`, true); }
-          } /* 核对只影响 05：不再全量刷新其他 5 页 readModel，避免每点一次核对都卡 */
+          try {
+            // 只重读当前页（切页时会重读），避免每按一次按钮都把 5 个页面全量重读导致卡
+            const curView = viewForPage[currentPage];
+            if (curView) models[currentPage] = await read(curView);
+            renderCurrent();
+          } catch (error) { feedback(`命令已提交且差异页已刷新；当前页 SQLite readModel 刷新失败：${error.message}`, true); }
         }
         send({kind:'response', requestId:message.requestId, result:{response:commandResponse, model:refreshedModel}});
       } catch (error) {
