@@ -1430,8 +1430,9 @@
     }
     const barcodeRaw = String(byId('barcode')?.value || '').trim();
     if (!barcodeRaw) return feedback('条码不能为空。', true);
-    const result = await mutate('scanEntry', { barcodeRaw }, '扫码流水已记录，页面已从 SQLite readModel 重读。');
+    const result = await mutate('scanEntry', { barcodeRaw }, '已记录。');
     if (result) {
+      if (scanQuery || scanStatus) { scanQuery = ''; scanStatus = ''; renderScan(); }
       const input = byId('barcode');
       if (input) { input.value = ''; input.focus({ preventScroll: true }); }
     }
