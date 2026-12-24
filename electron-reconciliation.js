@@ -245,7 +245,8 @@ window.CANONICAL_UI_MODE = true;
   function rowL1Key(row) { return row.categoryLevel1Id || `name:${row.categoryLevel1 || '未分类'}`; }
   function rowL2Key(row) { return row.categoryLevel2Id || `name:${row.categoryLevel2 || ''}`; }
   function visibleProducts() {
-    const products = model?.products || [];
+    // 最新扫/改的在上：按数据顺序倒序展示（与 03 扫码流水一致）
+    const products = [...(model?.products || [])].reverse();
     const q = query.toLocaleLowerCase();
     const catTree = model?.categoryTree || [];
     const l1Name = catTree.find(c => c.categoryId === level1Id)?.name || '';
