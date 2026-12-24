@@ -968,10 +968,11 @@ function barcodeFigure(code){
     const l1 = ledgerLevel1();
     const l2 = ledgerLevel2(ledgerCatL1);
     const catCount = id => { const mc = ledgerManualCat(id); return allProducts.filter(product => mc ? ledgerManualMatch(product, mc) : ledgerChainOf(product.categoryId).includes(id)).length; };
-    const subCount = id => allProducts.filter(product => {
+    const subCount = id => { const mc = ledgerManualCat(id); return allProducts.filter(product => {
+      if (mc) return ledgerManualMatch(product, mc);
       const chain = ledgerChainOf(product.categoryId);
       return chain.includes(id) && (!ledgerCatL1 || chain.includes(ledgerCatL1));
-    }).length;
+    }).length; };
     const columns = ['序号','条码','款号','品名','品类','商品类型','属性','账面数量','零售价','会员价','进货价','备注'];
     const rowHtml = visible.map((product, index) => {
       const compareCells = ledgerView === 'compare'
