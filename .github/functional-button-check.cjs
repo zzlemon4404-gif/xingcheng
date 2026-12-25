@@ -124,6 +124,16 @@ async function shot(id){
     assert.equal((await model('reconcile')).products.find(p=>p.skuCode==='DEMO-A').physicalQtyUnits,8);
     return '挂单取消后实盘保持8';
   });
+  await checkButton('03 已扫商品挂单确认成交：账面与有效实盘各扣1',async()=>{
+    await page.locator('#scanner [data-action=holds]').click();
+    const form=page.locator('#hold-create');await form.locator('[name=product]').fill('6901234567891');await form.locator('[name=amount]').fill('1');await form.getByRole('button',{name:'保存挂单'}).click();
+    await page.locator('#detail [data-action=hold-confirm-sale]:enabled').first().click();
+    const next=await waitModel('reconcile',m=>m.products.some(p=>p.skuCode==='DEMO-B'&&p.bookQtyMilli===4000&&p.physicalQtyUnits===4),'挂单成交扣减B');
+    await page.locator('#detail [data-action=close-detail]').click();
+    return {book:next.products.find(p=>p.skuCode==='DEMO-B').bookQtyMilli,physical:next.products.find(p=>p.skuCode==='DEMO-B').physicalQtyUnits};
+  });
+  // Ensure no modal from a failed operator step blocks the next independent check.
+  if(await page.locator('#detail[open]').count())await page.locator('#detail [data-action=close-detail]').click();
   await nav('reconciliation');
   let frame=page.frameLocator('#reconcile-frame');
   await frame.locator('[data-scope-view="all"]').click();await buttons('reconciliation');
@@ -142,6 +152,26 @@ async function shot(id){
   await frame.locator('#r05-stage-toggle').click();
   await waitModel('reconcile',m=>m.round?.state==='paused','扫完了');
   await frame.locator('button.end').waitFor({state:'visible'});await shot('reconciliation');
+  await checkButton('05 修正数量、保留原扫码流水、差异同步',async()=>{
+    const pid=recon.products.find(p=>p.skuCode==='DEMO-A').productId;
+    for(const qty of [9,8]){
+      await frame.locator('tr[data-pid="'+pid+'"] button[data-act=edit-row]').click();
+      await frame.locator('#r05-adjust-form input[name=physicalQty]').fill(String(qty));
+      await frame.locator('#r05-adjust-form input[name=reason]').fill('模拟核实数量');
+      await frame.locator('#r05-adjust-form button[type=submit]').click();
+      await waitModel('reconcile',m=>m.products.some(p=>p.productId===pid&&p.physicalQtyUnits===qty&&p.differenceQtyMilli===(qty-10)*1000),'修正实盘'+qty);
+    }
+    const raw=(await model('scan')).scanFlow.filter(e=>e.barcodeRaw==='6901234567890'&&!e.deletedAt).reduce((n,e)=>n+Number(e.quantity||0),0);
+    assert.equal(raw,8,'修正不增加原扫码流水');return '账10，实8→9→8，差-2→-1→-2，原扫码仍8';
+  });
+  await checkButton('05 备注与异常标注保存',async()=>{
+    const pid=recon.products.find(p=>p.skuCode==='DEMO-A').productId;
+    const note=frame.locator('input[data-note-id="'+pid+'"]');await note.fill('测试核对备注');await note.blur();
+    await waitModel('reconcile',m=>m.products.some(p=>p.productId===pid&&p.note==='测试核对备注'),'备注写入');
+    await frame.locator('select[data-mark-id="'+pid+'"]').selectOption('疑似卖出');
+    await waitModel('reconcile',m=>m.products.some(p=>p.productId===pid&&p.mark==='疑似卖出'),'标注写入');
+    return '备注、标注均读回';
+  });
   await frame.locator('#r05-stage-toggle').click();
   await waitModel('scan',m=>m.round?.state==='open','还没扫完');
   await nav('reconciliation'); frame=page.frameLocator('#reconcile-frame');
@@ -184,6 +214,20 @@ async function shot(id){
     const qty=x=>x.actualPhysicalUnits??x.physicalQtyUnits??x.actualQtyUnits;
     await waitModel('inventory',m=>qty(m.products.find(x=>x.productId===p.productId)||{})===9,'库存+1');
     return '实盘8到实际库存9；变动记录可打开';
+  });
+  await checkButton('02 未分配库存转入真实货位后手工调整',async()=>{
+    const p=(await model('inventory')).products.find(p=>p.skuCode==='DEMO-A');
+    const form=page.locator('#inventory-transfer-form');
+    const options=await form.locator('select[name=toLocationId] option').evaluateAll(o=>o.map(x=>({id:x.value,label:x.textContent})));
+    const loc=options.find(x=>x.id&&x.id!=='__unassigned__');
+    if(!loc)throw Error('界面没有任何可选的实体货位；无法从未分配进行转移。选项：'+JSON.stringify(options));
+    const qty=x=>x.actualPhysicalUnits??x.physicalQtyUnits??x.actualQtyUnits;
+    const before=qty(p);
+    await form.locator('select[name=productId]').selectOption(p.productId);await form.locator('select[name=fromLocationId]').selectOption('__unassigned__');await form.locator('select[name=toLocationId]').selectOption(loc.id);await form.locator('input[name=physicalQtyUnits]').fill(String(before));await form.locator('button[type=submit]').click();
+    await waitModel('inventory',m=>m.products.some(x=>x.productId===p.productId&&(x.locationBreakdown||[]).some(b=>b.locationId===loc.id&&b.physicalUnits===before)),'货位转移');
+    const adjust=page.locator('#inventory-adjust-form');await adjust.locator('select[name=productId]').selectOption(p.productId);await adjust.locator('select[name=locationId]').selectOption(loc.id);await adjust.locator('input[name=deltaUnits]').fill('1');await adjust.locator('input[name=reason]').fill('测试已分配调整');await adjust.locator('button[type=submit]').click();
+    await waitModel('inventory',m=>qty(m.products.find(x=>x.productId===p.productId)||{})===before+1,'已分配货位调整');
+    return {location:loc.label,before,after:before+1};
   });
   await checkButton('02 设置中禁用的未接通入口', async()=>{await page.locator('#inventory details.stock-tools summary').click();await buttons('inventory-settings');return evidence.buttons['inventory-settings'].filter(x=>x.disabled).map(x=>x.text);});
  }catch(e){failed=true;evidence.failure=e.stack||e.message;console.error(evidence.failure);}
