@@ -33,7 +33,6 @@
 <script src="canonical-ui.js?v=2" defer></script>
 <script src="canonical-original-ui.js?v=5" defer></script>
 <script src="app.js?v=18" defer></script>
-<script src="assistant.js" defer></script>
 <script>
   if (!window.shishu) document.write('<script src="links.js?v=9" defer><\/script>');
 </script>
@@ -48,8 +47,6 @@
     <button data-action="ledger">账面库存</button>
     <button type="button" data-action="reconciliation">差异对账</button>
     <button data-action="records">盘点记录</button>
-    <button data-action="assistant">小助手</button>
-    <button data-action="settings">设置</button>
   </nav>
   <form id="search" class="search" role="search"><input id="search-text" type="search" aria-label="搜索商品" aria-keyshortcuts="Control+f" placeholder="品名、款号或条码" autocomplete="off"><button type="submit">搜索</button></form>
   <div id="archive-label" class="archive-label" title="当前档案"></div>
@@ -81,8 +78,6 @@
     <section id="ledger" class="sheet" aria-labelledby="ledger-title" hidden></section>
     <section id="records" class="sheet" aria-labelledby="records-title" hidden></section>
     <section id="reconciliation" class="sheet" aria-label="差异对账" hidden><iframe id="reconcile-frame" title="差异对账"></iframe></section>
-    <section id="assistant" class="sheet" aria-label="小助手" hidden></section>
-    <section id="settings" class="sheet" aria-label="设置" hidden></section>
   </main>
 </div>
 <p id="feedback" class="feedback" role="status" aria-live="polite" hidden></p>
