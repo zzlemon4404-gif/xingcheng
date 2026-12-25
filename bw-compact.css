@@ -1039,3 +1039,14 @@ dialog .r05-modal-actions-row {
 .table-barcode,.shell table .table-barcode{width:124px!important;max-width:124px!important;min-width:0!important;height:auto!important;padding:2px 4px!important;box-sizing:border-box!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important}
 .table-barcode svg,.table-barcode .scan-barcode-svg{width:100%!important;max-width:116px!important;height:22px!important;min-height:0!important;background:transparent!important}
 .table-barcode .barcode-num,.shell .table-barcode .scan-code-copy{font-size:10.5px!important;line-height:1.3!important}
+
+/* ===== 条码 = 昨天(b77ede5)的「白框 + 条码图 + 数字 + 复制图标」原样 ===== */
+.table-barcode,.shell table .table-barcode{width:148px!important;max-width:148px!important;height:46px!important;margin:0!important;padding:3px 4px!important;box-sizing:border-box!important;background:#fff!important;border:1px solid #d9d9d9!important;border-radius:5px!important;text-align:center!important;display:block!important}
+.table-barcode svg,.table-barcode .scan-barcode-svg{display:block!important;width:100%!important;height:22px!important;max-width:none!important;margin:0!important;background:#fff!important}
+.shell .table-barcode .scan-code-copy,.shell .table-barcode button.scan-code-copy,.table-barcode .scan-code-copy{
+  all:unset!important;position:relative!important;display:block!important;width:100%!important;height:16px!important;line-height:16px!important;
+  text-align:center!important;white-space:nowrap!important;overflow:hidden!important;font:11px/16px ui-monospace,Consolas,monospace!important;
+  letter-spacing:.5px!important;padding:2px 14px 0!important;margin:0!important;cursor:pointer!important;color:#111!important;background:#fff!important;
+}
+.table-barcode .barcode-num{display:block!important;text-align:center!important;overflow:hidden!important;text-overflow:ellipsis!important;font-size:11px!important;height:auto!important}
+.table-barcode .barcode-copy-icon{display:inline!important;position:absolute!important;right:0!important;top:2px!important;font-size:12px!important;line-height:16px!important}
