@@ -1103,3 +1103,6 @@ dialog .r05-modal-actions-row {
 .shell .cat-row,.shell .cat-buttons{flex-wrap:wrap!important;max-width:100%!important;min-width:0!important;overflow:hidden!important}
 .shell .cat-btn{flex:0 0 auto!important}
 .shell .filter-bar,.shell .table-wrap{max-width:100%!important;box-sizing:border-box!important}
+
+/* 修「点二级分类页面突然宽一下」：被筛到行数少时纵向滚动条消失→内容区宽 10px。强制始终保留滚动条槽 */
+html{overflow-y:scroll!important}
