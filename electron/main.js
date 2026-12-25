@@ -37,6 +37,7 @@ function createWindow() {
     minWidth: 1024,
     minHeight: 680,
     show: false,
+    icon: path.join(appRoot, 'icon-256.png'),
     webPreferences: {
       preload: mainScript,
       additionalArguments: [`--shishu-ipc=${preloadConfig}`],
