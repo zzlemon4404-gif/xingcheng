@@ -58,7 +58,7 @@ window.CANONICAL_UI_MODE = true;
     return !row.isServiceExcluded && (row.status !== '相符' || Boolean(row.mark));
   }
   function roundStageText(state) {
-    return ({ open: '扫码中', paused: '已扫完', completed: '已结束', voided: '已作废' })[state] || state || '—';
+    return ({ open: '扫码中', paused: '已扫完', completed: '已结束', voided: '已放弃' })[state] || state || '—';
   }
   function isEditingInline() {
     const active = document.activeElement;
@@ -73,14 +73,6 @@ window.CANONICAL_UI_MODE = true;
       document.head.append(link);
     }
     const filterBar = $('.filter-bar');
-    if (filterBar && !$('#reconcile-permission-btn')) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.id = 'reconcile-permission-btn';
-      btn.textContent = '仅查看（点击解锁）';
-      btn.style.display = 'none';
-      filterBar.append(btn);
-    }
     const searchInput = $('#recon-search');
     if (searchInput) {
       searchInput.addEventListener('input', () => { query = searchInput.value.trim(); render(); });
@@ -116,8 +108,8 @@ window.CANONICAL_UI_MODE = true;
           <button type="button" id="r05-batch-review">核对全部（当前显示）</button>
           <button type="button" id="r05-review-all">全部核对（本轮全部）</button>
           <button type="button" id="r05-batch-revoke">撤销核对（当前显示）</button>
-          <button type="button" id="r05-edit-selected">授权修正商品 / 账面 / 价格 / 实盘</button>
-        </div><span id="r05-stage-label"></span><div id="r05-upstream"></div>`;
+          <button type="button" id="r05-edit-selected">修正商品 / 账面 / 价格 / 实盘</button>
+        </div><span id="r05-stage-label"></span>`;
       wrap.parentNode.insertBefore(toolbar, wrap);
       const fb = document.createElement('p');
       fb.id = 'feedback';
@@ -251,17 +243,20 @@ window.CANONICAL_UI_MODE = true;
     const products = [...(model?.products || [])].reverse();
     const q = query.toLocaleLowerCase();
     const catTree = model?.categoryTree || [];
-    const l1Name = catTree.find(c => c.categoryId === level1Id)?.name || '';
+    const customMatches = (row, id) => { const cat = catTree.find(c => c.categoryId === id); return cat?.sourceName === 'manual' ? `${row.productName || ''} ${row.skuCode || ''}`.toLocaleLowerCase().includes(String(cat.name || '').toLocaleLowerCase()) : null; };
     return products.filter(row => {
       if (level1Id) {
-        if (level1Id.startsWith('name:')) { if (`name:${row.categoryLevel1}` !== level1Id) return false; }
-        else if (row.categoryLevel1Id !== level1Id) return false;
+        const custom = customMatches(row, level1Id);
+        if (custom === false) return false;
+        if (custom === null && level1Id.startsWith('name:')) { if (`name:${row.categoryLevel1}` !== level1Id) return false; }
+        else if (custom === null && row.categoryLevel1Id !== level1Id) return false;
       }
       if (level2Id) {
-        if (level2Id.startsWith('name:')) { if (`name:${row.categoryLevel2 || ''}` !== level2Id) return false; }
-        else if (row.categoryLevel2Id !== level2Id) return false;
+        const custom = customMatches(row, level2Id);
+        if (custom === false) return false;
+        if (custom === null && level2Id.startsWith('name:')) { if (`name:${row.categoryLevel2 || ''}` !== level2Id) return false; }
+        else if (custom === null && row.categoryLevel2Id !== level2Id) return false;
       }
-      void l1Name;
       if (statusFilter !== 'all' && row.status !== statusFilter) return false;
       if (reviewFilter === 'pending' && !(row.requiresReview && !row.isReviewed)) return false;
       if (reviewFilter === 'reviewed' && !row.isReviewed) return false;
@@ -326,7 +321,7 @@ window.CANONICAL_UI_MODE = true;
         : `<button type="button" class="r05-link" data-act="edit-row" data-id="${esc(row.productId)}" title="点击打开授权修正">${esc(row.productName)}</button>`;
       return `<tr class="${row.isReviewed ? 'r05-row-done' : ''}" data-pid="${esc(row.productId)}">
         <td>${offset + index + 1}</td>
-        <td class="r05-code">${esc(row.barcode || '—')}</td>
+        <td class="r05-code barcode-cell"><figure class="table-barcode">${window.ShishuBarcodeView.figure(row.barcode, false)}</figure></td>
         <td>${esc(row.skuCode || '—')}</td>
         <td>${nameCell}</td>
         <td class="r05-cat"><span>${esc(row.categoryLevel1 || '未分类')}</span>${row.categoryLevel2 ? `<small>${esc(row.categoryLevel2)}</small>` : ''}</td>
@@ -487,13 +482,6 @@ window.CANONICAL_UI_MODE = true;
       : state === 'open' ? '当前阶段：扫码中（实时预览差异，可预核对；扫完后正式核对）'
         : state === 'paused' ? '当前阶段：已扫完（扫码已锁定，可正式核对与授权修正实盘）'
           : state === 'completed' ? '当前阶段：已结束（本轮已冻结，只读查看）' : `当前阶段：${roundStageText(state)}`;
-    const up = model.upstreamStatus;
-    const upEl = $('#r05-upstream');
-    if (upEl) {
-      upEl.hidden = !up || state === 'completed';
-      upEl.textContent = up ? `上游接口状态：${up.message}` : '';
-      upEl.classList.toggle('is-diverged', Boolean(up && up.divergentSkuCount > 0));
-    }
     const progress = model.reviewProgress || { requiredReviewedCount: 0, requiredCount: 0, percent: 0 };
     $('#r05-progress-text').textContent = `${progress.requiredReviewedCount} / ${progress.requiredCount} 项`;
     $('#r05-progress-bar').style.width = `${progress.percent || 0}%`;
@@ -949,9 +937,9 @@ window.CANONICAL_UI_MODE = true;
     if (button.id === 'importGo') { navigate('ledger'); return; }
     if (button.id === 'void') {
       if (!model?.round || !['open', 'paused'].includes(model.round.state)) return;
-      const reason = window.prompt('填写作废当前盘点轮次的原因（不可恢复）：');
+      const reason = window.prompt('填写放弃当前盘点的原因（不可恢复）：');
       if (!reason?.trim()) return;
-      if (!window.confirm(`确认作废「${model.round.roundName || model.round.roundId}」？原因：${reason.trim()}`)) return;
+      if (!window.confirm(`确认放弃「${model.round.roundName || model.round.roundId}」？原因：${reason.trim()}`)) return;
       void invoke('voidRound', { roundId: model.round.roundId, reason: reason.trim() });
     }
   }

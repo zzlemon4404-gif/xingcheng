@@ -1,0 +1,44 @@
+/* b77ede5 format pass; only data pages 02–06, no workbench/2.5D changes. */
+.shell :is(#inventory,#scanner,#ledger,#records) table th,
+#desktop :is(.wrap,#r05-summary-panel) table th {
+  height:38px!important;min-height:38px!important;padding:5px 6px!important;
+  background:#111!important;color:#fff!important;font-size:13px!important;
+  line-height:1.25!important;vertical-align:middle!important;white-space:nowrap;
+}
+.shell :is(#inventory,#scanner,#ledger,#records) table td,
+#desktop :is(.wrap,#r05-summary-panel) table td {
+  height:46px!important;padding:4px 6px!important;font-size:13px!important;
+  line-height:1.25!important;vertical-align:middle!important;
+}
+.shell :is(#inventory,#scanner,#ledger,#records) .page-search,
+#desktop #recon-search-form {display:flex!important;align-items:center;justify-content:flex-start;gap:6px;flex:0 0 auto;margin:0 auto 0 0!important}
+.shell :is(#inventory,#scanner,#ledger,#records) .page-search input,
+#desktop .filter-bar #recon-search-form input {height:34px!important;min-height:34px!important;width:260px!important;max-width:40vw;border:1px solid #d8d8d8!important;border-radius:6px!important;padding:4px 10px!important;font-size:13px!important}
+.shell :is(#inventory,#scanner,#ledger,#records) .page-search button,
+#desktop .filter-bar #recon-search-form button {height:34px!important;min-height:34px!important;border:1px solid #d8d8d8!important;border-radius:6px!important;padding:0 12px!important;font-size:13px!important}
+.shell :is(#inventory,#scanner,#ledger,#records) :is(.primary,.scan-main-btn,.file-label,.hold-main-btn,.scan-qty-input),
+#desktop > footer :is(.end,#r05-stage-toggle) {height:34px!important;min-height:34px!important;box-sizing:border-box;font-size:13px!important;border-radius:6px!important}
+.shell :is(#inventory,#scanner,#ledger,#records) :is(.cat-row button,.cat-x,.quiet,.stock-pagination button,.ledger-pager button),
+#desktop :is(.category-filters button,.filters button,#r05-pager button,.r05-actions button) {min-height:28px!important;height:28px!important;border-radius:6px!important;font-size:12.5px!important;padding:0 9px!important}
+.shell :is(#inventory,#scanner,#ledger,#records) :is(.stock-pager,.ledger-pager,.records-pager),
+#desktop #r05-pager {display:flex!important;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 10px!important;border-top:1px solid #e1e1e1;color:#333;font-size:12.5px!important}
+.shell :is(#inventory,#scanner,#ledger,#records) .table-barcode,
+#desktop .wrap .table-barcode {width:124px!important;max-width:124px!important;min-width:0!important;height:auto!important;padding:0!important;margin:0 auto!important;overflow:visible!important;display:flex!important;flex-direction:column;align-items:center;gap:1px;background:#fff}
+.shell :is(#inventory,#scanner,#ledger,#records) .table-barcode svg,
+#desktop .wrap .table-barcode svg {width:112px!important;height:26px!important;max-width:112px!important;display:block}
+.shell :is(#inventory,#scanner,#ledger,#records) .table-barcode .barcode-num,
+#desktop .wrap .table-barcode .barcode-num {font-size:11px!important;line-height:1.1!important;white-space:nowrap!important;letter-spacing:0!important;font-variant-numeric:tabular-nums}
+.shell :is(#inventory,#scanner,#ledger,#records) .table-barcode .scan-code-copy {min-height:14px!important;height:14px!important;max-width:124px!important;padding:0!important;gap:2px!important;line-height:1.1!important}
+#inventory #stock-grid th:nth-child(2),#inventory #stock-grid td:nth-child(2),
+#scanner .scan-table th:nth-child(2),#scanner .scan-table td:nth-child(2),
+#ledger .ledger-table th:nth-child(2),#ledger .ledger-table td:nth-child(2),
+#records .ledger-review table:has(td.barcode-cell) th:nth-child(2),
+#records .ledger-review table td.barcode-cell,
+#desktop .wrap.show-finance table col:nth-child(2),
+#desktop .wrap.show-finance table th:nth-child(2),#desktop .wrap.show-finance table td:nth-child(2) {width:136px!important;min-width:136px!important;max-width:136px!important;padding-left:6px!important;padding-right:6px!important}
+#scanner .scan-flow-table{min-width:1420px!important}
+#scanner .scan-table-wrap{overflow-x:auto!important}
+#records .ledger-review .table-wrap{overflow-x:auto}
+#desktop .wrap.show-finance table{min-width:1540px!important}
+#desktop #r05-summary-panel table th{height:38px!important}
+#desktop #r05-summary-panel table td{height:46px!important}
