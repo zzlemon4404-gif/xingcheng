@@ -1117,3 +1117,6 @@ html{overflow-y:scroll!important}
 /* 03 时间列 90 不够显示「12-25 18:55」→ 加到 106；品类略收 96 */
 .shell #scanner .scan-table th:nth-child(5){width:96px!important}
 .shell #scanner .scan-table th:nth-child(14){width:106px!important}
+
+/* 03 状态列「陌生商品」被截成 陌生…→ 状态列 64→82 */
+.shell #scanner .scan-table th:nth-child(12){width:82px!important}
