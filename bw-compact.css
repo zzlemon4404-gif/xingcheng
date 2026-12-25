@@ -1000,3 +1000,8 @@ dialog .r05-modal-actions-row {
 .shell table td,.shell table th,.shell p,.shell span,.shell h1,.shell h2,.shell label{user-select:text!important;-webkit-user-select:text!important}
 /* 06 记录表头字号略小不截断 */
 #records table th{font-size:12px!important}
+
+/* 04 账面：新增「操作」列（修改按钮）并收拢列宽使总和进屏 */
+.shell #ledger .ledger-table th:nth-child(4){width:236px!important}
+.shell #ledger .ledger-table th:nth-child(5){width:104px!important}
+.shell #ledger .ledger-table th:nth-child(13){width:80px!important;min-width:80px!important}
