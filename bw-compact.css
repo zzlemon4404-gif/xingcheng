@@ -1050,3 +1050,9 @@ dialog .r05-modal-actions-row {
 }
 .table-barcode .barcode-num{display:block!important;text-align:center!important;overflow:hidden!important;text-overflow:ellipsis!important;font-size:11px!important;height:auto!important}
 .table-barcode .barcode-copy-icon{display:inline!important;position:absolute!important;right:0!important;top:2px!important;font-size:12px!important;line-height:16px!important}
+
+/* ===== 条码列加宽到 160 让 148 的白框放得下（不被裁掉），04 品名让出像素 ===== */
+#inventory #stock-grid th:nth-child(2){width:160px!important}
+.shell #scanner .scan-table th:nth-child(2){width:160px!important}
+.shell #ledger .ledger-table th:nth-child(2){width:160px!important}
+.shell #ledger .ledger-table th:nth-child(4){width:212px!important}
