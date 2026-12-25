@@ -1022,3 +1022,15 @@ dialog .r05-modal-actions-row {
 #ledger .ledger-review:has(table th:nth-child(6):last-child) th:nth-child(4),#ledger .ledger-review:has(table th:nth-child(6):last-child) th:nth-child(5){width:120px!important}
 #ledger .ledger-review:has(table th:nth-child(6):last-child) th:nth-child(6){width:auto!important}
 #ledger .ledger-review table td{white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;padding:4px 8px!important;height:32px!important}
+
+/* ===== 彻底去掉条码数字/条码框（figure + 按钮 全部无框无底色无圆角） ===== */
+.shell figure.table-barcode,figure.table-barcode,.shell .inline-barcode,.inline-barcode{
+  border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;padding:0!important;margin:0!important;
+}
+.shell .table-barcode .scan-code-copy,.shell .table-barcode button.scan-code-copy,.shell .scan-code-copy,
+.shell .inline-barcode .copy-code,.shell .copy-code{
+  all:unset!important;display:block!important;width:100%!important;text-align:center!important;
+  font:10px/1.2 Consolas,monospace!important;color:#111!important;cursor:pointer!important;
+  padding:0!important;margin:1px 0 0!important;height:auto!important;min-height:0!important;
+  border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;outline:none!important;
+}
