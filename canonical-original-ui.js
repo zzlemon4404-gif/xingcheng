@@ -19,6 +19,7 @@
     {id:'apparel',label:'服装墙'}, {id:'checkout',label:'收银台'}
   ];
   const viewForPage = {floor:'workbench',inventory:'inventory',scan:'scan',ledger:'ledger',reconciliation:'reconcile',records:'records'};
+  const ALL_PAGES = ['floor','inventory','scan','ledger','reconciliation','records','assistant','settings'];
   let revision = 0;
   let currentPage = 'floor';
   let models = {};
@@ -363,13 +364,13 @@ function barcodeFigure(code){
     }
   }
   function navTo(page) {
-    if (!viewForPage[page]) return;
+    if (!viewForPage[page] && page !== 'assistant' && page !== 'settings') return;
     if (currentPage === 'scan' && page !== 'scan') {
       const unsent = byId('barcode')?.value.trim();
       if (unsent && !window.confirm('条码尚未提交。离开扫码页并放弃这段输入吗？')) return;
     }
     currentPage = page;
-    for (const name of Object.keys(viewForPage)) {
+    for (const name of ALL_PAGES) {
       const section = byId(name);
       if (section) section.hidden = name !== page;
     }
@@ -1281,6 +1282,8 @@ function barcodeFigure(code){
     else if (currentPage === 'ledger') renderLedger();
     else if (currentPage === 'records') renderRecords();
     else if (currentPage === 'reconciliation') renderReconciliation();
+    else if (currentPage === 'assistant') { try { window.Assistant?.renderAssistant(); } catch {} }
+    else if (currentPage === 'settings') { try { window.Assistant?.renderSettings(); } catch {} }
     for (const button of document.querySelectorAll('header.bar nav.nav button[data-action]')) {
       if (button.dataset.action === currentPage) button.setAttribute('aria-current','page');
       else button.removeAttribute('aria-current');
@@ -1299,7 +1302,7 @@ function barcodeFigure(code){
     }
     currentPage = page;
     if (location.hash !== `#${page}`) history.pushState(null, '', `#${page}`);
-    for (const name of Object.keys(viewForPage)) byId(name).hidden = name !== page;
+    for (const name of ALL_PAGES) byId(name).hidden = name !== page;
     if (page === 'reconciliation') loadReconciliationFrame();
     try { models[page] = await read(viewForPage[page]); }
     catch (error) { feedback(`数据读取失败：${error.message}`, true); }
@@ -2349,6 +2352,7 @@ function barcodeFigure(code){
         if (action === 'inventory-movement-page') { const target = Number(button.dataset.id); if (Number.isSafeInteger(target) && target > 0) { inventoryMovementPage = target; renderInventory(); } return; }
     if (action === 'inventory-movement-reset') { inventoryMovementType = ''; inventoryMovementRound = ''; inventoryMovementFrom = ''; inventoryMovementTo = ''; inventoryMovementQuery = ''; inventoryMovementPage = 1; renderInventory(); return; }
     if (['floor','inventory','scan','ledger','records','reconciliation'].includes(action)) { event.preventDefault(); void navigateAndRefresh(action); return; }
+    if (action === 'assistant' || action === 'settings') { event.preventDefault(); navTo(action); return; }
     if (action === 'archive-new') { event.preventDefault(); void navigateAndRefresh('ledger'); feedback('新一轮由账簿预览并确认后创建。'); return; }
     if (action === 'sale-open') { event.preventDefault(); openSaleDialog(); return; }
     if (action === 'holds') { event.preventDefault(); void showHolds(); return; }
@@ -2707,6 +2711,7 @@ function barcodeFigure(code){
     renderScene();
     setupLedgerDrop();
     document.addEventListener('click', onClick);
+    try { window.Assistant?.start?.(); } catch {}
     document.addEventListener('dblclick', event => {
       if (event.target.closest('button,input,select')) return;
       const ledgerRow = event.target.closest('tr[data-ledger-product]');

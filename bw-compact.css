@@ -868,3 +868,22 @@ dialog .r05-modal-actions-row {
   color: #999999 !important;
   border-color: #d8d8d8 !important;
 }
+
+
+/* ==== 小助手 / 设置 ==== */
+#assistant .as-wrap, #settings .as-wrap { max-width: 720px; margin: 16px auto; padding: 0 16px; }
+.as-title { font-size: 20px; font-weight: 700; color: #111; padding: 8px 0 16px; }
+.as-card { background: #fff; border: 1px solid #d8d8d8; border-radius: 6px; padding: 16px; margin-bottom: 12px; }
+.as-card-h { font-size: 14px; font-weight: 700; color: #111; margin-bottom: 12px; }
+.as-row { display: flex; align-items: center; gap: 12px; font-size: 13px; color: #333; margin-bottom: 10px; }
+.as-row input { flex: 1; height: 32px; border: 1px solid #111; border-radius: 4px; padding: 0 8px; font-size: 13px; background: #fff; }
+.as-row button { height: 32px; padding: 0 16px; border: 1px solid #111; border-radius: 4px; background: #111; color: #fff; font-size: 13px; cursor: pointer; }
+.as-row button:hover { background: #333; }
+.as-note { font-size: 12px; color: #666; }
+.as-note-box { width: 100%; min-height: 160px; border: 1px solid #d8d8d8; border-radius: 4px; padding: 10px; font-size: 13px; font-family: inherit; resize: vertical; background: #fff; box-sizing: border-box; }
+.pixel-weather { margin: 4px 0; }
+.pw-main { display: flex; align-items: center; gap: 12px; }
+.pw-icon { font-size: 40px; filter: grayscale(1); line-height: 1; }
+.pw-temp { font-size: 28px; font-weight: 700; color: #111; font-variant-numeric: tabular-nums; }
+.pw-desc { font-size: 14px; color: #333; }
+.pw-rain { margin-top: 8px; font-size: 13px; color: #111; background: #f3f3f3; border: 1px solid #d8d8d8; border-radius: 4px; padding: 8px 10px; }
