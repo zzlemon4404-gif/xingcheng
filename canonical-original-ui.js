@@ -1557,6 +1557,7 @@ function barcodeFigure(code){
     }
     const barcodeRaw = String(byId('barcode')?.value || '').trim();
     if (!barcodeRaw) return feedback('条码不能为空。', true);
+    if (!/^\d+$/.test(barcodeRaw)) return feedback('条码只能是数字，请删除非数字内容后重试。', true);
     const qtyEl = byId('scan-quantity');
     const qty = Math.max(1, Math.floor(Number(qtyEl?.value || 1)) || 1);
     const result = await mutate('scanEntry', qty > 1 ? { barcodeRaw, quantity: qty } : { barcodeRaw }, '已记录。');
@@ -2724,6 +2725,13 @@ function barcodeFigure(code){
     });
     document.addEventListener('submit', onSubmit);
     document.addEventListener('change', onChange);
+    document.addEventListener('input', event => {
+      if (event.target && event.target.id === 'barcode') {
+        const v = String(event.target.value || '');
+        const digits = v.replace(/[^0-9]/g, '');
+        if (digits !== v) event.target.value = digits;
+      }
+    });
     document.addEventListener('input', event => {
       if (event.target.id !== 'scan-count-filter') return;
       const sel = byId('scan-count-form')?.querySelector('select[name="productId"]');
