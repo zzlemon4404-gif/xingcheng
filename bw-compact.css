@@ -1177,3 +1177,9 @@ html,body{margin:0!important;padding:0!important}
 
 /* 各页顶部只有一个大标题的「鸡肋头」直接隐藏（实际库存/账面库存/盘点记录），省掉半屏空白 */
 .shell .stock-screen-head,.shell .ledger-head.screen-head,.shell #records .screen-head{display:none!important}
+
+/* 还有一份 UI(canonical-ui.js) 直接渲染 <h1>账面库存</h1> 和说明段 → 一起隐藏，并把内容顶上去 */
+.shell #ledger>h1,.shell #inventory>h1,.shell #records>h1,.shell #workbench>h1,
+.shell .canonical-stock-heading,.shell #ledger>p,.shell #inventory>p,.shell #records>p,.shell #workbench>p{display:none!important}
+.shell #ledger,.shell #inventory,.shell #records,.shell #workbench{padding-top:0!important;margin-top:0!important}
+.shell #ledger>*:first-child,.shell #inventory>*:first-child,.shell #records>*:first-child,.shell #workbench>*:first-child{margin-top:0!important;padding-top:0!important}
