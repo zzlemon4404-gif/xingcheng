@@ -1110,3 +1110,6 @@ html{overflow-y:scroll!important}
 /* 复制图标必须和数字同行显示：barcode-num 之前被设成 block 导致图标掉到下一行被裁掉 */
 .table-barcode .barcode-num{display:inline!important;text-align:center!important;height:auto!important;overflow:visible!important}
 .table-barcode .barcode-copy-icon{display:inline!important;font-size:11px!important;opacity:.7!important;margin-left:3px!important}
+
+/* 复制图标被旧规则定位成 position:absolute;right:0 跑到页面右上角去了（x=1356,y=86）→ 改回 static 跟着数字走 */
+.shell .table-barcode .barcode-copy-icon,.table-barcode .barcode-copy-icon{position:static!important;display:inline!important;top:auto!important;right:auto!important;left:auto!important;bottom:auto!important;font-size:11px!important;opacity:.7!important;margin-left:3px!important;vertical-align:baseline!important;width:auto!important;height:auto!important}
