@@ -1097,3 +1097,9 @@ dialog .r05-modal-actions-row {
 .table-barcode .scan-code-copy:hover .barcode-copy-icon,.table-barcode .scan-code-copy:hover .barcode-num{opacity:1!important;text-decoration:underline!important;color:#000!important}
 .table-barcode .scan-code-copy:hover .barcode-copy-icon{opacity:1!important}
 .table-barcode .scan-code-copy{transition:color .12s ease}
+
+/* 点二级分类时整页突然变宽：分类行不换行撑破了容器 → 允许换行并禁止页面横向溢出 */
+.shell{overflow-x:hidden!important;max-width:100vw!important}
+.shell .cat-row,.shell .cat-buttons{flex-wrap:wrap!important;max-width:100%!important;min-width:0!important;overflow:hidden!important}
+.shell .cat-btn{flex:0 0 auto!important}
+.shell .filter-bar,.shell .table-wrap{max-width:100%!important;box-sizing:border-box!important}
