@@ -1,0 +1,828 @@
+/* ==========================================================================
+   拾数盘点 · 黑白紧凑台账风统一样式表（bw-compact.css）
+   唯一最终覆盖层：收口 app.css / desktop-ui.css / unify.css / reconcile-05.css 冲突
+   ========================================================================== */
+
+:root {
+  --bw-ink: #111111;
+  --bw-surface: #ffffff;
+  --bw-bg: #f3f3f3;
+  --bw-line: #d8d8d8;
+  --bw-muted: #666666;
+  --bw-danger: #b42318;
+  --bw-success: #1a7f37;
+  --bw-radius: 6px;
+  --bw-sp-1: 8px;
+  --bw-sp-2: 12px;
+  --bw-sp-3: 16px;
+  --bw-sp-4: 24px;
+}
+
+/* 1. 基础表面与字体（零阴影、零渐变、强制等宽数字） */
+html, body {
+  background: var(--bw-bg) !important;
+  color: var(--bw-ink) !important;
+  font-family: "Microsoft YaHei", "PingFang SC", system-ui, -apple-system, sans-serif !important;
+  font-size: 13px !important;
+  line-height: 1.4 !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+.shell,
+#desktop main {
+  background: var(--bw-surface) !important;
+  padding: 16px 24px 24px !important;
+  max-width: none !important;
+  box-sizing: border-box !important;
+}
+
+html.embedded-reconciliation #desktop main {
+  padding: 12px 24px 16px !important;
+}
+
+/* 去掉全局杂散阴影与渐变（01 卖场工作台 #floor 不受影响） */
+#inventory *, #scan *, #ledger *, #records *, #desktop * {
+  box-shadow: none !important;
+}
+
+/* 2. 顶部导航与标题行 */
+header.bar {
+  background: var(--bw-ink) !important;
+  background-image: none !important;
+  border-bottom: 1px solid var(--bw-ink) !important;
+  box-shadow: none !important;
+}
+
+.screen-head,
+.stock-screen-head,
+.ledger-head,
+#scan .scan-taskbar {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: var(--bw-sp-2) !important;
+  min-height: 40px !important;
+  height: auto !important;
+  padding: 0 0 var(--bw-sp-2) 0 !important;
+  margin: 0 0 var(--bw-sp-2) 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--bw-line) !important;
+  border-radius: 0 !important;
+}
+
+.screen-head h1,
+.stock-screen-head h1,
+.ledger-head h1,
+#scan .scan-taskbar strong {
+  font-size: 18px !important;
+  font-weight: 700 !important;
+  line-height: 1.3 !important;
+  color: var(--bw-ink) !important;
+  margin: 0 !important;
+}
+
+#inventory h2, #scan h2, #ledger h2, #records h2, #desktop h2, dialog h2 {
+  font-size: 15px !important;
+  font-weight: 700 !important;
+  color: var(--bw-ink) !important;
+  margin: 0 0 var(--bw-sp-1) 0 !important;
+}
+
+.muted, small, .meta, .row-stats, #caption {
+  color: var(--bw-muted) !important;
+  font-size: 12px !important;
+}
+
+/* 3. 按钮 / 输入框 / 下拉 / 搜索（统一高 32px、圆角 6px、白底黑边或黑底白字） */
+#inventory button, #scan button, #ledger button, #records button, #desktop button, dialog button {
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 0 12px !important;
+  font-size: 13px !important;
+  line-height: 1 !important;
+  border-radius: var(--bw-radius) !important;
+  border: 1px solid var(--bw-ink) !important;
+  background: var(--bw-surface) !important;
+  color: var(--bw-ink) !important;
+  cursor: pointer;
+  white-space: nowrap !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+#inventory button:hover:not(:disabled),
+#scan button:hover:not(:disabled),
+#ledger button:hover:not(:disabled),
+#records button:hover:not(:disabled),
+#desktop button:hover:not(:disabled),
+dialog button:hover:not(:disabled) {
+  background: var(--bw-bg) !important;
+}
+
+#inventory button.primary, #scan button.primary, #ledger button.primary, #records button.primary,
+#desktop button.primary, #desktop button.end, dialog button.primary,
+.page-search button[type="submit"],
+.nav button[aria-current="page"] {
+  background: var(--bw-ink) !important;
+  color: var(--bw-surface) !important;
+  border-color: var(--bw-ink) !important;
+}
+
+#inventory button.primary:hover:not(:disabled),
+#scan button.primary:hover:not(:disabled),
+#ledger button.primary:hover:not(:disabled),
+#records button.primary:hover:not(:disabled),
+#desktop button.primary:hover:not(:disabled),
+#desktop button.end:hover:not(:disabled),
+dialog button.primary:hover:not(:disabled),
+.page-search button[type="submit"]:hover:not(:disabled) {
+  background: #333333 !important;
+  border-color: #333333 !important;
+}
+
+#inventory button:disabled, #scan button:disabled, #ledger button:disabled, #records button:disabled,
+#desktop button:disabled, dialog button:disabled {
+  background: var(--bw-bg) !important;
+  color: var(--bw-muted) !important;
+  border-color: var(--bw-line) !important;
+  cursor: not-allowed !important;
+  opacity: 1 !important;
+}
+
+#inventory input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+#scan input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+#ledger input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+#records input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+#desktop input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+dialog input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+#inventory select, #scan select, #ledger select, #records select, #desktop select, dialog select {
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 0 10px !important;
+  font-size: 13px !important;
+  background: var(--bw-surface) !important;
+  color: var(--bw-ink) !important;
+  border: 1px solid var(--bw-ink) !important;
+  border-radius: var(--bw-radius) !important;
+  box-sizing: border-box !important;
+}
+
+/* 03 扫码主条码输入框保持醒目但不突兀 */
+#scan .scanner .scan-main-input {
+  height: 36px !important;
+  min-height: 36px !important;
+  font-size: 15px !important;
+  border: 2px solid var(--bw-ink) !important;
+  padding: 0 12px !important;
+}
+#scan .scan-main-btn {
+  height: 36px !important;
+  min-height: 36px !important;
+  padding: 0 18px !important;
+}
+#scan .scan-qty-input {
+  width: 68px !important;
+  height: 36px !important;
+  min-height: 36px !important;
+  text-align: center !important;
+  font-size: 14px !important;
+  padding: 0 6px !important;
+}
+
+/* 4. 搜索行 / 标签页 / 分类筛选 chips & ＋/× */
+.filter-bar,
+.stock-filter-bar,
+.ledger-toolbar,
+.records-filters,
+.tab-row,
+.cat-row,
+#desktop .filter-bar,
+#desktop .tab-row,
+#desktop .r05-cat-rows .category-filters {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: var(--bw-sp-1) !important;
+  min-height: 36px !important;
+  padding: 0 !important;
+  margin: 0 0 var(--bw-sp-2) 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+}
+
+.page-search {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: var(--bw-sp-1) !important;
+  margin: 0 !important;
+}
+
+.page-search input[type="search"] {
+  width: 240px !important;
+}
+
+.tab-row button,
+.ledger-tabs button,
+#desktop .tab-row .filters button {
+  height: 30px !important;
+  min-height: 30px !important;
+  padding: 0 12px !important;
+  font-size: 13px !important;
+  border: 1px solid var(--bw-ink) !important;
+  background: var(--bw-surface) !important;
+  color: var(--bw-ink) !important;
+  border-radius: var(--bw-radius) !important;
+}
+
+.tab-row button[aria-selected="true"],
+.tab-row button[aria-pressed="true"],
+.ledger-tabs button[aria-pressed="true"],
+#desktop .tab-row .filters button.active,
+#desktop .tab-row .filters button[aria-pressed="true"] {
+  background: var(--bw-ink) !important;
+  color: var(--bw-surface) !important;
+  border-color: var(--bw-ink) !important;
+  border-bottom: 1px solid var(--bw-ink) !important;
+}
+
+/* 分类筛选 chips：高 30px，白底黑字细黑边，选中反转，＋/× 统一 */
+.cat-row .cat-label,
+#desktop .r05-cat-rows .cat-label {
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  color: var(--bw-muted) !important;
+  min-width: 32px;
+  margin-right: 2px;
+}
+
+.cat-row .cat-btn,
+#desktop .r05-cat-rows .category-filters button {
+  height: 30px !important;
+  min-height: 30px !important;
+  padding: 0 10px !important;
+  font-size: 12px !important;
+  border: 1px solid var(--bw-ink) !important;
+  background: var(--bw-surface) !important;
+  color: var(--bw-ink) !important;
+  border-radius: var(--bw-radius) !important;
+}
+
+.cat-row .cat-btn[aria-pressed="true"],
+.cat-row .cat-btn.active,
+#desktop .r05-cat-rows .category-filters button.active {
+  background: var(--bw-ink) !important;
+  color: var(--bw-surface) !important;
+  border-color: var(--bw-ink) !important;
+}
+
+.cat-row .cat-btn b,
+.cat-row .cat-btn span {
+  font-size: 11px !important;
+  font-weight: 400 !important;
+  opacity: 0.78 !important;
+  margin-left: 3px;
+}
+
+.cat-chip {
+  display: inline-flex !important;
+  align-items: center !important;
+}
+.cat-chip .cat-btn {
+  border-top-right-radius: 0 !important;
+  border-bottom-right-radius: 0 !important;
+}
+.cat-chip .cat-x {
+  height: 30px !important;
+  min-height: 30px !important;
+  width: 24px !important;
+  padding: 0 !important;
+  border: 1px solid var(--bw-ink) !important;
+  border-left: 0 !important;
+  border-radius: 0 var(--bw-radius) var(--bw-radius) 0 !important;
+  background: var(--bw-surface) !important;
+  color: var(--bw-muted) !important;
+  font-size: 13px !important;
+}
+.cat-chip .cat-x:hover {
+  color: var(--bw-danger) !important;
+  background: var(--bw-bg) !important;
+}
+.cat-row .cat-plus {
+  height: 30px !important;
+  min-height: 30px !important;
+  width: 30px !important;
+  padding: 0 !important;
+  font-size: 15px !important;
+  font-weight: 700 !important;
+}
+.cat-manage-inline {
+  display: none !important;
+}
+
+/* 5. 数据表格统一样式（核心：表头 36px 黑底白字、行高 42px、四类对齐铁律、无横向滚动条） */
+.table-wrap,
+.stock-table,
+#scan .scan-table-wrap,
+#desktop .wrap {
+  width: 100% !important;
+  max-width: 100% !important;
+  overflow-x: hidden !important;
+  border: 1px solid var(--bw-line) !important;
+  border-radius: var(--bw-radius) !important;
+  background: var(--bw-surface) !important;
+  margin: 0 !important;
+}
+
+.table-wrap > table,
+.stock-table > table,
+#scan .scan-table,
+#desktop .wrap > table {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  border-collapse: collapse !important;
+  table-layout: fixed !important;
+  background: var(--bw-surface) !important;
+}
+
+/* 表头统一：36px 高、黑底白字 13px、单行不换行、默认左对齐 */
+.shell table thead th,
+#desktop .wrap thead th {
+  height: 36px !important;
+  min-height: 36px !important;
+  padding: 6px 10px !important;
+  background: var(--bw-ink) !important;
+  color: var(--bw-surface) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  line-height: 1.2 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  vertical-align: middle !important;
+  text-align: left !important;
+  border-bottom: 1px solid var(--bw-ink) !important;
+  border-right: 1px solid #2b2b2b !important;
+}
+.shell table thead th:last-child,
+#desktop .wrap thead th:last-child {
+  border-right: 0 !important;
+}
+
+/* 数据单元格统一：42px 行高、6px 10px 内边距、13px 正文、1px 细灰线、默认左对齐 */
+.shell table tbody td,
+#desktop .wrap tbody td {
+  height: 42px !important;
+  min-height: 42px !important;
+  padding: 6px 10px !important;
+  font-size: 13px !important;
+  font-weight: 400 !important;
+  line-height: 1.35 !important;
+  color: var(--bw-ink) !important;
+  vertical-align: middle !important;
+  text-align: left !important;
+  border-bottom: 1px solid var(--bw-line) !important;
+  overflow-wrap: break-word !important;
+  word-break: break-word !important;
+}
+
+.shell table tbody tr:hover td,
+#desktop .wrap tbody tr:hover td {
+  background: var(--bw-bg) !important;
+}
+
+/* 四类对齐铁律：表头 th 与数据 td 严格同向 */
+.shell table th.num,
+.shell table td.num,
+#desktop .wrap th.r05-num,
+#desktop .wrap td.r05-num {
+  text-align: right !important;
+  font-variant-numeric: tabular-nums !important;
+  white-space: nowrap !important;
+  overflow-wrap: normal !important;
+  word-break: normal !important;
+}
+
+.shell table th.col-center,
+.shell table td.col-center,
+.shell table th.stock-check,
+.shell table td.stock-check,
+#desktop .wrap th.r05-center,
+#desktop .wrap td.r05-center {
+  text-align: center !important;
+  white-space: nowrap !important;
+}
+
+/* 负数暗红、成功暗绿 */
+.neg, .loss, .r05-neg {
+  color: var(--bw-danger) !important;
+  font-weight: 600 !important;
+}
+.pos, .r05-pos {
+  color: var(--bw-ink) !important;
+}
+.scan-latest td {
+  background: #edf7f0 !important;
+  transition: background 0.8s ease;
+}
+.scan-deleted td {
+  opacity: 0.48 !important;
+  text-decoration: line-through;
+}
+
+/* 表格内小操作按钮（高 26px，不撑破 42px 行高） */
+.shell table tbody td button,
+#desktop .wrap tbody td button:not(.r05-link):not(.r05-code-btn) {
+  height: 26px !important;
+  min-height: 26px !important;
+  padding: 0 8px !important;
+  font-size: 12px !important;
+  border-radius: 4px !important;
+}
+#desktop .wrap tbody td button.r05-link {
+  height: auto !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--bw-ink) !important;
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+  text-align: left !important;
+  white-space: normal !important;
+  justify-content: flex-start !important;
+}
+#desktop .wrap tbody td button.r05-link:hover {
+  text-decoration: underline !important;
+  background: transparent !important;
+}
+
+/* 品类双行展示（上一级、下小字二级） */
+.cat-dual {
+  display: block;
+  line-height: 1.25;
+}
+.cat-dual .cat-l1 {
+  display: block;
+  font-size: 12.5px;
+  color: var(--bw-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cat-dual .cat-l2 {
+  display: block;
+  font-size: 11px;
+  color: var(--bw-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 6. 条码列唯一规范（彻底终结 5 处打架：列 136px，图 112×26，数字 11px 单行） */
+.table-barcode {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 116px !important;
+  max-width: 116px !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  overflow: hidden !important;
+}
+.table-barcode svg,
+.table-barcode .scan-barcode-svg {
+  display: block !important;
+  width: 112px !important;
+  max-width: 112px !important;
+  height: 26px !important;
+  min-height: 26px !important;
+  background: var(--bw-surface) !important;
+  cursor: zoom-in !important;
+}
+.table-barcode .scan-code-copy {
+  height: auto !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  margin-top: 2px !important;
+  border: 0 !important;
+  background: transparent !important;
+}
+.table-barcode .barcode-num {
+  font-family: Consolas, monospace !important;
+  font-size: 11px !important;
+  line-height: 1.15 !important;
+  letter-spacing: 0 !important;
+  color: var(--bw-ink) !important;
+  white-space: nowrap !important;
+}
+
+/* 05 紧凑条码号按钮（点击放大看条码图） */
+#desktop .wrap tbody td button.r05-code-btn {
+  height: auto !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--bw-ink) !important;
+  font-family: Consolas, monospace !important;
+  font-size: 11.5px !important;
+  white-space: nowrap !important;
+  cursor: zoom-in !important;
+  text-align: left !important;
+}
+#desktop .wrap tbody td button.r05-code-btn:hover {
+  text-decoration: underline !important;
+}
+
+/* 7. 五页同义列等宽精确分配（1426×858 下无横向滚动条、无挤压、品名列吃剩余弹性宽） */
+
+/* 02 实际库存（13 列） */
+#inventory #stock-grid th:nth-child(1)  { width: 44px !important; }
+#inventory #stock-grid th:nth-child(2)  { width: 136px !important; }
+#inventory #stock-grid th:nth-child(3)  { width: 84px !important; }
+#inventory #stock-grid th:nth-child(4)  { width: auto !important; }
+#inventory #stock-grid th:nth-child(5)  { width: 108px !important; }
+#inventory #stock-grid th:nth-child(6)  { width: 64px !important; }
+#inventory #stock-grid th:nth-child(7)  { width: 54px !important; }
+#inventory #stock-grid th:nth-child(8)  { width: 76px !important; }
+#inventory #stock-grid th:nth-child(9)  { width: 74px !important; }
+#inventory #stock-grid th:nth-child(10) { width: 74px !important; }
+#inventory #stock-grid th:nth-child(11) { width: 74px !important; }
+#inventory #stock-grid th:nth-child(12) { width: 90px !important; }
+#inventory #stock-grid th:nth-child(13) { width: 108px !important; }
+
+/* 03 扫码录入（15 列）：解决截图 4 个数量列挤成一团与进货价/状态粘连 */
+#scanner .scan-table th,
+#scanner .scan-table td {
+  padding: 6px 8px !important;
+}
+#scanner .scan-table th:nth-child(1)  { width: 44px !important; }
+#scanner .scan-table th:nth-child(2)  { width: 136px !important; }
+#scanner .scan-table th:nth-child(3)  { width: 76px !important; }
+#scanner .scan-table th:nth-child(4)  { width: auto !important; }
+#scanner .scan-table th:nth-child(5)  { width: 98px !important; }
+#scanner .scan-table th:nth-child(6)  { width: 72px !important; }
+#scanner .scan-table th:nth-child(7)  { width: 72px !important; }
+#scanner .scan-table th:nth-child(8)  { width: 72px !important; }
+#scanner .scan-table th:nth-child(9)  { width: 72px !important; }
+#scanner .scan-table th:nth-child(10) { width: 72px !important; }
+#scanner .scan-table th:nth-child(11) { width: 72px !important; }
+#scanner .scan-table th:nth-child(12) { width: 72px !important; }
+#scanner .scan-table th:nth-child(13) { width: 92px !important; }
+#scanner .scan-table th:nth-child(14) { width: 82px !important; }
+#scanner .scan-table th:nth-child(15) { width: 96px !important; }
+
+/* 04 账面库存（12 列） */
+#ledger .ledger-table th:nth-child(1)  { width: 44px !important; }
+#ledger .ledger-table th:nth-child(2)  { width: 136px !important; }
+#ledger .ledger-table th:nth-child(3)  { width: 84px !important; }
+#ledger .ledger-table th:nth-child(4)  { width: auto !important; }
+#ledger .ledger-table th:nth-child(5)  { width: 112px !important; }
+#ledger .ledger-table th:nth-child(6)  { width: 64px !important; }
+#ledger .ledger-table th:nth-child(7)  { width: 54px !important; }
+#ledger .ledger-table th:nth-child(8)  { width: 78px !important; }
+#ledger .ledger-table th:nth-child(9)  { width: 76px !important; }
+#ledger .ledger-table th:nth-child(10) { width: 76px !important; }
+#ledger .ledger-table th:nth-child(11) { width: 76px !important; }
+#ledger .ledger-table th:nth-child(12) { width: 116px !important; }
+
+/* 05 差异对账（17 列极密台账，内边距 6px 6px，表头与数据严格同向） */
+#desktop .wrap.show-finance table th {
+  padding: 6px 6px !important;
+  font-size: 12px !important;
+}
+#desktop .wrap.show-finance table td {
+  padding: 6px 6px !important;
+  font-size: 12px !important;
+  height: 40px !important;
+  min-height: 40px !important;
+}
+#desktop .wrap.show-finance table col:nth-child(1)  { width: 38px !important; }
+#desktop .wrap.show-finance table col:nth-child(2)  { width: 104px !important; }
+#desktop .wrap.show-finance table col:nth-child(3)  { width: 70px !important; }
+#desktop .wrap.show-finance table col:nth-child(4)  { width: auto !important; }
+#desktop .wrap.show-finance table col:nth-child(5)  { width: 88px !important; }
+#desktop .wrap.show-finance table col:nth-child(6)  { width: 60px !important; }
+#desktop .wrap.show-finance table col:nth-child(7)  { width: 60px !important; }
+#desktop .wrap.show-finance table col:nth-child(8)  { width: 54px !important; }
+#desktop .wrap.show-finance table col:nth-child(9)  { width: 64px !important; }
+#desktop .wrap.show-finance table col:nth-child(10) { width: 74px !important; }
+#desktop .wrap.show-finance table col:nth-child(11) { width: 64px !important; }
+#desktop .wrap.show-finance table col:nth-child(12) { width: 74px !important; }
+#desktop .wrap.show-finance table col:nth-child(13) { width: 66px !important; }
+#desktop .wrap.show-finance table col:nth-child(14) { width: 108px !important; }
+#desktop .wrap.show-finance table col:nth-child(15) { width: 84px !important; }
+#desktop .wrap.show-finance table col:nth-child(16) { width: 92px !important; }
+#desktop .wrap.show-finance table col:nth-child(17) { width: 50px !important; }
+
+#desktop .wrap.show-finance table td select.r05-mark-select,
+#desktop .wrap.show-finance table td input.r05-note-input {
+  height: 26px !important;
+  min-height: 26px !important;
+  padding: 0 6px !important;
+  font-size: 12px !important;
+  width: 100% !important;
+  border: 1px solid var(--bw-line) !important;
+  border-radius: 4px !important;
+}
+#desktop .wrap.show-finance table td select.r05-mark-select:focus,
+#desktop .wrap.show-finance table td input.r05-note-input:focus {
+  border-color: var(--bw-ink) !important;
+}
+
+#desktop .r05-check {
+  width: 26px !important;
+  height: 26px !important;
+  min-height: 26px !important;
+  padding: 0 !important;
+  border: 1px solid var(--bw-ink) !important;
+  border-radius: 4px !important;
+}
+#desktop .r05-check.is-on {
+  background: var(--bw-success) !important;
+  border-color: var(--bw-success) !important;
+  color: var(--bw-surface) !important;
+}
+
+/* 06 盘点记录（11 列） */
+#records .records-11col th:nth-child(1)  { width: auto !important; }
+#records .records-11col th:nth-child(2)  { width: 100px !important; }
+#records .records-11col th:nth-child(3)  { width: 68px !important; }
+#records .records-11col th:nth-child(4)  { width: 72px !important; }
+#records .records-11col th:nth-child(5)  { width: 78px !important; }
+#records .records-11col th:nth-child(6)  { width: 78px !important; }
+#records .records-11col th:nth-child(7)  { width: 78px !important; }
+#records .records-11col th:nth-child(8)  { width: 70px !important; }
+#records .records-11col th:nth-child(9)  { width: 112px !important; }
+#records .records-11col th:nth-child(10) { width: 112px !important; }
+#records .records-11col th:nth-child(11) { width: 204px !important; }
+
+/* 8. 分页条（统一白底细黑边、32px 高） */
+.stock-pager,
+.ledger-pager,
+.scan-pager,
+#r05-pager {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  flex-wrap: wrap !important;
+  gap: var(--bw-sp-1) !important;
+  padding: var(--bw-sp-2) 0 0 0 !important;
+  margin: 0 !important;
+  font-size: 12px !important;
+  color: var(--bw-muted) !important;
+}
+.stock-pagination {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+.stock-pager button[aria-current="page"] {
+  background: var(--bw-ink) !important;
+  color: var(--bw-surface) !important;
+  border-color: var(--bw-ink) !important;
+}
+
+/* 9. 卡片、空态、弹窗（560px 白底黑边圆角 6px 零阴影）与 Toast */
+.ledger-review,
+.inventory-summary,
+.empty-guide-card {
+  background: var(--bw-surface) !important;
+  border: 1px solid var(--bw-line) !important;
+  border-radius: var(--bw-radius) !important;
+  padding: var(--bw-sp-2) var(--bw-sp-3) !important;
+  margin: 0 0 var(--bw-sp-2) 0 !important;
+}
+
+.empty-guide-card {
+  text-align: center !important;
+  padding: var(--bw-sp-4) !important;
+}
+
+dialog {
+  width: 560px !important;
+  max-width: 92vw !important;
+  max-height: 86vh !important;
+  padding: var(--bw-sp-3) !important;
+  background: var(--bw-surface) !important;
+  color: var(--bw-ink) !important;
+  border: 1px solid var(--bw-ink) !important;
+  border-radius: var(--bw-radius) !important;
+  box-shadow: none !important;
+}
+dialog::backdrop {
+  background: rgba(0, 0, 0, 0.45) !important;
+}
+dialog .dialog-head,
+dialog .r05-modal-head {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: var(--bw-sp-2) !important;
+  padding-bottom: var(--bw-sp-2) !important;
+  margin-bottom: var(--bw-sp-2) !important;
+  border-bottom: 1px solid var(--bw-line) !important;
+}
+dialog .actions,
+dialog .r05-modal-actions-row {
+  display: flex !important;
+  justify-content: flex-end !important;
+  gap: var(--bw-sp-1) !important;
+  margin-top: var(--bw-sp-3) !important;
+}
+
+#feedback,
+.feedback {
+  background: var(--bw-surface) !important;
+  color: var(--bw-ink) !important;
+  border: 1px solid var(--bw-ink) !important;
+  border-radius: var(--bw-radius) !important;
+  padding: 8px 14px !important;
+  font-size: 13px !important;
+  box-shadow: none !important;
+}
+#feedback.warn,
+.feedback.warn {
+  border-color: var(--bw-danger) !important;
+  color: var(--bw-danger) !important;
+}
+
+/* 隐藏已废除的旧入口与上游开发说明 */
+#reconcile-permission-btn,
+#r05-upstream,
+#void,
+.ledger-auth,
+.inventory-auth-chip {
+  display: none !important;
+}
+
+/* 05 条码放大弹层（白底黑边、无阴影） */
+#pop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.45);
+}
+#pop[hidden] {
+  display: none !important;
+}
+#pop .barcode-zoom-card {
+  position: relative;
+  width: 480px;
+  max-width: 92vw;
+  padding: 20px 24px 16px;
+  background: var(--bw-surface);
+  border: 1px solid var(--bw-ink);
+  border-radius: var(--bw-radius);
+  box-shadow: none;
+  text-align: center;
+}
+#pop .barcode-zoom-card .r05-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 26px;
+  height: 26px;
+  min-height: 26px;
+  padding: 0;
+  font-size: 15px;
+  border: 1px solid var(--bw-line);
+  border-radius: 4px;
+}
+#pop .barcode-zoom-body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 64px;
+  margin: 8px 0 4px;
+}
+#pop .barcode-zoom-body svg {
+  width: 300px;
+  height: 68px;
+  background: var(--bw-surface);
+}
+#pop .barcode-zoom-text {
+  font-family: Consolas, monospace;
+  font-size: 16px;
+  word-break: break-all;
+  color: var(--bw-ink);
+}
+#pop .barcode-zoom-num {
+  font-family: Consolas, monospace;
+  font-size: 12px;
+  color: var(--bw-muted);
+}
+#pop .r05-modal-actions {
+  margin-top: 12px;
+}

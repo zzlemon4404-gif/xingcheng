@@ -73,14 +73,7 @@ window.CANONICAL_UI_MODE = true;
       document.head.append(link);
     }
     const filterBar = $('.filter-bar');
-    if (filterBar && !$('#reconcile-permission-btn')) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.id = 'reconcile-permission-btn';
-      btn.textContent = '仅查看（点击解锁）';
-      btn.style.display = 'none';
-      filterBar.append(btn);
-    }
+    // 密码解锁入口已按整改清单废除；编辑能力由本轮阶段只读状态控制
     const searchInput = $('#recon-search');
     if (searchInput) {
       searchInput.addEventListener('input', () => { query = searchInput.value.trim(); render(); });
@@ -116,8 +109,8 @@ window.CANONICAL_UI_MODE = true;
           <button type="button" id="r05-batch-review">核对全部（当前显示）</button>
           <button type="button" id="r05-review-all">全部核对（本轮全部）</button>
           <button type="button" id="r05-batch-revoke">撤销核对（当前显示）</button>
-          <button type="button" id="r05-edit-selected">授权修正商品 / 账面 / 价格 / 实盘</button>
-        </div><span id="r05-stage-label"></span><div id="r05-upstream"></div>`;
+          <button type="button" id="r05-edit-selected">修改商品 / 账面 / 价格 / 实盘</button>
+        </div><span id="r05-stage-label"></span>`;
       wrap.parentNode.insertBefore(toolbar, wrap);
       const fb = document.createElement('p');
       fb.id = 'feedback';
@@ -153,7 +146,7 @@ window.CANONICAL_UI_MODE = true;
     const historyBtn = $('#history'); if (historyBtn) historyBtn.textContent = '盘点记录（06）';
     const scanBtn = $('#scan'); if (scanBtn) scanBtn.textContent = '扫码录入（03）';
     const importBtn = $('#importGo'); if (importBtn) importBtn.textContent = '账面库存 / 导入（04）';
-    $('#sourceLabel').textContent = 'SQLite canonical';
+    /* sourceLabel 已随残留清理移除 */
 
     // 内嵌模式下表内导航链接交给主页面切页，不在 iframe 内套娃加载 index.html。
     document.addEventListener('click', event => {
@@ -236,7 +229,7 @@ window.CANONICAL_UI_MODE = true;
       model = nextModel;
       if (Number.isSafeInteger(nextRevision)) revision = nextRevision;
       render();
-      if (!silentSuccess) feedback('已保存并从 SQLite 重新读取。');
+      if (!silentSuccess) feedback('已保存并重新读取。');
       return response;
     } catch (error) {
       feedback(error.message || '操作失败。', true);
@@ -323,10 +316,10 @@ window.CANONICAL_UI_MODE = true;
         : `<input type="text" class="r05-note-input" data-note-id="${esc(row.productId)}" value="${esc(row.note || '')}" data-original-note="${esc(row.note || '')}" maxlength="2000" placeholder="备注" aria-label="备注" ${readOnly ? 'disabled' : ''}>`;
       const nameCell = row.isUnresolvedStranger
         ? `<span>${esc(row.productName)}</span>`
-        : `<button type="button" class="r05-link" data-act="edit-row" data-id="${esc(row.productId)}" title="点击打开授权修正">${esc(row.productName)}</button>`;
+        : `<button type="button" class="r05-link" data-act="edit-row" data-id="${esc(row.productId)}" title="点击打开修改窗口">${esc(row.productName)}</button>`;
       return `<tr class="${row.isReviewed ? 'r05-row-done' : ''}" data-pid="${esc(row.productId)}">
         <td>${offset + index + 1}</td>
-        <td class="r05-code">${esc(row.barcode || '—')}</td>
+        <td class="r05-code">${row.barcode ? `<button type="button" class="r05-code-btn" data-act="zoom-barcode" data-code="${esc(row.barcode)}" title="点击放大条码">${esc(row.barcode)}</button>` : '—'}</td>
         <td>${esc(row.skuCode || '—')}</td>
         <td>${nameCell}</td>
         <td class="r05-cat"><span>${esc(row.categoryLevel1 || '未分类')}</span>${row.categoryLevel2 ? `<small>${esc(row.categoryLevel2)}</small>` : ''}</td>
@@ -401,10 +394,10 @@ window.CANONICAL_UI_MODE = true;
     <div class="r05-sum-subtitle">盘盈、盘亏与净差异（单位：件）</div>
     <table class="r05-sum-table"><thead><tr><th>口径</th><th>SKU 数</th><th>差异件数</th><th>差异金额（零售）</th><th>差异成本（进货）</th></tr></thead><tbody>
       <tr><td>盘盈合计（多货）</td><td class="r05-sum-num">${s.gain.skuCount}</td><td class="r05-sum-num">+${esc(fmtQtyMilli(s.gain.diffMilli))}</td><td class="r05-sum-num">${moneyCell(s.gain.retail.cents, s.gain.retail.pendingCount)}</td><td class="r05-sum-num">${moneyCell(s.gain.cost.cents, s.gain.cost.pendingCount)}</td></tr>
-      <tr><td>盘亏合计（已确认少货，含已确认无货漏扫）</td><td class="r05-sum-num">${s.loss.skuCount}</td><td class="r05-sum-num">${esc(fmtQtyMilli(s.loss.diffMilli))}</td><td class="r05-sum-num">${moneyCell(s.loss.retail.cents, s.loss.retail.pendingCount)}</td><td class="r05-sum-num">${moneyCell(s.loss.cost.cents, s.loss.cost.pendingCount)}</td></tr>
+      <tr><td>盘亏合计（已确认少货，含已确认无货实盘未扫）</td><td class="r05-sum-num">${s.loss.skuCount}</td><td class="r05-sum-num">${esc(fmtQtyMilli(s.loss.diffMilli))}</td><td class="r05-sum-num">${moneyCell(s.loss.retail.cents, s.loss.retail.pendingCount)}</td><td class="r05-sum-num">${moneyCell(s.loss.cost.cents, s.loss.cost.pendingCount)}</td></tr>
       <tr class="r05-total-row"><td>净差异（盘盈 + 盘亏）</td><td class="r05-sum-num">${s.total.skuCount}</td><td class="r05-sum-num">${esc(fmtQtyMilli(s.total.diffMilli))}</td><td class="r05-sum-num">${moneyCell(s.total.retail.cents, s.total.retail.pendingCount)}</td><td class="r05-sum-num">${moneyCell(s.total.cost.cents, s.total.cost.pendingCount)}</td></tr>
     </tbody></table>
-    <p class="r05-sum-note">未确认漏扫单列：${s.missing.length} 个 SKU，涉及账面 ${esc(fmtQtyMilli(missingBookUnits))} 件（未核实无货，未计入上方实盘与确认亏损）。<br>
+    <p class="r05-sum-note">未确认实盘未扫单列：${s.missing.length} 个 SKU，涉及账面 ${esc(fmtQtyMilli(missingBookUnits))} 件（未核实无货，未计入上方实盘与确认亏损）。<br>
       陌生商品单列：${s.strangers.length} 个 SKU、实盘 ${esc(fmtQtyMilli(strangerUnits))} 件（不混入普通盘盈，不自动加账面）。<br>
       服务/课程排除实物：${s.serviceExcluded.length} 项；属性待确认未计入实物汇总：${s.pendingAttribute.length} 项。</p>
     <div class="r05-sum-head"><div class="r05-sum-subtitle" style="margin:0">按品类汇总（七列）</div>
@@ -417,25 +410,19 @@ window.CANONICAL_UI_MODE = true;
 
   function render() {
     if (!$('#head') || !model) {
-      if ($('#body')) $('#body').innerHTML = `<tr><td colspan="17" style="text-align:center;height:100px">正在读取 SQLite 差异数据…</td></tr>`;
+      if ($('#body')) $('#body').innerHTML = `<tr><td colspan="17" style="text-align:center;height:100px">正在读取差异数据…</td></tr>`;
       return;
     }
     const round = model.round;
     const products = model.products || [];
     const rows = visibleProducts();
 
-    // 顶部权限按钮与搜索状态
-    const unlocked = Boolean(model.permission?.unlocked);
-    const permBtn = $('#reconcile-permission-btn');
-    if (permBtn) {
-      permBtn.classList.toggle('is-unlocked', unlocked);
-      permBtn.textContent = unlocked ? '可修改（点击锁定）' : '仅查看（点击解锁）';
-    }
+    // 顶部权限按钮已移除（密码解锁入口按整改清单废除）；编辑能力由本轮阶段只读状态控制
     if ($('#recon-search') && $('#recon-search').value !== query && document.activeElement !== $('#recon-search')) $('#recon-search').value = query;
     const rowStats = $('.row-stats');
     if (rowStats) {
       const diffCount = rows.filter(isAbnormalRow).length;
-      rowStats.innerHTML = `共 <b>${products.length}</b> 款（显示 ${rows.length}） · 异常 <b>${diffCount}</b> 款 · 未核实漏扫 <b>${model.gateStatus?.unverifiedMissingCount ?? 0}</b> 款 · 待核对异常 <b>${model.reviewProgress?.requiredPendingCount ?? 0}</b> 项`;
+      rowStats.innerHTML = `共 <b>${products.length}</b> 款（显示 ${rows.length}） · 异常 <b>${diffCount}</b> 款 · 未核实实盘未扫 <b>${model.gateStatus?.unverifiedMissingCount ?? 0}</b> 款 · 待核对异常 <b>${model.reviewProgress?.requiredPendingCount ?? 0}</b> 项`;
     }
 
     // 明细 / 汇总与完整表 / 只看异常切换
@@ -485,15 +472,8 @@ window.CANONICAL_UI_MODE = true;
     const state = round?.state;
     $('#r05-stage-label').textContent = !round ? '当前无盘点轮次'
       : state === 'open' ? '当前阶段：扫码中（实时预览差异，可预核对；扫完后正式核对）'
-        : state === 'paused' ? '当前阶段：已扫完（扫码已锁定，可正式核对与授权修正实盘）'
+        : state === 'paused' ? '当前阶段：已扫完（扫码已锁定，可正式核对与修改实盘）'
           : state === 'completed' ? '当前阶段：已结束（本轮已冻结，只读查看）' : `当前阶段：${roundStageText(state)}`;
-    const up = model.upstreamStatus;
-    const upEl = $('#r05-upstream');
-    if (upEl) {
-      upEl.hidden = !up || state === 'completed';
-      upEl.textContent = up ? `上游接口状态：${up.message}` : '';
-      upEl.classList.toggle('is-diverged', Boolean(up && up.divergentSkuCount > 0));
-    }
     const progress = model.reviewProgress || { requiredReviewedCount: 0, requiredCount: 0, percent: 0 };
     $('#r05-progress-text').textContent = `${progress.requiredReviewedCount} / ${progress.requiredCount} 项`;
     $('#r05-progress-bar').style.width = `${progress.percent || 0}%`;
@@ -533,33 +513,32 @@ window.CANONICAL_UI_MODE = true;
     return `<div class="r05-modal-head"><h2>${esc(title)}</h2><button type="button" class="r05-close" data-close-modal aria-label="关闭">×</button></div>`;
   }
 
-  function permissionDialog(unlockCallback = null) {
-    afterUnlock = unlockCallback;
-    const perm = model?.permission || {};
-    if (perm.unlocked) {
-      openModal(`${modalHead('修改权限：当前为「可修改」')}<p>02–05 页共享管理密码解锁状态；手动锁定或重启软件后恢复「仅查看」。</p>
-        <div class="r05-modal-actions"><button type="button" class="primary" data-perm-lock>锁定为「仅查看」</button></div>`);
-      return;
-    }
-    openModal(`${modalHead('解锁为「可修改」')}
-      <form id="r05-unlock-form"><p class="r05-muted">${perm.hasPassword ? '输入管理密码解锁（02–05 页共享，仅存在主进程内存）。' : '首次解锁将设置管理密码，请牢记（至少 4 位）。'}</p>
-      <label>管理密码<input type="password" name="password" minlength="4" maxlength="200" required autocomplete="current-password"></label>
-      <div class="r05-modal-actions-row"><button type="submit" class="primary">解锁</button><button type="button" data-close-modal>取消</button></div></form>`);
-    setTimeout(() => $('#r05-unlock-form input[name="password"]')?.focus(), 0);
-  }
   function requireUnlocked(next) {
-    if (model?.permission?.unlocked) { next(); return; }
-    permissionDialog(next);
+    next();
+  }
+
+  function openBarcodeZoom(barcode) {
+    const pop = $('#pop');
+    if (!pop) return;
+    pop.innerHTML = `<div class="barcode-zoom-card"><button type="button" class="r05-close" data-zoom-close aria-label="关闭">×</button><div class="barcode-zoom-body" data-zoom-body>${esc(barcode)}</div><small class="barcode-zoom-num">${esc(barcode)}</small><div class="r05-modal-actions"><button type="button" data-zoom-copy>复制条码号</button></div></div>`;
+    pop.hidden = false;
+    window.parent?.postMessage({ channel: 'shishu-ui-bridge', kind: 'barcode-svg', requestId: `bwz-${Date.now()}`, barcode }, '*');
+  }
+  function closeBarcodeZoom() { const pop = $('#pop'); if (pop) { pop.hidden = true; pop.innerHTML = ''; } }
+  function handleBarcodeSvgResult(message) {
+    if (message?.kind !== 'barcode-svg-result') return;
+    const body = $('#pop [data-zoom-body]');
+    if (body) body.innerHTML = message.svg || `<span class="barcode-zoom-text">${esc(message.barcode || '')}</span>`;
   }
 
   function openMissingDialog(row) {
     openModal(`${modalHead(`实盘未扫核实 · ${row.productName}`)}
       <p>账面数量：<b>${esc(fmtQtyMilli(row.bookQtyMilli))}</b> 件；本轮尚未扫到，实盘当前为「未核实」，不会提前计入确认亏损。</p>
-      <p class="r05-muted">按定版规则：确认仓库确实无货，才把实盘确认为 0；若仓库有货，请去补扫或使用授权修正。</p>
+      <p class="r05-muted">按定版规则：确认仓库确实无货，才把实盘确认为 0；若仓库有货，请去补扫或使用修改功能。</p>
       <div class="r05-modal-actions">
         <button type="button" class="primary" data-missing-zero="${esc(row.productId)}">确认无货，实盘记 0 并核对</button>
         <button type="button" data-go-scan>仓库有货，返回扫码页补扫</button>
-        <button type="button" data-missing-adjust="${esc(row.productId)}">有货或数量有误，授权修正实盘</button>
+        <button type="button" data-missing-adjust="${esc(row.productId)}">有货或数量有误，修改实盘</button>
       </div>`);
   }
 
@@ -581,21 +560,21 @@ window.CANONICAL_UI_MODE = true;
   function openBatchReviewDialog() {
     if (model?.gateStatus?.isReadOnly) return feedback('本轮已结束，只读不能核对。', true);
     const candidates = visibleProducts().filter(r => r.requiresReview && !r.isReviewed);
-    if (!candidates.length) return feedback('当前显示范围内没有待核对的异常或漏扫（相符无需逐条核对）。');
+    if (!candidates.length) return feedback('当前显示范围内没有待核对的异常或实盘未扫（相符无需逐条核对）。');
     const missing = candidates.filter(r => r.status === '漏扫');
     const normal = candidates.filter(r => r.status !== '漏扫');
     const toItem = r => ({ productId: r.productId, reviewFingerprint: r.reconcileFingerprint || r.reviewFingerprint });
     openModal(`${modalHead('批量核对（当前显示范围）')}
-      <p>本次范围共 <b>${candidates.length}</b> 项待核对异常（相符无需逐条核对）。其中：${normal.length} 项非漏扫异常，${missing.length} 项漏扫。</p>
+      <p>本次范围共 <b>${candidates.length}</b> 项待核对异常（相符无需逐条核对）。其中：${normal.length} 项非实盘未扫异常，${missing.length} 项实盘未扫。</p>
       <p class="r05-muted">核对只标记“已核对”，不会改动账面、实盘或价格；如之后数量/价格/账面变化，受影响 SKU 会自动失效重核。${model.round?.state === 'open' ? '<br>当前仍是扫码中，现在核对属于实时预览核对，建议「扫完了」后复核。' : ''}</p>
       <div class="r05-modal-actions">
-        ${normal.length ? `<button type="button" class="primary" id="r05-do-batch-normal">核对非漏扫项（${normal.length} 项，漏扫保持未核实）</button>` : ''}
+        ${normal.length ? `<button type="button" class="primary" id="r05-do-batch-normal">核对非实盘未扫项（${normal.length} 项，实盘未扫保持未核实）</button>` : ''}
         <button type="button" data-close-modal>取消</button>
       </div>
-      ${missing.length ? `<div class="r05-section-title">漏扫处理（${missing.length} 项，涉及账面 ${esc(fmtQtyMilli(missing.reduce((s, r) => s + (r.bookQtyMilli || 0), 0)))} 件）</div>
-        <p class="r05-muted">“全部核对”不得未经明确确认把所有漏扫变为 0。如上方非漏扫按钮已被点击，本弹窗关闭后漏扫仍保持未核实。</p>
-        <label class="r05-check-line"><input type="checkbox" id="r05-batch-missing-check"> <span>我已逐项确认这批漏扫仓库确实无货，同意将这 ${missing.length} 项实盘全部记为 0 并核对</span></label>
-        <div class="r05-modal-actions"><button type="button" id="r05-do-batch-with-missing" disabled>已确认无货：含漏扫记 0 一起核对（${candidates.length} 项）</button></div>` : ''}`);
+      ${missing.length ? `<div class="r05-section-title">实盘未扫处理（${missing.length} 项，涉及账面 ${esc(fmtQtyMilli(missing.reduce((s, r) => s + (r.bookQtyMilli || 0), 0)))} 件）</div>
+        <p class="r05-muted">“全部核对”不得未经明确确认把所有实盘未扫变为 0。如上方非实盘未扫按钮已被点击，本弹窗关闭后实盘未扫仍保持未核实。</p>
+        <label class="r05-check-line"><input type="checkbox" id="r05-batch-missing-check"> <span>我已逐项确认这批实盘未扫仓库确实无货，同意将这 ${missing.length} 项实盘全部记为 0 并核对</span></label>
+        <div class="r05-modal-actions"><button type="button" id="r05-do-batch-with-missing" disabled>已确认无货：含实盘未扫记 0 一起核对（${candidates.length} 项）</button></div>` : ''}`);
     $('#r05-do-batch-normal')?.addEventListener('click', async () => {
       closeModal();
       await invoke('reviewItem', { roundId: model.round.roundId, source: 'reconcile', mode: 'review', status: 'approved', items: normal.map(toItem) });
@@ -685,7 +664,7 @@ window.CANONICAL_UI_MODE = true;
   }
   function renderAdjustForm(row) {
     const canPhysical = row.hasLedger && row.productKind === 'physical' && !row.isServiceExcluded;
-    openModal(`${modalHead(`授权修正 · ${row.productName}`)}
+    openModal(`${modalHead(`修改商品信息 · ${row.productName}`)}
       <form id="r05-adjust-form" data-product-id="${esc(row.productId)}" data-has-ledger="${row.hasLedger ? '1' : '0'}" data-can-physical="${canPhysical ? '1' : '0'}">
         <p class="r05-muted">条码：${esc(row.barcode || '—')} · 当前状态：${esc(row.status)} · 保存后记录原因与前后值。</p>
         <div class="r05-grid">
@@ -702,7 +681,7 @@ window.CANONICAL_UI_MODE = true;
         ${!row.hasLedger ? '<p class="r05-muted">陌生商品补录后仍保留“陌生”属性，不自动转为普通盘盈，也不自动增加账面。实盘来自扫码流水。</p>' : ''}
         ${canPhysical ? '<p class="r05-muted">实盘修正记录为数量纠错（set-total / confirm-zero），不新增扫码次数，保存后立即更新 05 明细与汇总。</p>' : ''}
         <label class="r05-field">修改原因（必填）<input name="reason" maxlength="2000" required placeholder="例如：复核货架清点 / 回架补登 / 补录档案"></label>
-        <div class="r05-modal-actions-row"><button type="submit" class="primary">保存授权修正</button><button type="button" data-close-modal>取消</button></div>
+        <div class="r05-modal-actions-row"><button type="submit" class="primary">保存修改</button><button type="button" data-close-modal>取消</button></div>
       </form>`);
     $('[data-cat-l1]')?.addEventListener('change', ev => {
       const l2 = $('[data-cat-l2]');
@@ -781,11 +760,11 @@ window.CANONICAL_UI_MODE = true;
     const gate = model?.gateStatus;
     if (!gate) return;
     openModal(`${modalHead('暂时不能结束盘点')}
-      <p>按定版收尾规则，结束盘点前必须进入「已扫完」、未核实漏扫为 0、未核对异常为 0。当前未满足：</p>
+      <p>按定版收尾规则，结束盘点前必须进入「已扫完」、未核实实盘未扫为 0、未核对异常为 0。当前未满足：</p>
       <ul>${gate.blockingReasons.map(text => `<li style="margin:8px 0">${esc(text)}</li>`).join('')}</ul>
       <p class="r05-muted">相符商品无需逐条核对；服务/课程项不计实物。结束操作在数据库事务中原子完成，失败不会清空扫码、备注或挂单。</p>
       <div class="r05-modal-actions">
-        ${gate.unverifiedMissingCount > 0 ? '<button type="button" class="primary" data-gate-filter="missing">去查看未核实漏扫</button>' : ''}
+        ${gate.unverifiedMissingCount > 0 ? '<button type="button" class="primary" data-gate-filter="missing">去查看未核实实盘未扫</button>' : ''}
         ${gate.unreviewedExceptionCount > 0 ? '<button type="button" class="primary" data-gate-filter="unreviewed">去查看未核对异常</button>' : ''}
         <button type="button" data-close-modal>关闭</button>
       </div>`);
@@ -815,7 +794,7 @@ window.CANONICAL_UI_MODE = true;
     }
     openModal(`${modalHead('结束盘点确认')}
       <p>盘点名称：${esc(round.roundName || round.name || round.roundId)}</p>
-      <p>当前为「已扫完」，未核实漏扫 0 项、未核对异常 0 项。结束后本轮原子归档并冻结为只读，03–05 不再显示为活动轮。</p>
+      <p>当前为「已扫完」，未核实实盘未扫 0 项、未核对异常 0 项。结束后本轮原子归档并冻结为只读，03–05 不再显示为活动轮。</p>
       <p class="r05-muted">按现有底层结轮规则，只有满足覆盖、货位与核对条件的商品才同步改写 02 实际库存，其余保留原库存并记录待核原因。</p>
       <div class="r05-modal-actions-row"><button type="button" class="primary" id="r05-confirm-finish">确认结束盘点</button><button type="button" data-close-modal>取消</button></div>`);
     $('#r05-confirm-finish')?.addEventListener('click', async () => {
@@ -838,18 +817,6 @@ window.CANONICAL_UI_MODE = true;
       render();
       return;
     }
-    if (form.id === 'r05-unlock-form') {
-      event.preventDefault();
-      const password = String(new FormData(form).get('password') || '');
-      const next = afterUnlock; afterUnlock = null;
-      const response = await invoke('editPermission', { action: 'unlock', password }, { silentSuccess: true });
-      if (response?.ok) {
-        closeModal();
-        feedback('已解锁为「可修改」，跨 02–05 共享；使用完可点击右上角锁定。');
-        if (next) next();
-      }
-      return;
-    }
     if (form.id === 'r05-adjust-form') { event.preventDefault(); await submitAdjustForm(form); return; }
     if (event.target.matches?.('[data-cat-l1]')) {
       const formEl = event.target.closest('form');
@@ -869,10 +836,10 @@ window.CANONICAL_UI_MODE = true;
       return;
     }
     if (button.dataset.closeModal !== undefined || button.dataset.closeEvents !== undefined) { afterUnlock = null; closeModal(); return; }
-    if (button.id === 'reconcile-permission-btn') { permissionDialog(); return; }
-    if (button.dataset.permLock !== undefined) {
-      closeModal();
-      void invoke('editPermission', { action: 'lock' }, { silentSuccess: true }).then(r => { if (r?.ok) feedback('已锁定为「仅查看」。'); });
+    if (button.dataset.zoomClose !== undefined) { closeBarcodeZoom(); return; }
+    if (button.dataset.zoomCopy !== undefined) {
+      const code = $('#pop .barcode-zoom-num')?.textContent?.trim() || '';
+      if (code) { navigator.clipboard?.writeText(code).catch(() => {}); feedback('条码号已复制。'); }
       return;
     }
     if (button.dataset.tab) { tab = button.dataset.tab; render(); return; }
@@ -899,7 +866,7 @@ window.CANONICAL_UI_MODE = true;
       if (!candidates.length) return feedback('当前显示范围内没有可修正的商品。');
       if (candidates.length === 1) { openAdjustDialog(candidates[0].productId); return; }
       // 多行时提示点击品名列选择目标商品，避免误改不可见行
-      feedback('请点击表格中具体商品的「品名」打开该商品的授权修正窗口（避免批量误改）。');
+      feedback('请点击表格中具体商品的「品名」打开该商品的修改窗口（避免批量误改）。');
       return;
     }
     if (button.dataset.goScan !== undefined || button.id === 'scan') { closeModal(); navigate('scan'); return; }
@@ -930,6 +897,7 @@ window.CANONICAL_UI_MODE = true;
       return;
     }
     if (button.dataset.act === 'edit-row') { openAdjustDialog(button.dataset.id); return; }
+    if (button.dataset.act === 'zoom-barcode') { openBarcodeZoom(button.dataset.code); return; }
     if (button.dataset.act === 'register-stranger') {
       const row = model.products.find(r => r.productId === button.dataset.id);
       if (row) openRegisterStrangerDialog(row);
@@ -1002,6 +970,7 @@ window.CANONICAL_UI_MODE = true;
       return;
     }
     if (message.kind === 'refresh-request') { void loadModel({ silent: true }); return; }
+    if (message.kind === 'barcode-svg-result') { handleBarcodeSvgResult(message); return; }
     if (message.kind === 'error') { feedback(message.message || '差异页读取失败。', true); return; }
     if (message.kind === 'response' && message.requestId && pending.has(message.requestId)) {
       const item = pending.get(message.requestId);
