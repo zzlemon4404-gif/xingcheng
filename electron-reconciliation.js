@@ -401,7 +401,7 @@ window.CANONICAL_UI_MODE = true;
     <p class="r05-sum-note">未确认实盘未扫单列：${s.missing.length} 个 SKU，涉及账面 ${esc(fmtQtyMilli(missingBookUnits))} 件（未核实无货，未计入上方实盘与确认亏损）。<br>
       陌生商品单列：${s.strangers.length} 个 SKU、实盘 ${esc(fmtQtyMilli(strangerUnits))} 件（不混入普通盘盈，不自动加账面）。<br>
       服务/课程排除实物：${s.serviceExcluded.length} 项；属性待确认未计入实物汇总：${s.pendingAttribute.length} 项。</p>
-    <div class="r05-sum-head"><div class="r05-sum-subtitle" style="margin:0">按品类汇总（七列）</div>
+    <div class="r05-sum-head">
       <div class="r05-sum-scope"><button type="button" data-sum-group="leaf" class="${summaryGroup === 'leaf' ? 'active' : ''}">一级 / 二级</button><button type="button" data-sum-group="level1" class="${summaryGroup === 'level1' ? 'active' : ''}">按一级品类</button></div>
     </div>
     <table class="r05-sum-table"><thead><tr>${SUMMARY_HEADERS.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead>
