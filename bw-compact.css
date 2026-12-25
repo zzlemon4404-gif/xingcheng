@@ -1164,3 +1164,7 @@ html{overflow-y:scroll!important}
 /* 再去一层留白：stage 左右 padding 归零、shell 收到 8px → 内容几乎贴满窗口 */
 .shell{padding-left:8px!important;padding-right:8px!important}
 .shell .stage{padding-left:0!important;padding-right:0!important}
+
+/* 用户要求：内容完全贴边（不留左右白）——所有布局容器左右 padding/margin 清零、宽度 100% */
+html,body{margin:0!important;padding:0!important}
+.shell,.shell>.stage,.shell .stage,.shell main,.shell main>section,.shell .sheet,.shell .floor-head,.shell #status,.shell .page,.shell .screen,.shell .scanner,.shell #scan .scan-protagonist,.shell .scan-page{padding-left:0!important;padding-right:0!important;margin-left:0!important;margin-right:0!important;width:100%!important;max-width:none!important}
