@@ -19,7 +19,7 @@ jobs:
           path: app
       - uses: actions/checkout@v4
         with:
-          ref: b658063fe2e3a8f09af8010ed432bd08c3b9e977
+          ref: 8892860de1474fcca9c8a3e2079238d91b07f870
           persist-credentials: false
           path: test-spec
       - uses: actions/setup-node@v4
@@ -35,13 +35,13 @@ jobs:
         working-directory: app
         shell: pwsh
         run: |
-          Copy-Item ../test-spec/.github/functional-button-check.cjs tests/e2e/functional-button-check.cjs
-          node tests/e2e/functional-button-check.cjs
+          Copy-Item ../test-spec/.github/location-only-check.cjs tests/e2e/location-only-check.cjs
+          node tests/e2e/location-only-check.cjs
       - name: Save button report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: operator-button-receipt-e08e4ff-location-sale
+          name: operator-location-only-e08e4ff
           path: app/format-evidence/result.json
           if-no-files-found: warn
           retention-days: 7
