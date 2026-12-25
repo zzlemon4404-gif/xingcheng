@@ -1106,3 +1106,7 @@ dialog .r05-modal-actions-row {
 
 /* 修「点二级分类页面突然宽一下」：被筛到行数少时纵向滚动条消失→内容区宽 10px。强制始终保留滚动条槽 */
 html{overflow-y:scroll!important}
+
+/* 复制图标必须和数字同行显示：barcode-num 之前被设成 block 导致图标掉到下一行被裁掉 */
+.table-barcode .barcode-num{display:inline!important;text-align:center!important;height:auto!important;overflow:visible!important}
+.table-barcode .barcode-copy-icon{display:inline!important;font-size:11px!important;opacity:.7!important;margin-left:3px!important}
