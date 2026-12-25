@@ -1,0 +1,53 @@
+name: Operator button and business regression
+on:
+  push:
+    branches:
+      - ci/win-build-b77ede5
+    paths:
+      - '.github/workflows/operator-check.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: e08e4ff16086c317475dcc12974a1272984648ce
+          persist-credentials: false
+          path: app
+      - uses: actions/checkout@v4
+        with:
+          ref: da1c10ff73f9b943e02ce19606dc0031350bea37
+          persist-credentials: false
+          path: test-spec
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Prepare dependencies on Windows
+        working-directory: app
+        run: npm install
+      - name: Match native Electron dependency
+        working-directory: app
+        run: npm run rebuild:native
+      - name: Test current visible buttons and business outcomes
+        working-directory: app
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Copy-Item ../test-spec/.github/functional-button-check.cjs tests/e2e/functional-button-check.cjs
+          node tests/e2e/functional-button-check.cjs
+      - name: Save button report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: operator-button-receipt-e08e4ff
+          path: app/format-evidence/result.json
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Existing real Electron regression tests (separate isolated profiles)
+        working-directory: app
+        shell: pwsh
+        run: |
+          node --test --test-concurrency=2 tests/e2e/original-ui-inventory.e2e.test.cjs tests/e2e/original-ui-scan-count.e2e.test.cjs tests/e2e/original-ui-hold-sale.e2e.test.cjs tests/e2e/original-ui-unknown-sku-ledger.e2e.test.cjs tests/e2e/original-ui-reconcile05.e2e.test.cjs tests/e2e/original-ui-records06.e2e.test.cjs tests/e2e/original-ui-finish-round-double-actual.e2e.test.cjs tests/e2e/original-ui-visibility.e2e.test.cjs
