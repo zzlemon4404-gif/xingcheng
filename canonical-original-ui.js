@@ -66,7 +66,7 @@
   let inventoryLocationFilter = '__all__';
   let inventorySortMode = 'default';
   let inventoryPage = 1;
-  let inventoryPageSize = 20;
+  let inventoryPageSize = 50;
   let inventoryShowMoney = false;
   let inventoryViewMode = 'stock';
   let inventoryBatchId = '';
