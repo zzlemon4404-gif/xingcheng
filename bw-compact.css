@@ -363,7 +363,7 @@ dialog input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
   overflow: hidden !important;
   text-overflow: ellipsis !important;
   vertical-align: middle !important;
-  text-align: left !important;
+  text-align: center !important;
   border-bottom: 1px solid var(--bw-ink) !important;
   border-right: 1px solid #2b2b2b !important;
 }
@@ -396,8 +396,11 @@ dialog input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 
 /* 四类对齐铁律：表头 th 与数据 td 严格同向 */
 .shell table th.num,
+#desktop .wrap th.r05-num {
+  text-align: center !important;
+  white-space: nowrap !important;
+}
 .shell table td.num,
-#desktop .wrap th.r05-num,
 #desktop .wrap td.r05-num {
   text-align: right !important;
   font-variant-numeric: tabular-nums !important;
@@ -406,11 +409,8 @@ dialog input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
   word-break: normal !important;
 }
 
-.shell table th.col-center,
 .shell table td.col-center,
-.shell table th.stock-check,
 .shell table td.stock-check,
-#desktop .wrap th.r05-center,
 #desktop .wrap td.r05-center {
   text-align: center !important;
   white-space: nowrap !important;
@@ -548,7 +548,7 @@ dialog input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 #inventory #stock-grid th:nth-child(1)  { width: 44px !important; }
 #inventory #stock-grid th:nth-child(2)  { width: 136px !important; }
 #inventory #stock-grid th:nth-child(3)  { width: 84px !important; }
-#inventory #stock-grid th:nth-child(4)  { width: auto !important; }
+#inventory #stock-grid th:nth-child(4)  { width: auto !important; max-width: 24% !important; }
 #inventory #stock-grid th:nth-child(5)  { width: 108px !important; }
 #inventory #stock-grid th:nth-child(6)  { width: 64px !important; }
 #inventory #stock-grid th:nth-child(7)  { width: 54px !important; }
@@ -557,7 +557,7 @@ dialog input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 #inventory #stock-grid th:nth-child(10) { width: 74px !important; }
 #inventory #stock-grid th:nth-child(11) { width: 74px !important; }
 #inventory #stock-grid th:nth-child(12) { width: 90px !important; }
-#inventory #stock-grid th:nth-child(13) { width: 108px !important; }
+#inventory #stock-grid th:nth-child(13) { width: auto !important; min-width: 108px !important; }
 
 /* 03 扫码录入（15 列）：解决截图 4 个数量列挤成一团与进货价/状态粘连 */
 #scanner .scan-table th,
@@ -567,7 +567,7 @@ dialog input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 #scanner .scan-table th:nth-child(1)  { width: 44px !important; }
 #scanner .scan-table th:nth-child(2)  { width: 136px !important; }
 #scanner .scan-table th:nth-child(3)  { width: 76px !important; }
-#scanner .scan-table th:nth-child(4)  { width: auto !important; }
+#scanner .scan-table th:nth-child(4)  { width: auto !important; max-width: 24% !important; }
 #scanner .scan-table th:nth-child(5)  { width: 98px !important; }
 #scanner .scan-table th:nth-child(6)  { width: 72px !important; }
 #scanner .scan-table th:nth-child(7)  { width: 72px !important; }
@@ -575,10 +575,10 @@ dialog input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 #scanner .scan-table th:nth-child(9)  { width: 72px !important; }
 #scanner .scan-table th:nth-child(10) { width: 72px !important; }
 #scanner .scan-table th:nth-child(11) { width: 72px !important; }
-#scanner .scan-table th:nth-child(12) { width: 72px !important; }
-#scanner .scan-table th:nth-child(13) { width: 92px !important; }
-#scanner .scan-table th:nth-child(14) { width: 82px !important; }
-#scanner .scan-table th:nth-child(15) { width: 96px !important; }
+#scanner .scan-table th:nth-child(12) { width: 80px !important; }
+#scanner .scan-table th:nth-child(13) { width: auto !important; min-width: 92px !important; }
+#scanner .scan-table th:nth-child(14) { width: 90px !important; }
+#scanner .scan-table th:nth-child(15) { width: 120px !important; }
 
 /* 04 账面库存（12 列） */
 #ledger .ledger-table th:nth-child(1)  { width: 44px !important; }
@@ -827,17 +827,27 @@ dialog .r05-modal-actions-row {
   margin-top: 12px;
 }
 /* ==== 终裁：终结 unify/reconcile-05 历史 nth-child 左对齐残留（同类特异性，后加载胜） ==== */
-#inventory #stock-grid th.num, #inventory #stock-grid td.num,
-#ledger .ledger-table th.num, #ledger .ledger-table td.num,
-#scanner .scan-table th.num, #scanner .scan-table td.num,
-#records .round-list-table th.num, #records .round-list-table td.num {
+#inventory #stock-grid th.num,
+#ledger .ledger-table th.num,
+#scanner .scan-table th.num,
+#records .round-list-table th.num {
+  text-align: center !important;
+}
+#inventory #stock-grid td.num,
+#ledger .ledger-table td.num,
+#scanner .scan-table td.num,
+#records .round-list-table td.num {
   text-align: right !important;
 }
-#ledger .ledger-table:not(.ledger-original-table):not(.ledger-compare-table) th:nth-child(10),
+#ledger .ledger-table:not(.ledger-original-table):not(.ledger-compare-table) th:nth-child(10) {
+  text-align: center !important;
+}
 #ledger .ledger-table:not(.ledger-original-table):not(.ledger-compare-table) td:nth-child(10) {
   text-align: right !important;
 }
-#desktop .wrap.show-finance table th.r05-num.r05-num,
+#desktop .wrap.show-finance table th.r05-num.r05-num {
+  text-align: center !important;
+}
 #desktop .wrap.show-finance table td.r05-num.r05-num {
   text-align: right !important;
 }
@@ -887,3 +897,7 @@ dialog .r05-modal-actions-row {
 .pw-temp { font-size: 28px; font-weight: 700; color: #111; font-variant-numeric: tabular-nums; }
 .pw-desc { font-size: 14px; color: #333; }
 .pw-rain { margin-top: 8px; font-size: 13px; color: #111; background: #f3f3f3; border: 1px solid #d8d8d8; border-radius: 4px; padding: 8px 10px; }
+
+/* 03 时间列单行 + 空备注占位 */
+.shell table td.scan-row-time { white-space: nowrap !important; }
+.note-empty { color: #999 !important; font-style: normal !important; }
