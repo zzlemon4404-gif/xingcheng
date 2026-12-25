@@ -2777,7 +2777,7 @@ function barcodeFigure(code){
       if (!copyBtn) return;
       const codeToCopy = copyBtn.dataset.copyCode || '';
       if (!codeToCopy) return;
-      const done = () => feedback(`已复制条码：${codeToCopy}`);
+      const done = () => { feedback(`已复制条码：${codeToCopy}`); try { let t = document.getElementById('copy-toast'); if (!t) { t = document.createElement('div'); t.id = 'copy-toast'; t.style.cssText = 'position:fixed;left:50%;top:18px;transform:translateX(-50%);background:#111;color:#fff;padding:6px 14px;border-radius:6px;font-size:13px;z-index:9999;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.2)'; document.body.appendChild(t); } t.textContent = `已复制：${codeToCopy}`; t.style.display = 'block'; clearTimeout(window.__copyToastTimer); window.__copyToastTimer = setTimeout(() => { t.style.display = 'none'; }, 1500); } catch (err) {} };
       const fallback = () => {
         const ta = document.createElement('textarea');
         ta.value = codeToCopy; ta.style.position = 'fixed'; ta.style.opacity = '0';
