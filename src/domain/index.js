@@ -541,7 +541,7 @@ function csvForStock(rows) {
 async function stockExcelBuffer(rows, selectedLocationName) {
   const ExcelJS = require('exceljs');
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = '拾数盘点';
+  workbook.creator = '羽落星城盘点';
   workbook.subject = '按货位实际库存';
   const summarySheet = workbook.addWorksheet('货位汇总');
   summarySheet.columns = [{ width: 28 }, { width: 16 }, { width: 20 }];
@@ -1227,7 +1227,7 @@ function createDomainServices({ databaseManager, permissionService }) {
       const selectedLocationName = locationId === undefined ? '全部货位' : locationId === null ? '未分配货位' :
         database.prepare('SELECT name FROM location WHERE location_id=?').get(locationId)?.name || locationId;
       output = await stockExcelBuffer(rows, selectedLocationName);
-      fileName = `拾数盘点-按货位库存-${selectedLocationName}-${new Date().toISOString().slice(0,10)}.xlsx`;
+      fileName = `羽落星城盘点-按货位库存-${selectedLocationName}-${new Date().toISOString().slice(0,10)}.xlsx`;
     } else if (payload.kind === 'ledger') {
       const batch = database.prepare('SELECT snapshot_id FROM ledger_snapshot ORDER BY created_at DESC LIMIT 1').get();
       if (!batch) throw new CommandError('NOT_FOUND', '没有可导出的账簿。', { retryable: false });
@@ -1238,12 +1238,12 @@ function createDomainServices({ databaseManager, permissionService }) {
         LEFT JOIN barcode_alias ON barcode_alias.product_id=product.product_id AND barcode_alias.status='active'
         WHERE item.snapshot_id=? ORDER BY product.product_name`).all(batch.snapshot_id);
       output = Buffer.from(`\uFEFF${csvForLedger(rows)}`, 'utf8');
-      fileName = `拾数盘点-账簿-${new Date().toISOString().slice(0,10)}.csv`;
+      fileName = `羽落星城盘点-账簿-${new Date().toISOString().slice(0,10)}.csv`;
     } else {
       const round = loadRound(database, payload.roundId) || activeRoundOrFail(database, null);
       const report = buildReport(round, { kind: payload.kind, filters: payload.filters || {}, scope: payload.scope || {} });
       output = Buffer.from(await createExcelBuffer(report));
-      fileName = `拾数盘点-${payload.kind === 'round-workbook' ? '轮次明细' : '轮次总结'}-${round.roundId}.xlsx`;
+      fileName = `羽落星城盘点-${payload.kind === 'round-workbook' ? '轮次明细' : '轮次总结'}-${round.roundId}.xlsx`;
     }
     const directory = path.join(path.dirname(databaseManager.filePath || process.cwd()), 'exports');
     await fs.mkdir(directory, { recursive: true });

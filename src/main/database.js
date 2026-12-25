@@ -53,7 +53,7 @@ function openDatabase(filePath, options = {}) {
     const appId = Number(db.pragma('application_id', { simple: true }));
     if (appId !== 0 && appId !== APPLICATION_ID) {
       db.close();
-      throw new Error('数据库文件不是拾数盘点格式');
+      throw new Error('数据库文件不是羽落星城盘点格式');
     }
     if (appId === 0) db.pragma(`application_id = ${APPLICATION_ID}`);
     try {

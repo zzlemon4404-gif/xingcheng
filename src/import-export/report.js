@@ -258,7 +258,7 @@ function addSheet(workbook, name, headers, rows) {
 }
 function createRecordsSixWorkbook(report, ExcelJS) {
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = '拾数盘点';
+  workbook.creator = '羽落星城盘点';
   workbook.subject = '盘点轮次记录工作簿';
   workbook.properties.date1904 = false;
   const round = report.round || {};
@@ -351,7 +351,7 @@ async function createExcelBuffer(report) {
   catch { throw new Error('ExcelJS 未安装；项目运行依赖中已声明 exceljs。'); }
   if (report.exportTemplate === 'records-six') return createRecordsSixWorkbook(report, ExcelJS);
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = '拾数盘点';
+  workbook.creator = '羽落星城盘点';
   workbook.subject = '库存盘点报告';
   workbook.properties.date1904 = false;
   const summarySheet = workbook.addWorksheet('汇总');

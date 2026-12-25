@@ -26,7 +26,7 @@ async function writeTable(items,archive){
  const esc=s=>String(s).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
  const col=j=>(j>=26?'A':'')+String.fromCharCode(65+j%26);
  add('xl/worksheets/sheet1.xml','<worksheet xmlns="'+sheet+'"><sheetData>'+rows.map((row,i)=>'<row r="'+(i+1)+'">'+row.map((v,j)=>'<c r="'+col(j)+(i+1)+'" '+(typeof v==='number'?'><v>'+v+'</v>':'t="inlineStr"><is><t>'+esc(v)+'</t></is>')+'</c>').join('')+'</row>').join('')+'</sheetData></worksheet>');
- const a=document.createElement('a');a.href=URL.createObjectURL(await zip.generateAsync({type:'blob',compression:'DEFLATE'}));a.download=archive?'拾数盘点-差异明细.xlsx':'拾数盘点-库存.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+ const a=document.createElement('a');a.href=URL.createObjectURL(await zip.generateAsync({type:'blob',compression:'DEFLATE'}));a.download=archive?'羽落星城盘点-差异明细.xlsx':'羽落星城盘点-库存.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 }
 /* 店主账面表格式：标题行 + 统计行 + 8 列表头；数量取当前账面库存（同步后即实际库存） */
 function writeBook8(){

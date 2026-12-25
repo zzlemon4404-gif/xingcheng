@@ -45,7 +45,7 @@ function downloadBackup(){
   const raw=localStorage.getItem(Store.key)||JSON.stringify(stock);
   const blob=new Blob([raw],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);
-  a.download='拾数盘点-完整备份-'+new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')+'.json';
+  a.download='羽落星城盘点-完整备份-'+new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')+'.json';
   a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 }
 async function restoreBackup(file){

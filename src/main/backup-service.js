@@ -16,7 +16,7 @@ function verifyDatabase(filePath) {
   try {
     db = new BetterSqlite3(filePath, { readonly: true, fileMustExist: true, timeout: 5000 });
     const appId = Number(db.pragma('application_id', { simple: true }));
-    if (appId !== APPLICATION_ID) throw new CommandError('VALIDATION', '所选文件不是拾数盘点数据库备份。', { field: 'fileData', retryable: false });
+    if (appId !== APPLICATION_ID) throw new CommandError('VALIDATION', '所选文件不是羽落星城盘点数据库备份。', { field: 'fileData', retryable: false });
     const hasMigrations = Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'").get());
     const hasMeta = Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'app_meta'").get());
     if (!hasMigrations || !hasMeta) throw new CommandError('VALIDATION', '备份文件缺少必要的数据库结构。', { field: 'fileData', retryable: false });
