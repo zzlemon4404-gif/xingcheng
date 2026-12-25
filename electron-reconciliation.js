@@ -96,7 +96,7 @@ window.CANONICAL_UI_MODE = true;
       const viewBar = document.createElement('div');
       viewBar.id = 'r05-view-bar';
       viewBar.innerHTML = `<div id="r05-view-tabs"><button type="button" data-tab="detail" class="active">明细</button><button type="button" data-tab="summary">汇总</button></div>
-        <div id="r05-scope-switch"><button type="button" data-scope-view="all" class="active">完整盘点表</button><button type="button" data-scope-view="abnormal">只看异常</button></div>`;
+        <div id="r05-scope-switch"><button type="button" data-scope-view="abnormal" class="active">只看异常</button><button type="button" data-scope-view="all">全部异常</button></div>`;
       tabRow.parentNode.insertBefore(viewBar, tabRow);
     }
 
@@ -261,7 +261,8 @@ window.CANONICAL_UI_MODE = true;
       if (reviewFilter === 'invalidated' && row.reviewState !== 'invalidated') return false;
       if (markFilter === 'marked' && !row.mark) return false;
       else if (!['all', 'marked'].includes(markFilter) && row.mark !== markFilter) return false;
-      if (onlyAbnormal && !isAbnormalRow(row)) return false;
+      if (!isAbnormalRow(row)) return false; // 两种视图都排除「相符」正常行
+      if (onlyAbnormal && row.status === '漏扫') return false; // 只看异常=扫出来的异常，排除还没扫的「实盘未扫」
       if (q && !`${row.barcode || ''} ${row.skuCode || ''} ${row.productName || ''} ${row.categoryPath || ''} ${row.mark || ''} ${row.note || ''}`.toLocaleLowerCase().includes(q)) return false;
       return true;
     }).sort((a, b) => (a.isReviewed ? 1 : 0) - (b.isReviewed ? 1 : 0));
