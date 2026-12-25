@@ -1124,3 +1124,7 @@ html{overflow-y:scroll!important}
 /* 彻底不截字：03 表格文本列允许换行显示完整内容（此前定宽+nowrap+ellipsis 导致品类/状态/账面反复被截） */
 .shell #scanner .scan-table td{white-space:normal!important;word-break:break-all!important;overflow:visible!important;text-overflow:clip!important;line-height:1.25!important}
 .shell #scanner .scan-table td.num,.shell #scanner .scan-table td:nth-child(14),.shell #scanner .scan-table td:nth-child(15){white-space:nowrap!important;word-break:normal!important}
+
+/* 已删除行：不要整行 opacity .48（把亮按钮也弄灰了）→ 只把文字变灰带删除线，按钮保持正常亮度 */
+.shell #scanner .scan-table tr.scan-deleted td{opacity:1!important;color:#999!important;text-decoration:line-through!important}
+.shell #scanner .scan-table tr.scan-deleted td button,.shell #scanner .scan-table tr.scan-deleted td .scan-code-copy{text-decoration:none!important;color:#111!important}
