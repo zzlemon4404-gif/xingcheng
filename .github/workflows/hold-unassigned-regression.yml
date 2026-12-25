@@ -1,0 +1,62 @@
+name: Original versus fixed hold and unassigned inventory
+on:
+  push:
+    branches:
+      - ci/win-build-b77ede5
+    paths:
+      - '.github/workflows/hold-unassigned-regression.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: original
+            ref: b77ede5f173f171f5267af89aff9cfb1eceb0dd3
+            baseline: '1'
+          - name: fixed
+            ref: 11fc4a80ec7e87e67230cdfffc9eb1e264ff706e
+            baseline: '0'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      SHISHU_BASELINE: ${{ matrix.baseline }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+          path: app
+      - uses: actions/checkout@v4
+        with:
+          ref: 11fc4a80ec7e87e67230cdfffc9eb1e264ff706e
+          persist-credentials: false
+          path: test-spec
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install Windows dependencies
+        working-directory: app
+        run: npm install
+      - name: Node regression tests
+        if: matrix.baseline == '0'
+        working-directory: app
+        run: node --test tests/domain/inventory-v2.test.cjs tests/contracts/reconcile05.test.cjs tests/contracts/records06.test.cjs tests/contracts/sqlite-commandbus-lifecycle.test.cjs
+      - name: Build native Electron dependency
+        working-directory: app
+        run: npm run rebuild:native
+      - name: Repeat actual buttons on Windows desktop
+        working-directory: app
+        shell: pwsh
+        run: |
+          Copy-Item ../test-spec/tests/e2e/hold-unassigned-regression.e2e.cjs tests/e2e/hold-unassigned-regression.e2e.cjs -Force
+          node tests/e2e/hold-unassigned-regression.e2e.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hold-unassigned-${{ matrix.name }}
+          path: app/format-evidence/
+          if-no-files-found: warn
+          retention-days: 7
