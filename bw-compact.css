@@ -852,3 +852,19 @@ dialog .r05-modal-actions-row {
   min-height: 42px !important;
   padding: 6px 8px !important;
 }
+
+/* ==== 禁用态视觉终裁：unify 对 .scan-main-btn 用 !important 强制黑底，压掉了 disabled 灰态 ==== */
+#scan .scan-work-row .scan-main-btn:disabled,
+#scan .scan-hero .unknown-strip button:disabled,
+#scan .scan-count-entry button:disabled {
+  background: #f3f3f3 !important;
+  color: #666666 !important;
+  border-color: #d8d8d8 !important;
+  cursor: not-allowed !important;
+}
+#scan .scanner .scan-main-input:disabled,
+#scan input:disabled, #scan select:disabled {
+  background: #f3f3f3 !important;
+  color: #999999 !important;
+  border-color: #d8d8d8 !important;
+}
