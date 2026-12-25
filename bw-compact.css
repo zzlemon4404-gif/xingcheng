@@ -901,3 +901,10 @@ dialog .r05-modal-actions-row {
 /* 03 时间列单行 + 空备注占位 */
 .shell table td.scan-row-time { white-space: nowrap !important; }
 .note-empty { color: #999 !important; font-style: normal !important; }
+
+/* 02 三价格列同宽（对抗 unify nth-child 9/11 宽度覆盖） */
+#inventory #stock-grid th:nth-child(9),
+#inventory #stock-grid th:nth-child(10),
+#inventory #stock-grid th:nth-child(11) {
+  width: 74px !important;
+}
