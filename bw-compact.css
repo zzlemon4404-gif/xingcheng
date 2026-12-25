@@ -1214,3 +1214,9 @@ html,body{margin:0!important;padding:0!important}
 /* 上面的 .shell .cat-btn 被 #ledger .cat-btn 这种 id 选择器压住了（所以还是黑边、32px）→ 用 id 级选择器覆盖 */
 #ledger .cat-btn,#inventory .cat-btn,#scanner .cat-btn,#records .cat-btn,#workbench .cat-btn{background:#fff!important;border:1px solid #e4e4e4!important;color:#111!important;height:30px!important;min-height:30px!important;font-size:13px!important;padding:0 12px!important;border-radius:6px!important;line-height:1!important}
 #ledger .cat-btn[aria-pressed="true"],#inventory .cat-btn[aria-pressed="true"],#scanner .cat-btn[aria-pressed="true"],#records .cat-btn[aria-pressed="true"]{background:#111!important;color:#fff!important;border-color:#111!important}
+
+/* 04 页签（账面库存/账面扫码比对/改动记录/导入记录）挪到页面右上角 */
+#ledger{position:relative!important}
+#ledger .ledger-tabs{position:absolute!important;top:0!important;right:0!important;margin:0!important;padding:0!important;z-index:6!important;background:transparent!important}
+#ledger .ledger-tabs button{height:30px!important;min-height:30px!important;font-size:12.5px!important;padding:0 12px!important;border-radius:6px!important;background:#fff!important;border:1px solid #e4e4e4!important}
+#ledger .ledger-tabs button[aria-pressed="true"],#ledger .ledger-tabs button.active{background:#111!important;color:#fff!important;border-color:#111!important}
