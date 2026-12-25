@@ -1189,3 +1189,9 @@ html,body{margin:0!important;padding:0!important}
 #ledger h1,#inventory h1,#records h1,#workbench h1,
 #ledger>p,#inventory>p,#records>p,#workbench>p{display:none!important}
 #ledger,#inventory,#records,#workbench{padding-top:0!important;margin-top:0!important}
+
+/* 页头彻底去掉 + 内容顶上去（不留上边空白） */
+.ledger-head,.screen-head,.stock-screen-head{display:none!important}
+#ledger,#inventory,#records,#workbench{padding:0!important;margin:0!important}
+#ledger>.filter-bar,#inventory>.filter-bar,#records>.filter-bar{margin-top:0!important}
+#ledger>*:first-child,#inventory>*:first-child,#records>*:first-child{margin-top:0!important}
