@@ -1195,3 +1195,7 @@ html,body{margin:0!important;padding:0!important}
 #ledger,#inventory,#records,#workbench{padding:0!important;margin:0!important}
 #ledger>.filter-bar,#inventory>.filter-bar,#records>.filter-bar{margin-top:0!important}
 #ledger>*:first-child,#inventory>*:first-child,#records>*:first-child{margin-top:0!important}
+
+/* 顶部 32px 空白来自 .shell padding-top:16 与 main padding-top:16 → 归零，内容直接贴顶栏 */
+.shell{padding-top:0!important}
+.shell>main,main{padding-top:0!important}
