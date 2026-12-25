@@ -1,0 +1,37 @@
+name: Windows six-page format acceptance
+on:
+  push:
+    branches:
+      - ci/win-build-b77ede5
+    paths:
+      - '.github/workflows/format-verify.yml'
+permissions:
+  contents: read
+jobs:
+  ui:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 9b8ad0dc5c01c4206cc367aa20effaf1447624a1
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install and match native Electron dependency
+        run: npm install
+      - run: npm run rebuild:native
+      - name: Test actual six-page Electron UI with synthetic JD workbook
+        shell: pwsh
+        run: node tests/e2e/format-six-pages.e2e.cjs
+      - name: Save screenshots and test receipt (synthetic only)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: format-six-pages-9b8ad0d
+          path: |
+            format-evidence/*.png
+            format-evidence/result.json
+          if-no-files-found: warn
+          retention-days: 7
