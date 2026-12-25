@@ -1205,3 +1205,8 @@ html,body{margin:0!important;padding:0!important}
 .shell .cat-btn,.shell .cat-btn.quiet{height:30px!important;min-height:30px!important;font-size:12.5px!important;padding:0 10px!important;border-radius:5px!important;line-height:1!important}
 .shell .filter-bar{margin:0!important;padding:2px 0 4px!important;gap:8px!important}
 .shell .filter-bar button,.shell .ledger-controls button,.shell .scan-secondary button,.shell button.primary{height:32px!important;min-height:32px!important;font-size:12.5px!important;padding:0 12px!important;border-radius:5px!important}
+
+/* 分类 chip 完全照 05：白底 + 1px 浅灰边 + 选中黑底白字，30px 高 */
+.shell .cat-btn{background:#fff!important;border:1px solid #e4e4e4!important;color:#111!important;height:30px!important;min-height:30px!important;padding:0 12px!important;font-size:13px!important;border-radius:6px!important;line-height:1!important}
+.shell .cat-btn[aria-pressed="true"]{background:#111!important;color:#fff!important;border-color:#111!important}
+.shell .cat-btn[aria-pressed="true"]:hover{background:#111!important;color:#fff!important}
