@@ -1131,3 +1131,8 @@ html{overflow-y:scroll!important}
 
 /* 真凶：已删除行 tr 本身 opacity .5 把按钮也整灰 → tr 恢复不透明，只用文字灰+删除线表示已删 */
 .shell #scanner .scan-table tr.scan-deleted{opacity:1!important}
+
+/* 状态筛选挪到搜索框同一行 */
+#scanner .page-search{display:flex!important;align-items:center!important;gap:8px!important;flex-wrap:wrap!important}
+#scanner .scan-status-inline{display:inline-flex!important;align-items:center!important;gap:4px!important;font-size:13px!important}
+#scanner .scan-status-inline select{height:34px!important;min-width:112px!important}
