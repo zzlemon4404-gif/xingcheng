@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: d66e6f94eb2049405a82d8c0941d5aba7b291b4b
+          ref: e08e4ff16086c317475dcc12974a1272984648ce
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -29,7 +29,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: format-six-pages-d66e6f9
+          name: format-six-pages-e08e4ff
           path: |
             format-evidence/*.png
             format-evidence/result.json
