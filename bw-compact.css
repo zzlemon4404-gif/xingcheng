@@ -1199,3 +1199,9 @@ html,body{margin:0!important;padding:0!important}
 /* 顶部 32px 空白来自 .shell padding-top:16 与 main padding-top:16 → 归零，内容直接贴顶栏 */
 .shell{padding-top:0!important}
 .shell>main,main{padding-top:0!important}
+
+/* 按钮/分类行统一到 05 的紧凑度：32→30px 高、12.5px 字、行间距收紧 */
+.shell .cat-row,.shell .cat-buttons{display:flex!important;flex-wrap:wrap!important;gap:6px!important;margin:0 0 4px!important;padding:0!important;min-height:30px!important;align-items:center!important}
+.shell .cat-btn,.shell .cat-btn.quiet{height:30px!important;min-height:30px!important;font-size:12.5px!important;padding:0 10px!important;border-radius:5px!important;line-height:1!important}
+.shell .filter-bar{margin:0!important;padding:2px 0 4px!important;gap:8px!important}
+.shell .filter-bar button,.shell .ledger-controls button,.shell .scan-secondary button,.shell button.primary{height:32px!important;min-height:32px!important;font-size:12.5px!important;padding:0 12px!important;border-radius:5px!important}
