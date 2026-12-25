@@ -962,8 +962,8 @@ function barcodeFigure(code){
       if (ledgerCatL2 && (m2 ? !ledgerManualMatch(product, m2) : !chain.includes(ledgerCatL2))) return false;
       if (query && !`${product.barcode || ''} ${product.skuCode || ''} ${product.productName || ''} ${path}`.toLocaleLowerCase().includes(query)) return false;
       if (ledgerStockFilter) {
-        const qty = Number(product.bookQty ?? product.bookQtyMilli ?? 0);
-        const hasMember = Boolean(product.memberPriceCents ?? product.memberPrice ?? product.memberPriceMilli);
+        const qty = Number(product.ledgerQtyMilli ?? 0) / 1000;
+        const hasMember = Boolean(product.memberPriceCents && Number(product.memberPriceCents) > 0);
         if (ledgerStockFilter === 'stock' && !(qty > 0)) return false;
         if (ledgerStockFilter === 'zero' && qty > 0) return false;
         if (ledgerStockFilter === 'member' && hasMember) return false;
