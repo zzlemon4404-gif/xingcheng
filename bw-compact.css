@@ -949,3 +949,12 @@ dialog .r05-modal-actions-row {
 .table-barcode .barcode-copy-icon{display:none!important}
 .table-barcode{width:104px!important;max-width:104px!important}
 .table-barcode svg,.table-barcode .scan-barcode-svg{width:100px!important;max-width:100px!important;height:22px!important;min-height:22px!important}
+
+/* ===== 03 表头不再截断：数量/价格列加宽 + 表头字号略小、允许溢出显示 ===== */
+.shell #scanner .scan-table th:nth-child(6){width:78px!important}
+.shell #scanner .scan-table th:nth-child(7){width:78px!important}
+.shell #scanner .scan-table th:nth-child(8){width:78px!important}
+.shell #scanner .scan-table th:nth-child(9){width:78px!important}
+.shell #scanner .scan-table th:nth-child(10){width:76px!important}
+.shell #scanner .scan-table th:nth-child(11){width:76px!important}
+.shell #scanner .scan-table th{font-size:12.5px!important;white-space:nowrap!important;overflow:visible!important;text-overflow:clip!important;padding-left:4px!important;padding-right:4px!important}
