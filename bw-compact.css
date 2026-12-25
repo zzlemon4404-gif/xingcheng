@@ -375,7 +375,7 @@ dialog input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 /* 数据单元格统一：42px 行高、6px 10px 内边距、13px 正文、1px 细灰线、默认左对齐 */
 .shell table tbody td,
 #desktop .wrap tbody td {
-  height: auto !important;
+  height: 42px !important;
   min-height: 42px !important;
   padding: 6px 10px !important;
   font-size: 13px !important;
@@ -825,4 +825,30 @@ dialog .r05-modal-actions-row {
 }
 #pop .r05-modal-actions {
   margin-top: 12px;
+}
+/* ==== 终裁：终结 unify/reconcile-05 历史 nth-child 左对齐残留（同类特异性，后加载胜） ==== */
+#inventory #stock-grid th.num, #inventory #stock-grid td.num,
+#ledger .ledger-table th.num, #ledger .ledger-table td.num,
+#scanner .scan-table th.num, #scanner .scan-table td.num,
+#records .round-list-table th.num, #records .round-list-table td.num {
+  text-align: right !important;
+}
+#ledger .ledger-table:not(.ledger-original-table):not(.ledger-compare-table) th:nth-child(10),
+#ledger .ledger-table:not(.ledger-original-table):not(.ledger-compare-table) td:nth-child(10) {
+  text-align: right !important;
+}
+#desktop .wrap.show-finance table th.r05-num.r05-num,
+#desktop .wrap.show-finance table td.r05-num.r05-num {
+  text-align: right !important;
+}
+#desktop .wrap.show-finance table :is(th,td):nth-child(1):nth-child(1),
+#desktop .wrap.show-finance table :is(th,td):nth-child(13):nth-child(13),
+#desktop .wrap.show-finance table :is(th,td):nth-child(17):nth-child(17) {
+  text-align: center !important;
+}
+/* 03 扫码流水行高终裁（unify:1623 的 height:auto/min-height:0 按 id 特异性压倒通配规则） */
+#scanner .scan-table tbody td {
+  height: 42px !important;
+  min-height: 42px !important;
+  padding: 6px 8px !important;
 }
