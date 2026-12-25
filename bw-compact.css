@@ -1168,3 +1168,9 @@ html{overflow-y:scroll!important}
 /* 用户要求：内容完全贴边（不留左右白）——所有布局容器左右 padding/margin 清零、宽度 100% */
 html,body{margin:0!important;padding:0!important}
 .shell,.shell>.stage,.shell .stage,.shell main,.shell main>section,.shell .sheet,.shell .floor-head,.shell #status,.shell .page,.shell .screen,.shell .scanner,.shell #scan .scan-protagonist,.shell .scan-page{padding-left:0!important;padding-right:0!important;margin-left:0!important;margin-right:0!important;width:100%!important;max-width:none!important}
+
+/* 全站紧凑度对齐 05 差异对账（实测：表头 36px/12px、单元格 12px、内边距 4px 6px） */
+.shell table thead th{height:36px!important;font-size:12px!important;padding:0 6px!important;line-height:1.15!important}
+.shell table tbody td{font-size:12px!important;padding:4px 6px!important;line-height:1.25!important}
+.shell table tbody tr{height:auto!important}
+.shell .page-search input,.shell .page-search select,.shell .page-search button{height:36px!important;font-size:12.5px!important}
