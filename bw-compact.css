@@ -929,3 +929,11 @@ dialog .r05-modal-actions-row {
 #desktop #scanner .scan-table td{white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
 #desktop #scanner .scan-table td:nth-child(13){white-space:normal!important}
 #desktop #scanner .scan-table td:nth-child(14){white-space:nowrap!important}
+
+/* ===== 03 操作列放得下「详情 + 删除」；04 品名收窄、品类加宽不换行 ===== */
+#desktop #scanner .scan-table th:nth-child(15){width:126px!important}
+#desktop #scanner .scan-table td:nth-child(15){white-space:nowrap!important;overflow:visible!important;text-overflow:clip!important}
+#desktop #scanner .scan-table td:nth-child(15) button{height:26px!important;min-height:26px!important;padding:0 8px!important;font-size:12px!important;min-width:0!important;margin:0 2px 0 0!important}
+#desktop #ledger .ledger-table th:nth-child(4){width:22%!important}
+#desktop #ledger .ledger-table th:nth-child(5){width:116px!important}
+#desktop #ledger .ledger-table td:nth-child(5){white-space:nowrap!important}
