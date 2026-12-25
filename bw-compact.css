@@ -980,3 +980,14 @@ dialog .r05-modal-actions-row {
 #records .records-11col th:nth-child(11){width:130px!important}
 /* 03 品类列再宽一点（羽毛球线/大盘线 不再截） */
 .shell #scanner .scan-table th:nth-child(5){width:116px!important}
+
+/* 06 记录列表那张表没有 class（此前 .records-11col 规则从未生效）→ 直接按 #records table 定宽 */
+#records table{width:100%!important;table-layout:fixed!important}
+#records table th:nth-child(1){width:170px!important}
+#records table th:nth-child(2){width:84px!important}
+#records table th:nth-child(3){width:54px!important}
+#records table th:nth-child(4){width:58px!important}
+#records table th:nth-child(5),#records table th:nth-child(6),#records table th:nth-child(7){width:62px!important}
+#records table th:nth-child(8){width:56px!important}
+#records table th:nth-child(9),#records table th:nth-child(10){width:126px!important}
+#records table th:nth-child(11){width:130px!important}
