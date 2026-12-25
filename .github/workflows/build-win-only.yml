@@ -1,0 +1,61 @@
+name: Windows x64 installer (build only)
+on:
+  push:
+    branches:
+      - shishu-inventory-v1
+    paths:
+      - '.github/workflows/build-win-only.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Confirm source and platform
+        shell: pwsh
+        run: |
+          git rev-parse HEAD
+          node -v
+          npm -v
+          if ((node -p process.platform) -ne 'win32' -or (node -p process.arch) -ne 'x64') { throw 'Windows x64 required' }
+      - name: Install dependencies
+        shell: pwsh
+        run: npm install
+      - name: Build Windows installer
+        shell: pwsh
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npm run dist:win -- --publish never
+      - name: Check installer and deny any packaged data files
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $exe = @(Get-ChildItem -LiteralPath dist -File -Filter '*Setup*.exe')
+          if ($exe.Count -ne 1) { throw "Expected one Setup.exe, found $($exe.Count)" }
+          if (-not (Test-Path dist/win-unpacked -PathType Container)) { throw 'win-unpacked missing' }
+          $bad = @(Get-ChildItem -LiteralPath dist/win-unpacked -Recurse -File | Where-Object { $_.Extension -match '^\.(xlsx|xls|xlsm|sqlite|sqlite3|db|db3)$' })
+          if ($bad.Count -gt 0) { throw 'Unexpected workbook or database packaged; refusing release' }
+          node -e "const a=require('@electron/asar');const entries=a.listPackage('dist/win-unpacked/resources/app.asar');if(entries.some(x=>/\.(xlsx|xls|xlsm|sqlite|sqlite3|db|db3)$/i.test(x)))throw Error('Unexpected workbook or database in app.asar');"
+          if ($LASTEXITCODE -ne 0) { throw 'ASAR data check failed' }
+          $exe | Select-Object Name,Length
+          Get-FileHash -LiteralPath $exe[0].FullName -Algorithm SHA256
+      - name: Publish only verified installer
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $exe = @(Get-ChildItem -LiteralPath dist -File -Filter '*Setup*.exe')
+          if ($exe.Count -ne 1) { throw 'Expected a unique installer' }
+          gh release create yuluo-1.0.0 --repo zzlemon4404-gif/xingcheng --target ${{ github.sha }} --title '羽落星城盘点 1.0.0 Windows x64' --notes '羽落星城盘点 v1.0.0，含小助手（休息提醒/天气/记事本）、设置页、品牌改名与 logo。' "$($exe[0].FullName)"
+          if ($LASTEXITCODE -ne 0) { throw 'Release publication failed' }
+          gh release view yuluo-1.0.0 --repo zzlemon4404-gif/xingcheng --json url,assets,tagName
