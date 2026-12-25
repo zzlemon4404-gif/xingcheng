@@ -1007,12 +1007,12 @@ function barcodeFigure(code){
       const chain = ledgerChainOf(product.categoryId);
       return chain.includes(id) && (!ledgerCatL1 || chain.includes(ledgerCatL1));
     }).length; };
-    const columns = ['序号','条码','款号','品名','品类','商品类型','属性','账面数量','零售价','会员价','进货价','备注'];
+    const columns = ['序号','条码','款号','品名','品类','商品类型','属性','账面数量','零售价','会员价','进货价','备注','操作'];
     const rowHtml = visible.map((product, index) => {
       const compareCells = ledgerView === 'compare'
         ? `<td class="num">${int(product.countedPhysicalUnits)}</td><td class="num">${milli(product.differenceQtyMilli)}</td><td class="col-center">${esc(statusLabel(product))}</td>`
         : '';
-      return `<tr data-ledger-product="${esc(product.productId)}" title="双击修改"><td class="stock-check">${int(first + index + 1)}</td><td class="code barcode-cell"><figure class="table-barcode">${barcodeFigure(product.barcode)}</figure></td><td class="code">${esc(product.skuCode || '—')}</td><td class="stock-name">${esc(product.productName || '未命名商品')}</td><td title="${esc(product.categoryPath || '')}">${esc(product.categoryPath || product.categoryName || '未填品类')}</td><td class="col-center">${esc(product.goodsType || '—')}</td><td class="col-center">${esc(product.attribute || '—')}</td><td class="num">${ledgerQtyText(product.ledgerQtyMilli)}</td><td class="num">${ledgerMoneyText(product.retailPriceCents)}</td><td class="num">${ledgerMoneyText(product.memberPriceCents)}</td><td class="num">${ledgerMoneyText(product.costPriceCents)}</td><td>${esc(product.note || '')}</td>${compareCells}</tr>`;
+      return `<tr data-ledger-product="${esc(product.productId)}"><td class="stock-check">${int(first + index + 1)}</td><td class="code barcode-cell"><figure class="table-barcode">${barcodeFigure(product.barcode)}</figure></td><td class="code">${esc(product.skuCode || '—')}</td><td class="stock-name">${esc(product.productName || '未命名商品')}</td><td title="${esc(product.categoryPath || '')}">${esc(product.categoryPath || product.categoryName || '未填品类')}</td><td class="col-center">${esc(product.goodsType || '—')}</td><td class="col-center">${esc(product.attribute || '—')}</td><td class="num">${ledgerQtyText(product.ledgerQtyMilli)}</td><td class="num">${ledgerMoneyText(product.retailPriceCents)}</td><td class="num">${ledgerMoneyText(product.memberPriceCents)}</td><td class="num">${ledgerMoneyText(product.costPriceCents)}</td><td>${esc(product.note || '')}</td>${compareCells}<td><button type="button" class="quiet" data-action="ledger-open-edit" data-product-id="${esc(product.productId)}">修改</button></td></tr>`;
     }).join('');
     const compareExtra = ledgerView === 'compare' ? ['本次数量','当前差异','状态'] : [];
     const colSpan = columns.length + compareExtra.length;
@@ -2356,6 +2356,7 @@ function barcodeFigure(code){
     if (['floor','inventory','scan','ledger','records','reconciliation'].includes(action)) { event.preventDefault(); void navigateAndRefresh(action); return; }
     if (action === 'assistant' || action === 'settings') { event.preventDefault(); navTo(action); return; }
     if (action === 'archive-new') { event.preventDefault(); void navigateAndRefresh('ledger'); feedback('新一轮由账簿预览并确认后创建。'); return; }
+    if (action === 'ledger-open-edit') { event.preventDefault(); ledgerOpenEdit(button.dataset.productId); return; }
     if (action === 'sale-open') { event.preventDefault(); openSaleDialog(); return; }
     if (action === 'holds') { event.preventDefault(); void showHolds(); return; }
     if (action === 'zone') { event.preventDefault(); selectZone(button.dataset.id); return; }
@@ -2716,8 +2717,6 @@ function barcodeFigure(code){
     try { window.Assistant?.start?.(); } catch {}
     document.addEventListener('dblclick', event => {
       if (event.target.closest('button,input,select')) return;
-      const ledgerRow = event.target.closest('tr[data-ledger-product]');
-      if (ledgerRow && currentPage === 'ledger') return ledgerOpenEdit(ledgerRow.dataset.ledgerProduct);
       const editSpan = event.target.closest('[data-scan-edit]');
       if (editSpan && currentPage === 'scan') return scanInlineRename(editSpan);
     });
