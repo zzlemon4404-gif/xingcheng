@@ -968,3 +968,15 @@ dialog .r05-modal-actions-row {
 .shell #scanner .scan-table th:nth-child(14){width:98px!important}
 /* 06 记录：差异金额（零售）/差异成本（进货）表头加宽 */
 #records .records-11col th:nth-child(9),#records .records-11col th:nth-child(10){width:128px!important}
+
+/* 06 记录表：定宽总和收进屏内（此前 盘点名称=auto 吃太多导致 差异金额/成本被压成97，表头截断） */
+#records .records-11col th:nth-child(1){width:170px!important}
+#records .records-11col th:nth-child(2){width:84px!important}
+#records .records-11col th:nth-child(3){width:54px!important}
+#records .records-11col th:nth-child(4){width:58px!important}
+#records .records-11col th:nth-child(5),#records .records-11col th:nth-child(6),#records .records-11col th:nth-child(7){width:62px!important}
+#records .records-11col th:nth-child(8){width:56px!important}
+#records .records-11col th:nth-child(9),#records .records-11col th:nth-child(10){width:126px!important}
+#records .records-11col th:nth-child(11){width:130px!important}
+/* 03 品类列再宽一点（羽毛球线/大盘线 不再截） */
+.shell #scanner .scan-table th:nth-child(5){width:116px!important}
