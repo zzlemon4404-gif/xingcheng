@@ -34,6 +34,15 @@ function createLocationService() {
       if (!scope) throw new CommandError('OUT_OF_SCOPE', '该任务段不属于当前盘点轮次。', { field: 'scopeId', retryable: false });
     }
 
+    // 将显示为未分配的隐式余额落实到既有未分配货位，不新建实体货位。
+    const distributed = db.prepare('SELECT COALESCE(SUM(quantity_units),0) AS total FROM product_location_balance WHERE product_id=?').get(payload.productId).total;
+    const global = db.prepare('SELECT quantity_units FROM inventory_balance WHERE product_id=?').get(payload.productId)?.quantity_units;
+    const residue = global == null ? 0 : Math.max(0, global - distributed);
+    if (sourceId === UNASSIGNED_LOCATION_ID && residue > 0) {
+      db.prepare(`INSERT INTO product_location_balance(product_id, location_id, quantity_units, updated_at) VALUES(?,?,?,?)
+        ON CONFLICT(product_id,location_id) DO UPDATE SET quantity_units=quantity_units+excluded.quantity_units,updated_at=excluded.updated_at`)
+        .run(payload.productId, UNASSIGNED_LOCATION_ID, residue, now());
+    }
     const before = db.prepare('SELECT COALESCE(SUM(quantity_units), 0) AS total FROM product_location_balance WHERE product_id = ?').get(payload.productId).total;
     const source = db.prepare('SELECT quantity_units FROM product_location_balance WHERE product_id = ? AND location_id = ?').get(payload.productId, sourceId);
     if (!source || source.quantity_units < payload.physicalQtyUnits) {

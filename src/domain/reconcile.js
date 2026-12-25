@@ -129,7 +129,10 @@ function processingHint(row, roundState) {
   else if (row.isReviewed && !['相符', '服务'].includes(row.status) && !(row.status === '未处理' && row.isServiceExcluded)) text += '；已核对';
   if (row.missingRetailPrice && !row.isServiceExcluded) text += '；零售价待补';
   if (row.missingCostPrice && !row.isServiceExcluded) text += '；进货价待补';
-  if (row.flowMismatch) text += '；与03流水合计不一致，待接口联调';
+  if (row.openHoldUnits > 0) text += `；待核实挂单 ${row.openHoldUnits} 件（未扣减）`;
+  if (row.confirmedSaleUnits > 0) text += `；已确认销售 ${row.confirmedSaleUnits} 件`;
+  if (row.pendingReasons?.length) text += '；营业变动需核实';
+  if (row.flowMismatch && !row.confirmedSaleUnits) text += '；原扫码合计与有效实盘不同';
   return text;
 }
 function buildRow(pid, seq, context) {
@@ -139,8 +142,16 @@ function buildRow(pid, seq, context) {
   const meta = metaById.get(pid) || {};
   const ledger = round.ledgerItems[pid] || null;
   const hasLedger = Boolean(ledger && ledger.bookQtyMilli !== null && ledger.bookQtyMilli !== undefined);
-  const bookQtyMilli = hasLedger ? ledger.bookQtyMilli : null;
+  const originalBookQtyMilli = hasLedger ? ledger.bookQtyMilli : null;
+  const bookQtyMilli = hasLedger ? Inventory.expectedQtyMilli(round, pid) : null;
   const displayBookMilli = hasLedger ? bookQtyMilli : 0;
+  const movements = (round.businessEvents || []).filter(event => event.productId === pid);
+  const openHoldUnits = movements.filter(event => event.movementType === 'hold' && event.resolutionState === 'open')
+    .reduce((sum, event) => sum + (event.physicalQtyUnits || 0), 0);
+  const confirmedSales = movements.filter(event => event.movementType === 'sale' && event.status === 'confirmed');
+  const confirmedSaleUnits = confirmedSales.reduce((sum, event) => sum + (event.physicalQtyUnits || 0), 0);
+  const pendingReasons = movements.filter(event => event.pendingReason || event.status === 'pending')
+    .map(event => event.pendingReason || 'MOVEMENT_REQUIRES_REVIEW');
   const kind = dbRow.product_kind || product.productKind || 'unknown';
   const identityStatus = meta.identityStatus || product.identityStatus || (kind === 'unknown' ? 'unverified' : 'verified');
   const attribute = meta.attribute ?? (kind === 'service' ? '服务' : kind === 'physical' ? '实物' : null);
@@ -160,7 +171,7 @@ function buildRow(pid, seq, context) {
   const reconcileItem = (round.reconcileItems || {})[pid] || {};
   const hasCellCount = knownCells.some(cell => cell.physicalQtyUnits > 0) ||
     knownCells.some(cell => cell.physicalQtyUnits === 0 && cell.verifiedComplete) ||
-    Boolean(reconcileItem.physicalConfirmed);
+    Boolean(reconcileItem.physicalConfirmed) || confirmedSales.some(event => event.isInCountProjection && cellSum !== null);
 
   const isStranger = !hasLedger || meta.newEntry === true;
   const unknownQty = (round.unknownScanEvents || [])
@@ -229,7 +240,8 @@ function buildRow(pid, seq, context) {
     productId: pid, rowNumber: seq, barcode, skuCode, productName,
     categoryId, categoryPath: basisCore.categoryPath, categoryLevel1: cat.level1, categoryLevel2: cat.level2,
     categoryLevel1Id: cat.level1Id, categoryLevel2Id: cat.level2Id,
-    hasLedger, implicitZero, bookQtyMilli, displayBookQtyMilli: displayBookMilli, ledgerQtyMilli: bookQtyMilli,
+    hasLedger, implicitZero, bookQtyMilli, displayBookQtyMilli: displayBookMilli, ledgerQtyMilli: originalBookQtyMilli,
+    originalBookQtyMilli, expectedQtyMilli: bookQtyMilli, openHoldUnits, confirmedSaleUnits,
     physicalQtyUnits, countedPhysicalUnits: physicalQtyUnits,
     differenceQtyMilli, physicalQtyMilli: physicalQtyUnits == null ? null : physicalQtyUnits * MILLI,
     retailPriceDecimal: retailDecimal, costPriceDecimal: costDecimal,
@@ -244,7 +256,7 @@ function buildRow(pid, seq, context) {
     isReviewed, reviewStatus: isReviewed ? 'reviewed' : reviewState === 'invalidated' ? 'stale' : 'unreviewed',
     reviewFingerprint: nativeFp, reconcileFingerprint: fp05, reviewedAt: isReviewed ? (review?.reviewedAt ?? null) : null,
     requiresReview, flowMismatch,
-    pendingReasons: []
+    pendingReasons
   };
   row.processingHint = processingHint(row, roundState);
   row.allowedActions = ['open', 'paused'].includes(roundState) ? ['reconcileReview', 'reconcileAnnotate'] : [];

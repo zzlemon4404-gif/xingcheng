@@ -417,7 +417,10 @@ function insertSnapshot(db, round, finishData, context) {
   const collections = databaseRoundEventCollections(db, round);
   round.countEvents = collections.countEvents;
   round.serviceEvents = collections.serviceEvents;
-  round.businessEvents = collections.businessEvents;
+  const domainBusinessEvents = new Map((round.businessEvents || []).map(event => [event.eventId, event]));
+  round.businessEvents = collections.businessEvents.map(event => ({
+    ...event, ...event.evidence, ...domainBusinessEvents.get(event.eventId)
+  }));
   round.reviewEvents = collections.reviewEvents;
   round.locationTransferEvents = collections.locationTransferEvents;
   round.inventoryBalanceEvents = collections.inventoryBalanceEvents;
@@ -972,10 +975,14 @@ function createDomainServices({ databaseManager, permissionService }) {
     if (!product.is_active || product.product_kind !== 'physical') throw new CommandError('VALIDATION', '僅可修正有效實物商品的实际库存。', { field: 'productId', retryable: false });
     const locId = payload.locationId == null ? UNASSIGNED_LOCATION_ID : payload.locationId;
     if (!database.prepare('SELECT 1 FROM location WHERE location_id=? AND is_active=1').get(locId)) throw new CommandError('NOT_FOUND', '货位不存在或已停用。', { field: 'locationId', retryable: false });
-    const before = database.prepare('SELECT quantity_units FROM product_location_balance WHERE product_id=? AND location_id=?').get(payload.productId, locId)?.quantity_units ?? 0;
-    const distributed = database.prepare('SELECT COUNT(*) AS count FROM product_location_balance WHERE product_id=?').get(payload.productId).count;
+    const explicitBefore = database.prepare('SELECT quantity_units FROM product_location_balance WHERE product_id=? AND location_id=?').get(payload.productId, locId)?.quantity_units ?? 0;
+    const distribution = database.prepare('SELECT COUNT(*) AS count, COALESCE(SUM(quantity_units),0) AS total FROM product_location_balance WHERE product_id=?').get(payload.productId);
     const oldBalance = database.prepare('SELECT quantity_units FROM inventory_balance WHERE product_id=?').get(payload.productId)?.quantity_units ?? 0;
-    if (distributed === 0 && oldBalance > 0) throw new CommandError('CONFLICT', '当前实际库存尚未分配到货位，先完成货位分配再按货位修正。', { field: 'locationId', retryable: false });
+    // 结轮会写总库存，未分配部分可能仅以总量与货位分布之差存在。
+    // 直接修正未分配余额时先纳入这部分，避免要求虚构货位或凭空增加库存。
+    const undistributed = Math.max(0, oldBalance - distribution.total);
+    const before = explicitBefore + (locId === UNASSIGNED_LOCATION_ID ? undistributed : 0);
+    if (locId !== UNASSIGNED_LOCATION_ID && distribution.count === 0 && oldBalance > 0) throw new CommandError('CONFLICT', '当前库存尚未分配到实体货位，可先修正未分配库存或完成货位分配。', { field: 'locationId', retryable: false });
     const after = before + payload.deltaUnits;
     if (!Number.isSafeInteger(after) || after < 0) throw new CommandError('VALIDATION', '修正后货位库存不能为负数。', { field: 'deltaUnits', retryable: false });
     const total = oldBalance + payload.deltaUnits;

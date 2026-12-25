@@ -489,13 +489,26 @@ function mutateTransferLocation(round, payload, options) {
     coverage: coverageState(round, product).coverage } };
 }
 
-function applyMovementPhysicalProjection(round, product, quantity, occurredAt, locationId, direction) {
+function applyMovementPhysicalProjection(round, product, quantity, occurredAt, locationId, direction, movementType) {
   const locations = requiredLocations(round, product);
   const relevantCells = locations.map(location => getCell(round, product.productId, location)).filter(Boolean);
   const countedCells = relevantCells.filter(cell => cell.physicalQtyUnits !== null);
   if (!countedCells.length) return { applied: false, pendingReason: null };
   if (locationId === null) {
     const time = Date.parse(occurredAt);
+    // 03 的整店无货位扫码使用唯一的汇总计数格。确认销售时扣有效实盘，
+    // 不修改原扫码流水；有多个实际货位时保留原来的保守核对路径。
+    if (movementType === 'sale' && !product.locationIds.length && countedCells.length === 1 &&
+        countedCells[0].locationId === null) {
+      const cell = countedCells[0];
+      const countTime = Date.parse(cell.completedAt || cell.lastCountAt);
+      if (!Number.isFinite(countTime)) return { applied: false, pendingReason: 'COUNT_TIME_UNKNOWN' };
+      if (time < countTime) return { applied: false, pendingReason: null };
+      if (cell.physicalQtyUnits < quantity) return { applied: false, pendingReason: 'PHYSICAL_QTY_UNDERFLOW' };
+      cell.physicalQtyUnits -= quantity;
+      cell.lastCountAt = occurredAt;
+      return { applied: true, pendingReason: null };
+    }
     const allCountsAfterMovement = Number.isFinite(time) && countedCells.every(cell => {
       const countTime = Date.parse(cell.completedAt || cell.lastCountAt);
       return Number.isFinite(countTime) && time < countTime;
@@ -611,7 +624,7 @@ function mutateRecordMovement(round, payload, options) {
   if (payload.isInCountProjection === true) {
     record.isInCountProjection = true;
   } else if (direction !== 0) {
-    const physical = applyMovementPhysicalProjection(round, product, quantity, occurredAt, locationId, direction);
+    const physical = applyMovementPhysicalProjection(round, product, quantity, occurredAt, locationId, direction, movementType);
     record.pendingReason = physical.pendingReason;
     record.isInCountProjection = physical.applied;
     record.physicalDeltaUnits = physical.applied ? direction * quantity : 0;
@@ -779,6 +792,8 @@ function mutateResolveHold(round, payload, options = {}) {
       eventId: payload.saleEventId, requestId: payload.requestId
     }, options);
     if (!sale.ok) return sale;
+    // 未能安全确认的销售不能把挂单标为已经扣减。
+    if (sale.data.status !== 'confirmed') return reject('CONFLICT', '销售数量超过当前应有量或身份待核，请核实后再确认成交。', round.revision);
     saleEventId = sale.data.eventId;
   }
   hold.resolutionState = 'sold';
@@ -1205,6 +1220,7 @@ module.exports = {
   basisFingerprint,
   calculateRound,
   calculateRowModel,
+  expectedQtyMilli,
   coverageByLocation,
   createInventoryState,
   createRound,

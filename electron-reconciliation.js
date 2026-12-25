@@ -325,7 +325,7 @@ window.CANONICAL_UI_MODE = true;
         <td>${esc(row.skuCode || '—')}</td>
         <td>${nameCell}</td>
         <td class="r05-cat"><span>${esc(row.categoryLevel1 || '未分类')}</span>${row.categoryLevel2 ? `<small>${esc(row.categoryLevel2)}</small>` : ''}</td>
-        <td class="r05-num" title="${row.hasLedger ? '本轮账面' : '无本轮账面（非真实 0）'}">${esc(bookText)}</td>
+        <td class="r05-num" title="${row.hasLedger ? esc(row.originalBookQtyMilli != null && row.originalBookQtyMilli !== row.bookQtyMilli ? '原账面 ' + fmtQtyMilli(row.originalBookQtyMilli) + '；当前应有 ' + bookText : '本轮账面') : '无本轮账面（非真实 0）'}">${esc(bookText)}</td>
         <td class="r05-num">${esc(physicalText)}</td>
         <td class="r05-num">${esc(diffText)}</td>
         <td class="r05-num">${retailText}</td>
