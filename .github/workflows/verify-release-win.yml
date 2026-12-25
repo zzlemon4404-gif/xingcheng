@@ -1,0 +1,58 @@
+name: Verify published Windows installer
+on:
+  push:
+    branches:
+      - ci/win-build-b77ede5
+    paths:
+      - '.github/workflows/verify-release-win.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - name: Download, hash, install and start exact release asset
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $asset = Join-Path $env:RUNNER_TEMP 'Setup.1.0.0.exe'
+          curl.exe -L --fail --retry 2 -o "$asset" https://github.com/zzlemon4404-gif/xingcheng/releases/download/win-build-1/Setup.1.0.0.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Installer download failed' }
+          $bytes = (Get-Item -LiteralPath $asset).Length
+          $sha = (Get-FileHash -LiteralPath $asset -Algorithm SHA256).Hash.ToLower()
+          Write-Host "Downloaded size: $bytes; SHA256: $sha"
+          if ($bytes -ne 135214738 -or $sha -ne 'e2c6906d28230f953adf8a52d856afbeb436fd0aa554bdd7b6a12e2e72154c9b') { throw 'Downloaded asset differs from published installer' }
+          $dir = Join-Path $env:RUNNER_TEMP 'shishu-install-check'
+          $profile = Join-Path $env:RUNNER_TEMP 'shishu-profile-check'
+          $p = Start-Process -FilePath $asset -ArgumentList @('/S',"/D=$dir") -Wait -PassThru
+          Write-Host "Installer exit code: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { throw "Installer exited $($p.ExitCode)" }
+          $exe = Join-Path $dir '拾数盘点.exe'
+          if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'Expected installed application not found' }
+          Write-Host "Installed executable: $exe"
+          $env:ELECTRON_ENABLE_LOGGING='1'
+          $log = Join-Path $env:RUNNER_TEMP 'shishu-start.log'
+          $p = Start-Process -FilePath $exe -ArgumentList @("--user-data-dir=$profile",'--remote-debugging-port=9337','--remote-debugging-address=127.0.0.1','--enable-logging=file',"--log-file=$log") -PassThru
+          try {
+            $db = Join-Path $profile 'shishu-inventory.sqlite'
+            $page = $null
+            for ($i=0; $i -lt 45; $i++) {
+              Start-Sleep -Seconds 1
+              $p.Refresh()
+              if ($p.HasExited) { throw "Application exited prematurely with code $($p.ExitCode)" }
+              try {
+                $pages = Invoke-RestMethod -Uri 'http://127.0.0.1:9337/json/list' -TimeoutSec 1
+                $page = @($pages | Where-Object { $_.type -eq 'page' -and $_.url -match 'index\.html' -and $_.title -like '*拾数*' }) | Select-Object -First 1
+              } catch { }
+              if ($page -and (Test-Path -LiteralPath $db)) { break }
+            }
+            if (-not $page) { throw 'Application window did not load the stocktake page' }
+            if (-not (Test-Path -LiteralPath $db -PathType Leaf)) { throw 'Database was not created in the isolated profile' }
+            Write-Host "Page loaded: $($page.title)"
+            Write-Host "Fresh SQLite database: $db ($((Get-Item -LiteralPath $db).Length) bytes)"
+            Write-Host 'PASS: verified released bytes, successful installation, visible application page and isolated database creation.'
+          } finally {
+            if (Test-Path $log) { Get-Content -LiteralPath $log -Tail 100 }
+            if ($p -and -not $p.HasExited) { Stop-Process -Id $p.Id -ErrorAction SilentlyContinue }
+          }
