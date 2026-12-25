@@ -1147,3 +1147,9 @@ html{overflow-y:scroll!important}
 .shell #ledger .ledger-table th:nth-child(4){width:196px!important}
 .shell #ledger .ledger-table th:nth-child(13){width:96px!important;min-width:96px!important}
 .shell #ledger .ledger-table td:nth-child(13) button{height:28px!important;min-height:28px!important;padding:0 12px!important;font-size:12.5px!important}
+
+/* 整表铺满宽度：品名列改为 auto 吃掉剩余空间（04/02），不再右侧留白 */
+.shell #ledger .ledger-table{width:100%!important}
+.shell #ledger .ledger-table th:nth-child(4){width:auto!important;min-width:200px!important}
+.shell #inventory #stock-grid{width:100%!important}
+.shell #inventory #stock-grid th:nth-child(4){width:auto!important;min-width:200px!important}
