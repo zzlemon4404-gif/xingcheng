@@ -1091,3 +1091,9 @@ dialog .r05-modal-actions-row {
 .shell #scanner .scan-table th:nth-child(13){width:auto!important;min-width:120px!important}
 .shell #scanner .scan-table th:nth-child(14){width:90px!important}
 .shell #scanner .scan-table th:nth-child(15){width:120px!important}
+
+/* 条码数字旁边显示复制小图标，悬停有反馈 */
+.table-barcode .barcode-copy-icon{display:inline!important;font-size:10px!important;margin-left:3px!important;opacity:.5!important;vertical-align:baseline!important}
+.table-barcode .scan-code-copy:hover .barcode-copy-icon,.table-barcode .scan-code-copy:hover .barcode-num{opacity:1!important;text-decoration:underline!important;color:#000!important}
+.table-barcode .scan-code-copy:hover .barcode-copy-icon{opacity:1!important}
+.table-barcode .scan-code-copy{transition:color .12s ease}
