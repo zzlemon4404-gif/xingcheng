@@ -375,7 +375,7 @@ dialog input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 /* 数据单元格统一：42px 行高、6px 10px 内边距、13px 正文、1px 细灰线、默认左对齐 */
 .shell table tbody td,
 #desktop .wrap tbody td {
-  height: 42px !important;
+  height: auto !important;
   min-height: 42px !important;
   padding: 6px 10px !important;
   font-size: 13px !important;
