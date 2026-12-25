@@ -1,0 +1,139 @@
+name: Six page button QA then Windows installer
+on:
+  push:
+    branches:
+      - ci/win-build-b77ede5
+    paths:
+      - '.github/workflows/final-qa-and-package.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 11fc4a80ec7e87e67230cdfffc9eb1e264ff706e
+          persist-credentials: false
+          path: app
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          path: test-spec
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install and test targeted functions
+        working-directory: app
+        run: |
+          npm install
+          Copy-Item ../test-spec/.github/hold-unassigned-regression.test.cjs tests/contracts/hold-unassigned-regression.test.cjs
+          node --test tests/contracts/hold-unassigned-regression.test.cjs
+      - name: Match Electron native module
+        working-directory: app
+        run: npm run rebuild:native
+      - name: Actual six-page clicks and hit testing both window sizes
+        working-directory: app
+        run: |
+          Copy-Item ../test-spec/.github/qa-buttons.cjs tests/e2e/qa-buttons.cjs
+          node tests/e2e/qa-buttons.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: final-button-evidence
+          path: app/format-evidence/
+          if-no-files-found: warn
+          retention-days: 7
+  package:
+    needs: verify
+    runs-on: windows-latest
+    timeout-minutes: 35
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout immutable source
+        uses: actions/checkout@v4
+        with:
+          ref: 11fc4a80ec7e87e67230cdfffc9eb1e264ff706e
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Confirm source and platform
+        shell: pwsh
+        run: |
+          git rev-parse HEAD
+          node -v
+          npm -v
+          if ((node -p process.platform) -ne 'win32' -or (node -p process.arch) -ne 'x64') { throw 'Windows x64 required' }
+      - name: Install dependencies
+        shell: pwsh
+        run: npm install
+      - name: Build Windows installer
+        shell: pwsh
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npm run dist:win -- --publish never
+      - name: Check installer and deny any packaged data files
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $exe = @(Get-ChildItem -LiteralPath dist -File -Filter '*Setup*.exe')
+          if ($exe.Count -ne 1) { throw "Expected one Setup.exe, found $($exe.Count)" }
+          if (-not (Test-Path dist/win-unpacked -PathType Container)) { throw 'win-unpacked missing' }
+          $bad = @(Get-ChildItem -LiteralPath dist/win-unpacked -Recurse -File | Where-Object { $_.Extension -match '^\.(xlsx|xls|xlsm|sqlite|sqlite3|db|db3)$' })
+          if ($bad.Count -gt 0) { throw 'Unexpected workbook or database packaged; refusing release' }
+          node -e "const a=require('@electron/asar');const entries=a.listPackage('dist/win-unpacked/resources/app.asar');if(entries.some(x=>/\.(xlsx|xls|xlsm|sqlite|sqlite3|db|db3)$/i.test(x)))throw Error('Unexpected workbook or database in app.asar');"
+          if ($LASTEXITCODE -ne 0) { throw 'ASAR data check failed' }
+          $exe | Select-Object Name,Length
+          Get-FileHash -LiteralPath $exe[0].FullName -Algorithm SHA256
+      - name: Test installer in isolated profile before release
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = @(Get-ChildItem -LiteralPath dist -File -Filter '*Setup*.exe')
+          $dir = Join-Path $env:RUNNER_TEMP 'shishu-install-check'
+          $profile = Join-Path $env:RUNNER_TEMP 'shishu-profile-check'
+          $p = Start-Process -FilePath $exe[0].FullName -ArgumentList @('/S',"/D=$dir") -Wait -PassThru
+          Write-Host "Installer exit code: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { throw "Installer exited $($p.ExitCode)" }
+          $exe = Join-Path $dir '拾数盘点.exe'
+          if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'Expected installed application not found' }
+          Write-Host "Installed executable: $exe"
+          $env:ELECTRON_ENABLE_LOGGING='1'
+          $log = Join-Path $env:RUNNER_TEMP 'shishu-start.log'
+          $p = Start-Process -FilePath $exe -ArgumentList @("--user-data-dir=$profile",'--remote-debugging-port=9337','--remote-debugging-address=127.0.0.1','--enable-logging=file',"--log-file=$log") -PassThru
+          try {
+            $db = Join-Path $profile 'shishu-inventory.sqlite'
+            $page = $null
+            for ($i=0; $i -lt 45; $i++) {
+              Start-Sleep -Seconds 1
+              $p.Refresh()
+              if ($p.HasExited) { throw "Application exited prematurely with code $($p.ExitCode)" }
+              try {
+                $pages = Invoke-RestMethod -Uri 'http://127.0.0.1:9337/json/list' -TimeoutSec 1
+                $page = @($pages | Where-Object { $_.type -eq 'page' -and $_.url -match 'index\.html' -and $_.title -like '*拾数*' }) | Select-Object -First 1
+              } catch { }
+              if ($page -and (Test-Path -LiteralPath $db)) { break }
+            }
+            if (-not $page) { throw 'Application window did not load the stocktake page' }
+            if (-not (Test-Path -LiteralPath $db -PathType Leaf)) { throw 'Database was not created in the isolated profile' }
+            Write-Host "Page loaded: $($page.title)"
+            Write-Host "Fresh SQLite database: $db ($((Get-Item -LiteralPath $db).Length) bytes)"
+            Write-Host 'PASS: installer successfully installed, opened the page and created isolated SQLite.'
+          } finally {
+            if (Test-Path $log) { Get-Content -LiteralPath $log -Tail 100 }
+            if ($p -and -not $p.HasExited) { Stop-Process -Id $p.Id -ErrorAction SilentlyContinue }
+          }
+      - name: Publish only verified installer
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $exe = @(Get-ChildItem -LiteralPath dist -File -Filter '*Setup*.exe')
+          if ($exe.Count -ne 1) { throw 'Expected a unique installer' }
+          gh release create win-build-2 --repo zzlemon4404-gif/xingcheng --target 11fc4a80ec7e87e67230cdfffc9eb1e264ff706e --title '拾数盘点 1.0.0 Windows x64 · 修正版' --notes '六页格式及按钮复测，修复挂单成交和未分配库存调整。不含真实数据文件，原版保留。' "$($exe[0].FullName)"
+          if ($LASTEXITCODE -ne 0) { throw 'Release publication failed' }
+          gh release view win-build-2 --repo zzlemon4404-gif/xingcheng --json url,assets,tagName
