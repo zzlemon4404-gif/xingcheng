@@ -1072,3 +1072,6 @@ dialog .r05-modal-actions-row {
 
 /* 行内所有单元格跟随行高（时间格此前被定死 42px，行高 78 时下面露白框） */
 .shell table td{height:auto!important;vertical-align:middle!important}
+
+/* 时间格 (03 第14列) 跟随行高，修下面露白框 */
+#scanner td.scan-row-time,.shell #scanner .scan-table td:nth-child(14){height:auto!important;min-height:0!important;vertical-align:middle!important}
