@@ -29,19 +29,19 @@ html, body {
 }
 
 .shell,
-#desktop main {
+.shell main {
   background: var(--bw-surface) !important;
   padding: 16px 24px 24px !important;
   max-width: none !important;
   box-sizing: border-box !important;
 }
 
-html.embedded-reconciliation #desktop main {
+html.embedded-reconciliation .shell main {
   padding: 12px 24px 16px !important;
 }
 
 /* 去掉全局杂散阴影与渐变（01 卖场工作台 #floor 不受影响） */
-#inventory *, #scan *, #ledger *, #records *, #desktop * {
+#inventory *, #scan *, #ledger *, #records *, .shell * {
   box-shadow: none !important;
 }
 
@@ -82,7 +82,7 @@ header.bar {
   margin: 0 !important;
 }
 
-#inventory h2, #scan h2, #ledger h2, #records h2, #desktop h2, dialog h2 {
+#inventory h2, #scan h2, #ledger h2, #records h2, .shell h2, dialog h2 {
   font-size: 15px !important;
   font-weight: 700 !important;
   color: var(--bw-ink) !important;
@@ -95,7 +95,7 @@ header.bar {
 }
 
 /* 3. 按钮 / 输入框 / 下拉 / 搜索（统一高 32px、圆角 6px、白底黑边或黑底白字） */
-#inventory button, #scan button, #ledger button, #records button, #desktop button, dialog button {
+#inventory button, #scan button, #ledger button, #records button, .shell button, dialog button {
   height: 32px !important;
   min-height: 32px !important;
   padding: 0 12px !important;
@@ -117,13 +117,13 @@ header.bar {
 #scan button:hover:not(:disabled),
 #ledger button:hover:not(:disabled),
 #records button:hover:not(:disabled),
-#desktop button:hover:not(:disabled),
+.shell button:hover:not(:disabled),
 dialog button:hover:not(:disabled) {
   background: var(--bw-bg) !important;
 }
 
 #inventory button.primary, #scan button.primary, #ledger button.primary, #records button.primary,
-#desktop button.primary, #desktop button.end, dialog button.primary,
+.shell button.primary, .shell button.end, dialog button.primary,
 .page-search button[type="submit"],
 .nav button[aria-current="page"] {
   background: var(--bw-ink) !important;
@@ -135,8 +135,8 @@ dialog button:hover:not(:disabled) {
 #scan button.primary:hover:not(:disabled),
 #ledger button.primary:hover:not(:disabled),
 #records button.primary:hover:not(:disabled),
-#desktop button.primary:hover:not(:disabled),
-#desktop button.end:hover:not(:disabled),
+.shell button.primary:hover:not(:disabled),
+.shell button.end:hover:not(:disabled),
 dialog button.primary:hover:not(:disabled),
 .page-search button[type="submit"]:hover:not(:disabled) {
   background: #333333 !important;
@@ -144,7 +144,7 @@ dialog button.primary:hover:not(:disabled),
 }
 
 #inventory button:disabled, #scan button:disabled, #ledger button:disabled, #records button:disabled,
-#desktop button:disabled, dialog button:disabled {
+.shell button:disabled, dialog button:disabled {
   background: var(--bw-bg) !important;
   color: var(--bw-muted) !important;
   border-color: var(--bw-line) !important;
@@ -156,9 +156,9 @@ dialog button.primary:hover:not(:disabled),
 #scan input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 #ledger input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 #records input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
-#desktop input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+.shell input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 dialog input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
-#inventory select, #scan select, #ledger select, #records select, #desktop select, dialog select {
+#inventory select, #scan select, #ledger select, #records select, .shell select, dialog select {
   height: 32px !important;
   min-height: 32px !important;
   padding: 0 10px !important;
@@ -199,9 +199,9 @@ dialog input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 .records-filters,
 .tab-row,
 .cat-row,
-#desktop .filter-bar,
-#desktop .tab-row,
-#desktop .r05-cat-rows .category-filters {
+.shell .filter-bar,
+.shell .tab-row,
+.shell .r05-cat-rows .category-filters {
   display: flex !important;
   flex-wrap: wrap !important;
   align-items: center !important;
@@ -226,7 +226,7 @@ dialog input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 
 .tab-row button,
 .ledger-tabs button,
-#desktop .tab-row .filters button {
+.shell .tab-row .filters button {
   height: 30px !important;
   min-height: 30px !important;
   padding: 0 12px !important;
@@ -240,8 +240,8 @@ dialog input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 .tab-row button[aria-selected="true"],
 .tab-row button[aria-pressed="true"],
 .ledger-tabs button[aria-pressed="true"],
-#desktop .tab-row .filters button.active,
-#desktop .tab-row .filters button[aria-pressed="true"] {
+.shell .tab-row .filters button.active,
+.shell .tab-row .filters button[aria-pressed="true"] {
   background: var(--bw-ink) !important;
   color: var(--bw-surface) !important;
   border-color: var(--bw-ink) !important;
@@ -250,7 +250,7 @@ dialog input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 
 /* 分类筛选 chips：高 30px，白底黑字细黑边，选中反转，＋/× 统一 */
 .cat-row .cat-label,
-#desktop .r05-cat-rows .cat-label {
+.shell .r05-cat-rows .cat-label {
   font-size: 12px !important;
   font-weight: 600 !important;
   color: var(--bw-muted) !important;
@@ -259,7 +259,7 @@ dialog input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 }
 
 .cat-row .cat-btn,
-#desktop .r05-cat-rows .category-filters button {
+.shell .r05-cat-rows .category-filters button {
   height: 30px !important;
   min-height: 30px !important;
   padding: 0 10px !important;
@@ -272,7 +272,7 @@ dialog input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 
 .cat-row .cat-btn[aria-pressed="true"],
 .cat-row .cat-btn.active,
-#desktop .r05-cat-rows .category-filters button.active {
+.shell .r05-cat-rows .category-filters button.active {
   background: var(--bw-ink) !important;
   color: var(--bw-surface) !important;
   border-color: var(--bw-ink) !important;
@@ -326,7 +326,7 @@ dialog input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 .table-wrap,
 .stock-table,
 #scan .scan-table-wrap,
-#desktop .wrap {
+.shell .wrap {
   width: 100% !important;
   max-width: 100% !important;
   overflow-x: hidden !important;
@@ -339,7 +339,7 @@ dialog input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 .table-wrap > table,
 .stock-table > table,
 #scan .scan-table,
-#desktop .wrap > table {
+.shell .wrap > table {
   width: 100% !important;
   min-width: 0 !important;
   max-width: 100% !important;
@@ -350,7 +350,7 @@ dialog input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 
 /* 表头统一：36px 高、黑底白字 13px、单行不换行、默认左对齐 */
 .shell table thead th,
-#desktop .wrap thead th {
+.shell .wrap thead th {
   height: 36px !important;
   min-height: 36px !important;
   padding: 6px 10px !important;
@@ -368,13 +368,13 @@ dialog input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
   border-right: 1px solid #2b2b2b !important;
 }
 .shell table thead th:last-child,
-#desktop .wrap thead th:last-child {
+.shell .wrap thead th:last-child {
   border-right: 0 !important;
 }
 
 /* 数据单元格统一：42px 行高、6px 10px 内边距、13px 正文、1px 细灰线、默认左对齐 */
 .shell table tbody td,
-#desktop .wrap tbody td {
+.shell .wrap tbody td {
   height: 42px !important;
   min-height: 42px !important;
   padding: 6px 10px !important;
@@ -390,18 +390,18 @@ dialog input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 }
 
 .shell table tbody tr:hover td,
-#desktop .wrap tbody tr:hover td {
+.shell .wrap tbody tr:hover td {
   background: var(--bw-bg) !important;
 }
 
 /* 四类对齐铁律：表头 th 与数据 td 严格同向 */
 .shell table th.num,
-#desktop .wrap th.r05-num {
+.shell .wrap th.r05-num {
   text-align: center !important;
   white-space: nowrap !important;
 }
 .shell table td.num,
-#desktop .wrap td.r05-num {
+.shell .wrap td.r05-num {
   text-align: right !important;
   font-variant-numeric: tabular-nums !important;
   white-space: nowrap !important;
@@ -411,7 +411,7 @@ dialog input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 
 .shell table td.col-center,
 .shell table td.stock-check,
-#desktop .wrap td.r05-center {
+.shell .wrap td.r05-center {
   text-align: center !important;
   white-space: nowrap !important;
 }
@@ -435,14 +435,14 @@ dialog input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 
 /* 表格内小操作按钮（高 26px，不撑破 42px 行高） */
 .shell table tbody td button,
-#desktop .wrap tbody td button:not(.r05-link):not(.r05-code-btn) {
+.shell .wrap tbody td button:not(.r05-link):not(.r05-code-btn) {
   height: 26px !important;
   min-height: 26px !important;
   padding: 0 8px !important;
   font-size: 12px !important;
   border-radius: 4px !important;
 }
-#desktop .wrap tbody td button.r05-link {
+.shell .wrap tbody td button.r05-link {
   height: auto !important;
   min-height: 0 !important;
   padding: 0 !important;
@@ -455,7 +455,7 @@ dialog input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
   white-space: normal !important;
   justify-content: flex-start !important;
 }
-#desktop .wrap tbody td button.r05-link:hover {
+.shell .wrap tbody td button.r05-link:hover {
   text-decoration: underline !important;
   background: transparent !important;
 }
@@ -525,7 +525,7 @@ dialog input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 }
 
 /* 05 紧凑条码号按钮（点击放大看条码图） */
-#desktop .wrap tbody td button.r05-code-btn {
+.shell .wrap tbody td button.r05-code-btn {
   height: auto !important;
   min-height: 0 !important;
   padding: 0 !important;
@@ -538,7 +538,7 @@ dialog input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
   cursor: zoom-in !important;
   text-align: left !important;
 }
-#desktop .wrap tbody td button.r05-code-btn:hover {
+.shell .wrap tbody td button.r05-code-btn:hover {
   text-decoration: underline !important;
 }
 
@@ -595,36 +595,36 @@ dialog input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 #ledger .ledger-table th:nth-child(12) { width: 116px !important; }
 
 /* 05 差异对账（17 列极密台账，内边距 6px 6px，表头与数据严格同向） */
-#desktop .wrap.show-finance table th {
+.shell .wrap.show-finance table th {
   padding: 6px 6px !important;
   font-size: 12px !important;
 }
-#desktop .wrap.show-finance table td {
+.shell .wrap.show-finance table td {
   padding: 6px 6px !important;
   font-size: 12px !important;
   height: 40px !important;
   min-height: 40px !important;
 }
-#desktop .wrap.show-finance table col:nth-child(1)  { width: 38px !important; }
-#desktop .wrap.show-finance table col:nth-child(2)  { width: 104px !important; }
-#desktop .wrap.show-finance table col:nth-child(3)  { width: 70px !important; }
-#desktop .wrap.show-finance table col:nth-child(4)  { width: auto !important; }
-#desktop .wrap.show-finance table col:nth-child(5)  { width: 88px !important; }
-#desktop .wrap.show-finance table col:nth-child(6)  { width: 60px !important; }
-#desktop .wrap.show-finance table col:nth-child(7)  { width: 60px !important; }
-#desktop .wrap.show-finance table col:nth-child(8)  { width: 54px !important; }
-#desktop .wrap.show-finance table col:nth-child(9)  { width: 64px !important; }
-#desktop .wrap.show-finance table col:nth-child(10) { width: 74px !important; }
-#desktop .wrap.show-finance table col:nth-child(11) { width: 64px !important; }
-#desktop .wrap.show-finance table col:nth-child(12) { width: 74px !important; }
-#desktop .wrap.show-finance table col:nth-child(13) { width: 66px !important; }
-#desktop .wrap.show-finance table col:nth-child(14) { width: 108px !important; }
-#desktop .wrap.show-finance table col:nth-child(15) { width: 84px !important; }
-#desktop .wrap.show-finance table col:nth-child(16) { width: 92px !important; }
-#desktop .wrap.show-finance table col:nth-child(17) { width: 50px !important; }
+.shell .wrap.show-finance table col:nth-child(1)  { width: 38px !important; }
+.shell .wrap.show-finance table col:nth-child(2)  { width: 104px !important; }
+.shell .wrap.show-finance table col:nth-child(3)  { width: 70px !important; }
+.shell .wrap.show-finance table col:nth-child(4)  { width: auto !important; }
+.shell .wrap.show-finance table col:nth-child(5)  { width: 88px !important; }
+.shell .wrap.show-finance table col:nth-child(6)  { width: 60px !important; }
+.shell .wrap.show-finance table col:nth-child(7)  { width: 60px !important; }
+.shell .wrap.show-finance table col:nth-child(8)  { width: 54px !important; }
+.shell .wrap.show-finance table col:nth-child(9)  { width: 64px !important; }
+.shell .wrap.show-finance table col:nth-child(10) { width: 74px !important; }
+.shell .wrap.show-finance table col:nth-child(11) { width: 64px !important; }
+.shell .wrap.show-finance table col:nth-child(12) { width: 74px !important; }
+.shell .wrap.show-finance table col:nth-child(13) { width: 66px !important; }
+.shell .wrap.show-finance table col:nth-child(14) { width: 108px !important; }
+.shell .wrap.show-finance table col:nth-child(15) { width: 84px !important; }
+.shell .wrap.show-finance table col:nth-child(16) { width: 92px !important; }
+.shell .wrap.show-finance table col:nth-child(17) { width: 50px !important; }
 
-#desktop .wrap.show-finance table td select.r05-mark-select,
-#desktop .wrap.show-finance table td input.r05-note-input {
+.shell .wrap.show-finance table td select.r05-mark-select,
+.shell .wrap.show-finance table td input.r05-note-input {
   height: 26px !important;
   min-height: 26px !important;
   padding: 0 6px !important;
@@ -633,12 +633,12 @@ dialog input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
   border: 1px solid var(--bw-line) !important;
   border-radius: 4px !important;
 }
-#desktop .wrap.show-finance table td select.r05-mark-select:focus,
-#desktop .wrap.show-finance table td input.r05-note-input:focus {
+.shell .wrap.show-finance table td select.r05-mark-select:focus,
+.shell .wrap.show-finance table td input.r05-note-input:focus {
   border-color: var(--bw-ink) !important;
 }
 
-#desktop .r05-check {
+.shell .r05-check {
   width: 26px !important;
   height: 26px !important;
   min-height: 26px !important;
@@ -646,7 +646,7 @@ dialog input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
   border: 1px solid var(--bw-ink) !important;
   border-radius: 4px !important;
 }
-#desktop .r05-check.is-on {
+.shell .r05-check.is-on {
   background: var(--bw-success) !important;
   border-color: var(--bw-success) !important;
   color: var(--bw-surface) !important;
@@ -845,15 +845,15 @@ dialog .r05-modal-actions-row {
 #ledger .ledger-table:not(.ledger-original-table):not(.ledger-compare-table) td:nth-child(10) {
   text-align: right !important;
 }
-#desktop .wrap.show-finance table th.r05-num.r05-num {
+.shell .wrap.show-finance table th.r05-num.r05-num {
   text-align: center !important;
 }
-#desktop .wrap.show-finance table td.r05-num.r05-num {
+.shell .wrap.show-finance table td.r05-num.r05-num {
   text-align: right !important;
 }
-#desktop .wrap.show-finance table :is(th,td):nth-child(1):nth-child(1),
-#desktop .wrap.show-finance table :is(th,td):nth-child(13):nth-child(13),
-#desktop .wrap.show-finance table :is(th,td):nth-child(17):nth-child(17) {
+.shell .wrap.show-finance table :is(th,td):nth-child(1):nth-child(1),
+.shell .wrap.show-finance table :is(th,td):nth-child(13):nth-child(13),
+.shell .wrap.show-finance table :is(th,td):nth-child(17):nth-child(17) {
   text-align: center !important;
 }
 /* 03 扫码流水行高终裁（unify:1623 的 height:auto/min-height:0 按 id 特异性压倒通配规则） */
@@ -910,30 +910,30 @@ dialog .r05-modal-actions-row {
 }
 
 /* ===== 03 扫码表：列宽总和不再超屏（1426 窗口内放得下），右侧列不再被压扁 ===== */
-#desktop #scanner .scan-table{table-layout:fixed!important;width:100%!important}
-#desktop #scanner .scan-table th:nth-child(1){width:36px!important}
-#desktop #scanner .scan-table th:nth-child(2){width:122px!important}
-#desktop #scanner .scan-table th:nth-child(3){width:72px!important}
-#desktop #scanner .scan-table th:nth-child(4){width:auto!important;min-width:160px!important}   /* 品名 */
-#desktop #scanner .scan-table th:nth-child(5){width:86px!important}
-#desktop #scanner .scan-table th:nth-child(6){width:68px!important}   /* 账面 */
-#desktop #scanner .scan-table th:nth-child(7){width:62px!important}   /* 本次 */
-#desktop #scanner .scan-table th:nth-child(8){width:62px!important}   /* 同码 */
-#desktop #scanner .scan-table th:nth-child(9){width:62px!important}   /* 差异 */
-#desktop #scanner .scan-table th:nth-child(10){width:62px!important}  /* 零售 */
-#desktop #scanner .scan-table th:nth-child(11){width:62px!important}  /* 进货 */
-#desktop #scanner .scan-table th:nth-child(12){width:72px!important}  /* 状态 */
-#desktop #scanner .scan-table th:nth-child(13){width:auto!important;min-width:110px!important} /* 备注 */
-#desktop #scanner .scan-table th:nth-child(14){width:82px!important;white-space:nowrap!important} /* 时间 */
-#desktop #scanner .scan-table th:nth-child(15){width:112px!important} /* 操作 */
-#desktop #scanner .scan-table td{white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
-#desktop #scanner .scan-table td:nth-child(13){white-space:normal!important}
-#desktop #scanner .scan-table td:nth-child(14){white-space:nowrap!important}
+.shell #scanner .scan-table{table-layout:fixed!important;width:100%!important}
+.shell #scanner .scan-table th:nth-child(1){width:36px!important}
+.shell #scanner .scan-table th:nth-child(2){width:122px!important}
+.shell #scanner .scan-table th:nth-child(3){width:72px!important}
+.shell #scanner .scan-table th:nth-child(4){width:auto!important;min-width:160px!important}   /* 品名 */
+.shell #scanner .scan-table th:nth-child(5){width:86px!important}
+.shell #scanner .scan-table th:nth-child(6){width:68px!important}   /* 账面 */
+.shell #scanner .scan-table th:nth-child(7){width:62px!important}   /* 本次 */
+.shell #scanner .scan-table th:nth-child(8){width:62px!important}   /* 同码 */
+.shell #scanner .scan-table th:nth-child(9){width:62px!important}   /* 差异 */
+.shell #scanner .scan-table th:nth-child(10){width:62px!important}  /* 零售 */
+.shell #scanner .scan-table th:nth-child(11){width:62px!important}  /* 进货 */
+.shell #scanner .scan-table th:nth-child(12){width:72px!important}  /* 状态 */
+.shell #scanner .scan-table th:nth-child(13){width:auto!important;min-width:110px!important} /* 备注 */
+.shell #scanner .scan-table th:nth-child(14){width:82px!important;white-space:nowrap!important} /* 时间 */
+.shell #scanner .scan-table th:nth-child(15){width:112px!important} /* 操作 */
+.shell #scanner .scan-table td{white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
+.shell #scanner .scan-table td:nth-child(13){white-space:normal!important}
+.shell #scanner .scan-table td:nth-child(14){white-space:nowrap!important}
 
 /* ===== 03 操作列放得下「详情 + 删除」；04 品名收窄、品类加宽不换行 ===== */
-#desktop #scanner .scan-table th:nth-child(15){width:126px!important}
-#desktop #scanner .scan-table td:nth-child(15){white-space:nowrap!important;overflow:visible!important;text-overflow:clip!important}
-#desktop #scanner .scan-table td:nth-child(15) button{height:26px!important;min-height:26px!important;padding:0 8px!important;font-size:12px!important;min-width:0!important;margin:0 2px 0 0!important}
-#desktop #ledger .ledger-table th:nth-child(4){width:22%!important}
-#desktop #ledger .ledger-table th:nth-child(5){width:116px!important}
-#desktop #ledger .ledger-table td:nth-child(5){white-space:nowrap!important}
+.shell #scanner .scan-table th:nth-child(15){width:126px!important}
+.shell #scanner .scan-table td:nth-child(15){white-space:nowrap!important;overflow:visible!important;text-overflow:clip!important}
+.shell #scanner .scan-table td:nth-child(15) button{height:26px!important;min-height:26px!important;padding:0 8px!important;font-size:12px!important;min-width:0!important;margin:0 2px 0 0!important}
+.shell #ledger .ledger-table th:nth-child(4){width:22%!important}
+.shell #ledger .ledger-table th:nth-child(5){width:116px!important}
+.shell #ledger .ledger-table td:nth-child(5){white-space:nowrap!important}

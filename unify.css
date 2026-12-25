@@ -1737,12 +1737,12 @@ body > .bar .nav button.nav-clear:hover,#desktop > header nav button.nav-clear:h
 
 /* ===== 2026-12-25 UI 统一（黑白紧凑） ===== */
 :root{--x-ink:#111;--x-line:#d8d8d8;--x-soft:#f3f3f3;--x-muted:#666}
-#desktop table th,.shell table th{background:var(--x-ink)!important;color:#fff!important;font-size:13px!important;height:36px!important;padding:0 8px!important;vertical-align:middle!important}
-#desktop table td,.shell table td{height:42px!important;padding:5px 8px!important;font-size:13px!important;line-height:1.3!important;border-bottom:1px solid var(--x-line)!important}
-#desktop td.num,#desktop th.num,.shell td.num,.shell th.num{text-align:right!important;font-variant-numeric:tabular-nums}
-#desktop button,#desktop .cat-btn,#desktop .cat-plus,#desktop .cat-x{min-height:0!important;height:32px!important;font-size:13px!important;border-radius:6px!important}
-#desktop input[type=search],#desktop input[type=text],#desktop select{height:32px!important;font-size:13px!important;border-radius:6px!important}
-#desktop .table-wrap{border:1px solid var(--x-line)!important;border-radius:6px!important;overflow-x:auto!important}
-#desktop #stock-grid td{overflow:hidden!important;text-overflow:ellipsis!important}
-#desktop .num.neg{color:#a40000!important}
-#desktop .num.pos{color:#1a7f37!important}
+.shell table th,.shell table th{background:var(--x-ink)!important;color:#fff!important;font-size:13px!important;height:36px!important;padding:0 8px!important;vertical-align:middle!important}
+.shell table td,.shell table td{height:42px!important;padding:5px 8px!important;font-size:13px!important;line-height:1.3!important;border-bottom:1px solid var(--x-line)!important}
+.shell td.num,.shell th.num,.shell td.num,.shell th.num{text-align:right!important;font-variant-numeric:tabular-nums}
+.shell button,.shell .cat-btn,.shell .cat-plus,.shell .cat-x{min-height:0!important;height:32px!important;font-size:13px!important;border-radius:6px!important}
+.shell input[type=search],.shell input[type=text],.shell select{height:32px!important;font-size:13px!important;border-radius:6px!important}
+.shell .table-wrap{border:1px solid var(--x-line)!important;border-radius:6px!important;overflow-x:auto!important}
+.shell #stock-grid td{overflow:hidden!important;text-overflow:ellipsis!important}
+.shell .num.neg{color:#a40000!important}
+.shell .num.pos{color:#1a7f37!important}
