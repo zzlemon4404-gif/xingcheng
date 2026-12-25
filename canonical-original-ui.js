@@ -1296,6 +1296,7 @@ function barcodeFigure(code){
   }
   async function navigateAndRefresh(page) {
     if (!viewForPage[page]) return;
+    if (page !== currentPage) { ledgerQuery = ''; filterQuery = ''; scanQuery = ''; scanStatus = ''; }
     if (currentPage === 'scan' && page !== 'scan') {
       const unsent = byId('barcode')?.value.trim();
       if (unsent && !window.confirm('条码尚未提交。离开扫码页并放弃这段输入吗？')) return;
