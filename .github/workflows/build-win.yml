@@ -1,0 +1,28 @@
+name: build-win
+on:
+  workflow_dispatch:
+  push:
+    branches: [shishu-inventory-v1]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: 安装依赖
+        run: npm install
+
+      - name: 打包 Windows
+        run: npm run dist:win
+
+      - name: 上传安装包
+        uses: actions/upload-artifact@v4
+        with:
+          name: 羽落星城盘点-Setup
+          path: dist/*.exe
+          if-no-files-found: error
