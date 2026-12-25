@@ -1010,3 +1010,15 @@ dialog .r05-modal-actions-row {
 .table-barcode{width:100%!important;max-width:126px!important}
 .table-barcode svg,.table-barcode .scan-barcode-svg{width:100%!important;max-width:126px!important;height:34px!important;min-height:34px!important}
 .shell .table-barcode button.scan-code-copy,.shell .table-barcode .scan-code-copy,.table-barcode .barcode-num{font-size:10px!important;line-height:1.1!important;margin-top:1px!important}
+
+/* ===== 04 改动记录/留痕页：紧凑 + 列宽合理（时间不再竖排） ===== */
+#ledger .ledger-review{padding:10px 12px!important;margin:8px 0!important}
+#ledger .ledger-review h2{font-size:15px!important;margin:0 0 4px!important}
+#ledger .ledger-review p.muted{margin:0 0 8px!important;line-height:1.4!important}
+#ledger .ledger-review:has(table th:nth-child(6):last-child) table{table-layout:fixed!important;width:100%!important}
+#ledger .ledger-review:has(table th:nth-child(6):last-child) th:nth-child(1){width:150px!important;white-space:nowrap!important}
+#ledger .ledger-review:has(table th:nth-child(6):last-child) th:nth-child(2){width:230px!important}
+#ledger .ledger-review:has(table th:nth-child(6):last-child) th:nth-child(3){width:110px!important}
+#ledger .ledger-review:has(table th:nth-child(6):last-child) th:nth-child(4),#ledger .ledger-review:has(table th:nth-child(6):last-child) th:nth-child(5){width:120px!important}
+#ledger .ledger-review:has(table th:nth-child(6):last-child) th:nth-child(6){width:auto!important}
+#ledger .ledger-review table td{white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;padding:4px 8px!important;height:32px!important}
