@@ -1005,3 +1005,8 @@ dialog .r05-modal-actions-row {
 .shell #ledger .ledger-table th:nth-child(4){width:236px!important}
 .shell #ledger .ledger-table th:nth-child(5){width:104px!important}
 .shell #ledger .ledger-table th:nth-child(13){width:80px!important;min-width:80px!important}
+
+/* ===== 条码：图片占满格宽（更大的条码），数字更小在下 ===== */
+.table-barcode{width:100%!important;max-width:126px!important}
+.table-barcode svg,.table-barcode .scan-barcode-svg{width:100%!important;max-width:126px!important;height:34px!important;min-height:34px!important}
+.shell .table-barcode button.scan-code-copy,.shell .table-barcode .scan-code-copy,.table-barcode .barcode-num{font-size:10px!important;line-height:1.1!important;margin-top:1px!important}
