@@ -1302,7 +1302,7 @@ function barcodeFigure(code){
     }
     currentPage = page;
     if (location.hash !== `#${page}`) history.pushState(null, '', `#${page}`);
-    for (const name of ALL_PAGES) byId(name).hidden = name !== page;
+    for (const name of ALL_PAGES) { const sec = byId(name); if (sec) sec.hidden = name !== page; }
     if (page === 'reconciliation') loadReconciliationFrame();
     try { models[page] = await read(viewForPage[page]); }
     catch (error) { feedback(`数据读取失败：${error.message}`, true); }
