@@ -274,7 +274,7 @@ function barcodeFigure(code){
   let x=10,path='';
   for(const k of seq){const w=k.toLowerCase().charCodeAt(0)-96;if(k===k.toUpperCase())path+='M'+x+' 0h'+w+'v34h-'+w+'Z';x+=w;}
   return '<svg class="scan-barcode-svg" preserveAspectRatio="none" viewBox="0 0 '+(x+10)+' 34" role="img" aria-label="条形码 '+safe(code)+'"><rect width="100%" height="100%" fill="#ffffff"/><path d="'+path+'" fill="#111111"/></svg>'
-    +'<button type="button" class="scan-code-copy" style="all:unset;display:block;width:100%;text-align:center;font:10px/1.2 Consolas,monospace;color:#444;cursor:pointer;border:0;background:transparent;padding:0;margin:2px 0 0;height:auto" data-copy-code="'+safe(code)+'" title="点击复制条码数字"><span class="barcode-num">'+safe(code)+'</span><span class="barcode-copy-icon" aria-hidden="true">⧉</span></button>';
+    +'<button type="button" class="scan-code-copy" style="all:unset!important;display:block!important;width:100%!important;text-align:center!important;font:10px/1.2 Consolas,monospace!important;color:#444!important;cursor:pointer!important;border:0!important;background:transparent!important;padding:0!important;margin:2px 0 0!important;height:auto!important" data-copy-code="'+safe(code)+'" title="点击复制条码数字"><span class="barcode-num">'+safe(code)+'</span><span class="barcode-copy-icon" aria-hidden="true">⧉</span></button>';
 }
 function scanField(label,key,extra=''){
   const f=ensureScanEdit();
