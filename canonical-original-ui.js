@@ -2865,3 +2865,30 @@ function barcodeFigure(code){
   }
   window.startShishuOriginalCanonicalUI = start;
 })();
+
+/* ==== 扫码页：条码框始终保持可用（点按钮/切分类后自动回到条码框，扫码枪直接打）==== */
+(function () {
+  const isScan = () => String(location.hash || '').replace('#', '') === 'scan';
+  const input = () => document.getElementById('barcode');
+  const editable = (t) => {
+    if (!t || !t.tagName) return false;
+    const tag = t.tagName.toLowerCase();
+    return tag === 'input' || tag === 'textarea' || tag === 'select' || t.isContentEditable;
+  };
+  const grab = () => {
+    if (!isScan()) return;
+    const el = input();
+    if (el && document.activeElement !== el) { try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); } }
+  };
+  document.addEventListener('keydown', (e) => {
+    if (!isScan() || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (!editable(e.target) && e.key && e.key.length === 1) grab();
+  }, true);
+  document.addEventListener('click', (e) => {
+    if (!isScan() || editable(e.target)) return;
+    setTimeout(grab, 80);
+  }, true);
+  setInterval(() => {
+    if (isScan() && (!document.activeElement || document.activeElement === document.body)) grab();
+  }, 700);
+})();
