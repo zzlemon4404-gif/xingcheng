@@ -958,3 +958,13 @@ dialog .r05-modal-actions-row {
 .shell #scanner .scan-table th:nth-child(10){width:76px!important}
 .shell #scanner .scan-table th:nth-child(11){width:76px!important}
 .shell #scanner .scan-table th{font-size:12.5px!important;white-space:nowrap!important;overflow:visible!important;text-overflow:clip!important;padding-left:4px!important;padding-right:4px!important}
+
+/* ===== 逐页量测后的表头/单元格截断修复（2026-12-26） ===== */
+/* 02 实际库存：商品类型表头 & 零售价金额不再截断 */
+#inventory #stock-grid th:nth-child(6){width:90px!important}
+#inventory #stock-grid th:nth-child(9),#inventory #stock-grid th:nth-child(10),#inventory #stock-grid th:nth-child(11){width:86px!important}
+/* 03 扫码：品类列、时间列加宽（时间不再截成 12-25 18:3…） */
+.shell #scanner .scan-table th:nth-child(5){width:104px!important}
+.shell #scanner .scan-table th:nth-child(14){width:98px!important}
+/* 06 记录：差异金额（零售）/差异成本（进货）表头加宽 */
+#records .records-11col th:nth-child(9),#records .records-11col th:nth-child(10){width:128px!important}
