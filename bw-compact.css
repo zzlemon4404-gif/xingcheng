@@ -1136,3 +1136,8 @@ html{overflow-y:scroll!important}
 #scanner .page-search{display:flex!important;align-items:center!important;gap:8px!important;flex-wrap:wrap!important}
 #scanner .scan-status-inline{display:inline-flex!important;align-items:center!important;gap:4px!important;font-size:13px!important}
 #scanner .scan-status-inline select{height:34px!important;min-width:112px!important}
+
+/* 窗口较窄时内容被裁出一大块空白：改回可横向滚动 + 表格容器自动宽度，不再留白 */
+.shell{overflow-x:auto!important;max-width:100vw!important}
+.shell .table-wrap{overflow-x:auto!important;width:100%!important;max-width:100%!important}
+.shell #scanner .scan-table{width:100%!important;min-width:0!important}
