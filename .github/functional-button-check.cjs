@@ -13,7 +13,7 @@ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'shishu-ui-format-'));
 const evidence={steps:[],screenshots:{},errors:[],measurements:{},buttons:{},checks:[]};
 const report=(name,result)=>{evidence.steps.push({name,result});console.log(name,JSON.stringify(result));};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-async function check(name, fn){try{const result=await fn(); evidence.checks.push({name,status:'pass',result:result??true});console.log('BUTTON_PASS',name,JSON.stringify(result??true));}catch(e){evidence.checks.push({name,status:'fail',error:String(e.message)});console.log('BUTTON_FAIL',name,String(e.message));}}
+async function checkButton(name, fn){try{const result=await fn(); evidence.checks.push({name,status:'pass',result:result??true});console.log('BUTTON_PASS',name,JSON.stringify(result??true));}catch(e){evidence.checks.push({name,status:'fail',error:String(e.message)});console.log('BUTTON_FAIL',name,String(e.message));}}
 async function buttons(id){evidence.buttons[id]=await page.evaluate(id=>{const d=id==='reconciliation'?document.querySelector('#reconcile-frame')?.contentDocument:document;const root=id==='reconciliation'?d?.querySelector('#desktop'):d?.querySelector('#'+id);if(!root)return [];return [...root.querySelectorAll('button,input[type="file"],summary')].filter(e=>{let r=e.getBoundingClientRect();return r.width>0&&r.height>0}).map(e=>({text:(e.innerText||e.getAttribute('aria-label')||e.getAttribute('title')||e.id||e.type||'').trim().slice(0,100),action:e.dataset.action||e.dataset.act||e.id||e.type,disabled:!!e.disabled}));},id);}
 let app,page,failed=false;
 async function model(view){const r=await page.evaluate(v=>window.shishu.readModel({view:v}),view);assert.equal(r.ok,true,JSON.stringify(r.error));return r.data;}
@@ -54,8 +54,8 @@ async function shot(id){
   page.on('dialog',d=>{evidence.steps.push({name:'confirmation dialog',result:d.message()});void d.accept();});
   await page.waitForFunction(()=>document.readyState==='complete'&&!!window.shishu?.readModel);
   await nav('floor');await buttons('floor');await shot('floor');
-  await check('01 镜头放大/缩小及回全景', async()=>{const output=page.locator('#view-angle');const before=await output.textContent();await page.locator('#floor [data-action=zoom-in]').click();await sleep(150);const zoomed=await output.textContent();assert.notEqual(zoomed,before);await page.locator('#floor [data-action=zoom-out]').click();await sleep(150);return {before,zoomed,after:await output.textContent()};});
-  await check('01 货架定位及返回', async()=>{const zone=page.locator('#map button[data-action=zone]:visible').first();await zone.click();assert.equal(await zone.getAttribute('aria-pressed'),'true');await page.locator('#reset-camera').click();return '定位选中后回全景';});
+  await checkButton('01 镜头放大/缩小及回全景', async()=>{const output=page.locator('#view-angle');const before=await output.textContent();await page.locator('#floor [data-action=zoom-in]').click();await sleep(150);const zoomed=await output.textContent();assert.notEqual(zoomed,before);await page.locator('#floor [data-action=zoom-out]').click();await sleep(150);return {before,zoomed,after:await output.textContent()};});
+  await checkButton('01 货架定位及返回', async()=>{const zone=page.locator('#map button[data-action=zone]:visible').first();await zone.click();assert.equal(await zone.getAttribute('aria-pressed'),'true');await page.locator('#reset-camera').click();return '定位选中后回全景';});
   await nav('ledger');await page.locator('#ledger-file').setInputFiles(f);
   await page.locator('[data-action="commit-ledger"]').waitFor({state:'visible'});
   await page.locator('[data-action="commit-ledger"]').click();
@@ -76,7 +76,7 @@ async function shot(id){
   await page.locator('#ledger [data-action=ledger-cat][data-level=l1][data-id=""]').click();
   report('分类视图', {matched:2,originalCategoryUnchanged:true,deleted:true});
   await buttons('ledger');await shot('ledger');
-  await check('04 搜索、清除与视图切换',async()=>{
+  await checkButton('04 搜索、清除与视图切换',async()=>{
     await page.locator('#ledger-search-text').fill('DEMO-A');
     await page.locator('#ledger-search-form button[type=submit]').click();
     await page.waitForFunction(()=>document.querySelectorAll('#ledger tr[data-ledger-product]').length===1);
@@ -93,7 +93,7 @@ async function shot(id){
   };
   await scan('6901234567890',8,8);await scan('6901234567891',5,5);await scan('6901234567892',2,2);
   await buttons('scan');await shot('scan');report('03 数量输入', {A:8,B:5,C:2});
-  await check('03 删除/恢复流水与有效数量',async()=>{
+  await checkButton('03 删除/恢复流水与有效数量',async()=>{
     const before=await model('scan'), entry=before.scanFlow.find(e=>e.barcodeRaw==='6901234567890');
     const row=page.locator('tr[data-scan-entry="'+entry.entryId+'"]');
     await row.locator('[data-action=scan-delete]').click();
@@ -103,7 +103,7 @@ async function shot(id){
     const reread=await model('reconcile');assert.equal(reread.products.find(p=>p.skuCode==='DEMO-A').physicalQtyUnits,8);
     return '删除保留痕迹、恢复后A实盘仍为8';
   });
-  await check('03 搜索、清除与详情',async()=>{
+  await checkButton('03 搜索、清除与详情',async()=>{
     await page.locator('#scan-search-text').fill('DEMO-A');await page.locator('#scan-search-form button[type=submit]').click();
     await page.waitForFunction(()=>document.querySelectorAll('#scanner tr[data-scan-entry]').length===1);
     await page.locator('#scanner [data-action=scan-clear]').click();
@@ -113,7 +113,7 @@ async function shot(id){
     await page.locator('#ledger-edit-dialog [data-action=ledger-dialog-close]').first().click();await nav('scan');
     return '详情进入商品编辑，取消后返回扫码';
   });
-  await check('03 挂单新增、取消、数量不变',async()=>{
+  await checkButton('03 挂单新增、取消、数量不变',async()=>{
     await page.locator('#scanner [data-action=holds]').click();
     const form=page.locator('#hold-create');await form.waitFor({state:'visible'});
     await form.locator('[name=product]').fill('6901234567890');
@@ -127,7 +127,7 @@ async function shot(id){
   await nav('reconciliation');
   let frame=page.frameLocator('#reconcile-frame');
   await frame.locator('[data-scope-view="all"]').click();await buttons('reconciliation');
-  await check('05 搜索、状态筛选、明细与汇总',async()=>{
+  await checkButton('05 搜索、状态筛选、明细与汇总',async()=>{
     await frame.locator('#recon-search').fill('DEMO-A');await sleep(100);assert.equal(await frame.locator('#body tr[data-pid]').count(),1);
     await frame.locator('#recon-search').fill('');
     await frame.locator('[data-scope-view=abnormal]').click();assert.equal(await frame.locator('#body tr[data-pid]').count(),1);
@@ -157,7 +157,7 @@ async function shot(id){
   if(await direct.isVisible())await direct.click();else await combined.click();
   await waitModel('records',m=>((m.availableArchives||[]).length>0||m.round?.state==='completed'),'结束归档');
   await nav('records');await buttons('records');await shot('records');report('06 归档',{archives:(await model('records')).availableArchives?.length??null});
-  await check('06 筛选、详情及四标签、导出',async()=>{
+  await checkButton('06 筛选、详情及四标签、导出',async()=>{
     await page.locator('#records-search-text').fill('不存在的记录');await page.locator('#records-search-form button[type=submit]').click();
     assert.equal(await page.locator('#records tr.record-row').count(),0);
     await page.locator('[data-action=records-filter-reset]').click();
@@ -171,7 +171,7 @@ async function shot(id){
   });
   await nav('inventory');await buttons('inventory');await shot('inventory');const actual=await model('inventory');
   assert.equal(actual.products.length,3);report('02 实际库存', {rows:actual.products?.length,products:(actual.products||[]).map(p=>({sku:p.skuCode,quantity:p.actualPhysicalUnits??p.physicalQtyUnits??p.actualQtyUnits??null,pending:p.pendingReasons||[]}))});
-  await check('02 搜索、库存变动、手工调整与持久化',async()=>{
+  await checkButton('02 搜索、库存变动、手工调整与持久化',async()=>{
     await page.locator('#inventory-search-text').fill('DEMO-A');await page.locator('#inventory-search button[type=submit]').click();
     await page.waitForFunction(()=>document.querySelectorAll('#stock-grid tbody tr[data-stock-row]').length===1);
     await page.locator('#inventory-search-text').fill('');await page.locator('#inventory-search button[type=submit]').click();
@@ -185,7 +185,7 @@ async function shot(id){
     await waitModel('inventory',m=>qty(m.products.find(x=>x.productId===p.productId)||{})===9,'库存+1');
     return '实盘8到实际库存9；变动记录可打开';
   });
-  await check('02 设置中禁用的未接通入口', async()=>{await page.locator('#inventory details.stock-tools summary').click();await buttons('inventory-settings');return evidence.buttons['inventory-settings'].filter(x=>x.disabled).map(x=>x.text);});
+  await checkButton('02 设置中禁用的未接通入口', async()=>{await page.locator('#inventory details.stock-tools summary').click();await buttons('inventory-settings');return evidence.buttons['inventory-settings'].filter(x=>x.disabled).map(x=>x.text);});
  }catch(e){failed=true;evidence.failure=e.stack||e.message;console.error(evidence.failure);}
  finally{
    if(page)for(const id of Object.keys(navIds)){if(evidence.screenshots[id])continue;try{await nav(id);await shot(id);report('补抓截图（非流程通过）',id);}catch(e){report('截图未能取得 '+id,e.message);}}
