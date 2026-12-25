@@ -1153,3 +1153,6 @@ html{overflow-y:scroll!important}
 .shell #ledger .ledger-table th:nth-child(4){width:auto!important;min-width:200px!important}
 .shell #inventory #stock-grid{width:100%!important}
 .shell #inventory #stock-grid th:nth-child(4){width:auto!important;min-width:200px!important}
+
+/* 真正原因：app.css 里 .sheet/.floor-head/#status/.scanner 等 width:min(1240px,…)+margin:0 auto → 宽窗口两边留白 */
+.shell .sheet,.shell .floor-head,.shell #status,.shell .more-functions,.shell .scan-secondary,.shell .scan-page .screen-head,.shell .more-settings,.shell #scan .scan-protagonist,.shell .scanner,.shell .stage{width:100%!important;max-width:none!important;margin-left:0!important;margin-right:0!important}
