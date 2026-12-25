@@ -1174,3 +1174,6 @@ html,body{margin:0!important;padding:0!important}
 .shell table tbody td{font-size:12px!important;padding:4px 6px!important;line-height:1.25!important}
 .shell table tbody tr{height:auto!important}
 .shell .page-search input,.shell .page-search select,.shell .page-search button{height:36px!important;font-size:12.5px!important}
+
+/* 各页顶部只有一个大标题的「鸡肋头」直接隐藏（实际库存/账面库存/盘点记录），省掉半屏空白 */
+.shell .stock-screen-head,.shell .ledger-head.screen-head,.shell #records .screen-head{display:none!important}
