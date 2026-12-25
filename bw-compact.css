@@ -991,3 +991,12 @@ dialog .r05-modal-actions-row {
 #records table th:nth-child(8){width:56px!important}
 #records table th:nth-child(9),#records table th:nth-child(10){width:126px!important}
 #records table th:nth-child(11){width:130px!important}
+
+/* ===== 条码：图大一点、数字小一点、无框（all:unset 清掉按钮样式）、点一下复制 ===== */
+.table-barcode{width:118px!important;max-width:118px!important}
+.table-barcode svg,.table-barcode .scan-barcode-svg{width:114px!important;max-width:114px!important;height:30px!important;min-height:30px!important}
+.shell .table-barcode button.scan-code-copy,.shell .table-barcode .scan-code-copy{all:unset!important;display:block!important;width:100%!important;text-align:center!important;font:10.5px/1.2 Consolas,monospace!important;color:#111!important;cursor:pointer!important;margin-top:1px!important;padding:0!important;border:0!important;background:transparent!important;height:auto!important;min-height:0!important}
+/* 文字可双击选中复制 */
+.shell table td,.shell table th,.shell p,.shell span,.shell h1,.shell h2,.shell label{user-select:text!important;-webkit-user-select:text!important}
+/* 06 记录表头字号略小不截断 */
+#records table th{font-size:12px!important}
