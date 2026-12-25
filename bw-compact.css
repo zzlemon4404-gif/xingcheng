@@ -1078,3 +1078,16 @@ dialog .r05-modal-actions-row {
 
 /* 时间格被旧规则设成 display:block 导致不随行高拉伸（下面露白）→ 还原 table-cell */
 #scanner td.scan-row-time,.shell #scanner .scan-table td:nth-child(14){display:table-cell!important;height:auto!important;vertical-align:middle!important}
+
+/* 03 列宽再平衡：给品名留出宽度（原 266 剩给品名+备注各133→品名被截） */
+.shell #scanner .scan-table th:nth-child(1){width:46px!important}
+.shell #scanner .scan-table th:nth-child(2){width:136px!important}
+.shell #scanner .scan-table th:nth-child(3){width:64px!important}
+.shell #scanner .scan-table th:nth-child(4){width:auto!important;min-width:180px!important}
+.shell #scanner .scan-table th:nth-child(5){width:104px!important}
+.shell #scanner .scan-table th:nth-child(6),.shell #scanner .scan-table th:nth-child(7),.shell #scanner .scan-table th:nth-child(8),.shell #scanner .scan-table th:nth-child(9){width:70px!important}
+.shell #scanner .scan-table th:nth-child(10),.shell #scanner .scan-table th:nth-child(11){width:70px!important}
+.shell #scanner .scan-table th:nth-child(12){width:64px!important}
+.shell #scanner .scan-table th:nth-child(13){width:auto!important;min-width:120px!important}
+.shell #scanner .scan-table th:nth-child(14){width:90px!important}
+.shell #scanner .scan-table th:nth-child(15){width:120px!important}
