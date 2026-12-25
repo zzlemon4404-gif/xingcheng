@@ -1029,7 +1029,7 @@ function barcodeFigure(code){
       const logs = model?.editLogs || [];
       const importIssues = model?.importIssues || [];
       const nameOf = id => allProducts.find(p => p.productId === id)?.productName || id || '—';
-      bodyHtml = `<section class="ledger-review"><h2>字段修改留痕</h2><p class="muted">按时间倒序展示修改的时间、字段、前后值与原因；原始导入行不可改写。</p><div class="table-wrap"><table><thead><tr><th>时间</th><th>商品</th><th>字段</th><th>修改前</th><th>修改后</th><th>原因</th></tr></thead><tbody>${logs.map(log => `<tr><td>${esc(time(log.createdAt))}</td><td>${esc(nameOf(log.productId))}</td><td>${esc(log.field)}</td><td>${esc(log.beforeValue ?? '空')}</td><td>${esc(log.afterValue ?? '空')}</td><td>${esc(log.reason || '—')}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">暂无修改记录。</td></tr>'}</tbody></table></div></section><section class="ledger-review"><h2>原始导入异常行明细</h2><p class="muted">异常行已隔离，不会写入账面；确认跳过仅记录操作员决定，不改写原始行。</p><div class="table-wrap"><table><thead><tr><th>批次来源</th><th>行号</th><th>条码</th><th>行状态</th><th>核对项</th><th>跳过确认</th><th>操作</th></tr></thead><tbody>${importIssues.map(issue => `<tr><td>${esc(issue.sourceName || issue.batchId || '—')}</td><td>${int(issue.rowNumber)}</td><td class="code">${esc(issue.barcode || '—')}</td><td>${esc(issue.rowStatus)}</td><td>${esc((issue.issues || []).map(item => item.message).join('；'))}</td><td>${issue.skipConfirmedAt ? `${esc(time(issue.skipConfirmedAt))} · ${esc(issue.skipReason || '确认跳过')}` : '待确认'}</td><td>${issue.rowStatus === 'accepted' || issue.skipConfirmedAt ? '—' : `<button type="button" data-action="ledger-skip-issue" data-batch-id="${esc(issue.batchId)}" data-row-number="${int(issue.rowNumber)}" ${busy ? 'disabled' : ''}>明确跳过</button>`}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">当前账簿没有异常行。</td></tr>'}</tbody></table></div></section>`;
+      bodyHtml = `<section class="ledger-review"><h2>字段修改留痕</h2><p class="muted">按时间倒序展示修改的时间、字段、前后值与原因；原始导入行不可改写。</p><div class="table-wrap"><table><thead><tr><th>时间</th><th>商品</th><th>字段</th><th>修改前</th><th>修改后</th><th>原因</th></tr></thead><tbody>${logs.map(log => `<tr><td>${esc(time(log.createdAt))}</td><td>${esc(nameOf(log.productId))}</td><td>${esc(log.field)}</td><td>${esc(log.beforeValue ?? '空')}</td><td>${esc(log.afterValue ?? '空')}</td><td><span class="log-reason" data-log-seq="${log.sequence}" data-reason="${esc(log.reason || '')}" title="点击修改原因">${esc(log.reason || '—')}</span></td></tr>`).join('') || '<tr><td colspan="6" class="empty">暂无修改记录。</td></tr>'}</tbody></table></div></section><section class="ledger-review"><h2>原始导入异常行明细</h2><p class="muted">异常行已隔离，不会写入账面；确认跳过仅记录操作员决定，不改写原始行。</p><div class="table-wrap"><table><thead><tr><th>批次来源</th><th>行号</th><th>条码</th><th>行状态</th><th>核对项</th><th>跳过确认</th><th>操作</th></tr></thead><tbody>${importIssues.map(issue => `<tr><td>${esc(issue.sourceName || issue.batchId || '—')}</td><td>${int(issue.rowNumber)}</td><td class="code">${esc(issue.barcode || '—')}</td><td>${esc(issue.rowStatus)}</td><td>${esc((issue.issues || []).map(item => item.message).join('；'))}</td><td>${issue.skipConfirmedAt ? `${esc(time(issue.skipConfirmedAt))} · ${esc(issue.skipReason || '确认跳过')}` : '待确认'}</td><td>${issue.rowStatus === 'accepted' || issue.skipConfirmedAt ? '—' : `<button type="button" data-action="ledger-skip-issue" data-batch-id="${esc(issue.batchId)}" data-row-number="${int(issue.rowNumber)}" ${busy ? 'disabled' : ''}>明确跳过</button>`}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">当前账簿没有异常行。</td></tr>'}</tbody></table></div></section>`;
     } else if (ledgerView === 'imports') {
       const batches = model?.importBatches || [];
       const cmp = model?.batchComparison;
@@ -2711,6 +2711,27 @@ function barcodeFigure(code){
     renderScene();
     setupLedgerDrop();
     document.addEventListener('click', onClick);
+    document.addEventListener('click', event => {
+      const span = event.target.closest && event.target.closest('[data-log-seq]');
+      if (!span || span.querySelector('input')) return;
+      event.preventDefault();
+      const seq = Number(span.dataset.logSeq);
+      const oldReason = span.dataset.reason || '';
+      const input = document.createElement('input');
+      input.type = 'text'; input.value = oldReason; input.maxLength = 2000;
+      input.style.cssText = 'width:100%;font-size:12px;height:24px;padding:0 4px;box-sizing:border-box';
+      span.textContent = ''; span.appendChild(input); input.focus(); input.select();
+      let done = false;
+      const finish = async (save) => {
+        if (done) return; done = true;
+        const val = String(input.value || '').trim();
+        if (!save || val === oldReason) { renderCurrent(); return; }
+        const res = await mutate('updateEditLogReason', { sequence: seq, reason: val || '无' }, '修改原因已更新。');
+        renderCurrent();
+      };
+      input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); void finish(true); } else if (e.key === 'Escape') { e.preventDefault(); void finish(false); } });
+      input.addEventListener('blur', () => { void finish(true); });
+    });
     try { window.Assistant?.start?.(); } catch {}
     document.addEventListener('dblclick', event => {
       if (event.target.closest('button,input,select')) return;
