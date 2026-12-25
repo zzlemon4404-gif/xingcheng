@@ -262,7 +262,7 @@ window.CANONICAL_UI_MODE = true;
       if (markFilter === 'marked' && !row.mark) return false;
       else if (!['all', 'marked'].includes(markFilter) && row.mark !== markFilter) return false;
       if (!isAbnormalRow(row)) return false; // 两种视图都排除「相符」正常行
-      if (onlyAbnormal && row.status === '漏扫') return false; // 只看异常=扫出来的异常，排除还没扫的「实盘未扫」
+      if (onlyAbnormal && row.status === '漏扫' && model?.round?.state === 'open') return false; // 只看异常只在扫码中排除实盘未扫，扫完后自动算回异常
       if (q && !`${row.barcode || ''} ${row.skuCode || ''} ${row.productName || ''} ${row.categoryPath || ''} ${row.mark || ''} ${row.note || ''}`.toLocaleLowerCase().includes(q)) return false;
       return true;
     }).sort((a, b) => (a.isReviewed ? 1 : 0) - (b.isReviewed ? 1 : 0));
