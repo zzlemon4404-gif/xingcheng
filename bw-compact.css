@@ -1069,3 +1069,6 @@ dialog .r05-modal-actions-row {
   padding:0!important;margin:2px 0 0!important;height:auto!important;min-height:0!important;letter-spacing:0!important;
 }
 .table-barcode .barcode-copy-icon{display:none!important}
+
+/* 行内所有单元格跟随行高（时间格此前被定死 42px，行高 78 时下面露白框） */
+.shell table td{height:auto!important;vertical-align:middle!important}
