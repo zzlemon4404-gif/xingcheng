@@ -46,7 +46,7 @@ async function shot(id){
   await wb.xlsx.writeFile(f);
   const env={...process.env};delete env.ELECTRON_RUN_AS_NODE;
   app=await electron.launch({args:[root,'--user-data-dir='+dir],cwd:root,env,timeout:30000});
-  page=await app.firstWindow();page.setDefaultTimeout(18000);
+  page=await app.firstWindow();page.setDefaultTimeout(18000);await page.setViewportSize({width:1440,height:900});
   page.on('pageerror',e=>evidence.errors.push('pageerror: '+e.message));
   page.on('console',m=>{if(m.type()==='error'&&!/favicon\.ico/.test(m.text()))evidence.errors.push('console: '+m.text());});
   page.on('dialog',d=>{evidence.steps.push({name:'confirmation dialog',result:d.message()});void d.accept();});
@@ -57,7 +57,21 @@ async function shot(id){
   await page.locator('[data-action="commit-ledger"]').click();
   const imported=await waitModel('ledger',m=>m.round?.state==='open'&&m.products.length===3,'JD workbook import');
   report('04 导入', {rows:imported.products.length,roundState:imported.round.state,book:imported.products.map(p=>({sku:p.skuCode,qty:p.bookQtyMilli}))});
-  await nav('ledger');await shot('ledger');
+  await nav('ledger');
+  const originalCats=Object.fromEntries(imported.products.map(p=>[p.productId,p.categoryId]));
+  await page.locator('#ledger .cat-plus[data-level=l1]').click();
+  await page.locator('#cat-add-form input[name=name]').fill('测试羽毛球拍');
+  await page.locator('#cat-add-form button[type=submit]').click();
+  const manual=await waitModel('ledger',m=>m.categoryTree.some(c=>c.name==='测试羽毛球拍'&&c.sourceName==='manual'),'自定义分类');
+  const mc=manual.categoryTree.find(c=>c.name==='测试羽毛球拍');
+  assert.deepEqual(Object.fromEntries(manual.products.map(p=>[p.productId,p.categoryId])),originalCats,'新增显示分类不得移动商品');
+  await page.locator('#ledger [data-action=ledger-cat][data-id="'+mc.categoryId+'"]').click();
+  assert.equal(await page.locator('#ledger tr[data-ledger-product]').count(),2,'自定义分类显示匹配两款');
+  await page.locator('#ledger [data-action=cat-quick-delete][data-id="'+mc.categoryId+'"]').click();
+  await waitModel('ledger',m=>!m.categoryTree.some(c=>c.categoryId===mc.categoryId),'删除自定义视图');
+  await page.locator('#ledger [data-action=ledger-cat][data-level=l1][data-id=""]').click();
+  report('分类视图', {matched:2,originalCategoryUnchanged:true,deleted:true});
+  await shot('ledger');
   await nav('scan');
   const scan=async(code,qty,expected)=>{
     await page.locator('#barcode').fill(code);await page.locator('#scan-quantity').fill(String(qty));
@@ -91,13 +105,14 @@ async function shot(id){
   await waitModel('records',m=>((m.availableArchives||[]).length>0||m.round?.state==='completed'),'结束归档');
   await nav('records');await shot('records');report('06 归档',{archives:(await model('records')).availableArchives?.length??null});
   await nav('inventory');await shot('inventory');const actual=await model('inventory');
-  report('02 实际库存', {rows:actual.products?.length,products:(actual.products||[]).map(p=>({sku:p.skuCode,quantity:p.actualPhysicalUnits??p.physicalQtyUnits??p.actualQtyUnits??null,pending:p.pendingReasons||[]}))});
+  assert.equal(actual.products.length,3);report('02 实际库存', {rows:actual.products?.length,products:(actual.products||[]).map(p=>({sku:p.skuCode,quantity:p.actualPhysicalUnits??p.physicalQtyUnits??p.actualQtyUnits??null,pending:p.pendingReasons||[]}))});
  }catch(e){failed=true;evidence.failure=e.stack||e.message;console.error(evidence.failure);}
  finally{
    if(page)for(const id of Object.keys(navIds)){if(evidence.screenshots[id])continue;try{await nav(id);await shot(id);report('补抓截图（非流程通过）',id);}catch(e){report('截图未能取得 '+id,e.message);}}
    if(app)await app.close().catch(()=>{});
    fs.writeFileSync(path.join(out,'result.json'),JSON.stringify(evidence,null,2));
    console.log('EVIDENCE',JSON.stringify(evidence));
+   for(const key of ['ledger','scan','inventory','reconciliation']){const m=evidence.measurements[key];if(!m?.barcodeColumn||Math.abs(m.barcodeColumn.w-136)>1||m.barcode?.w!==112||m.barcode?.h!==26||m.barcodeNumber?.font!=='11px'){console.error('FORMAT MISMATCH',key,JSON.stringify(m));failed=true;}}
    if(failed)process.exitCode=1;
  }
 })()

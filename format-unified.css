@@ -42,3 +42,23 @@
 #desktop .wrap.show-finance table{min-width:1540px!important}
 #desktop #r05-summary-panel table th{height:38px!important}
 #desktop #r05-summary-panel table td{height:46px!important}
+/* Runtime inspection follow-up: override the more-specific legacy 04 percentage rules. */
+#ledger .ledger-table:not(.ledger-original-table):not(.ledger-compare-table) table{min-width:1180px!important;table-layout:fixed!important}
+#ledger .ledger-table:not(.ledger-original-table):not(.ledger-compare-table) :is(th,td):nth-child(2){width:136px!important;min-width:136px!important;max-width:136px!important}
+#ledger .ledger-table:not(.ledger-original-table):not(.ledger-compare-table) th:nth-child(1){width:44px!important}
+#ledger .ledger-table:not(.ledger-original-table):not(.ledger-compare-table) th:nth-child(3){width:94px!important}
+#ledger .ledger-table:not(.ledger-original-table):not(.ledger-compare-table) th:nth-child(4){width:auto!important;min-width:130px!important}
+#ledger .ledger-table:not(.ledger-original-table):not(.ledger-compare-table) th:nth-child(5){width:112px!important}
+#ledger .ledger-table:not(.ledger-original-table):not(.ledger-compare-table) th:nth-child(6),
+#ledger .ledger-table:not(.ledger-original-table):not(.ledger-compare-table) th:nth-child(7){width:70px!important}
+#ledger .ledger-table:not(.ledger-original-table):not(.ledger-compare-table) th:nth-child(n+8):nth-child(-n+11){width:84px!important}
+#ledger .ledger-table:not(.ledger-original-table):not(.ledger-compare-table) th:nth-child(12){width:95px!important}
+#ledger .ledger-table{overflow-x:auto!important}
+.shell :is(#inventory,#scanner,#ledger,#records) .table-barcode,
+#desktop .wrap .table-barcode {border:none!important;gap:0!important;min-height:0!important}
+.shell :is(#inventory,#scanner,#ledger,#records) .table-barcode button[data-copy-code]{position:static!important;display:inline-flex!important;align-items:center;justify-content:center;height:12px!important;min-height:12px!important;line-height:12px!important}
+.shell :is(#inventory,#scanner,#ledger,#records) .table-barcode .barcode-num {width:auto!important;max-width:none!important;flex:0 0 auto}
+#records .records-11col table th{padding:5px 6px!important}
+#records .records-11col table td{padding:4px 6px!important}
+#scanner .scan-flow-table{min-width:1340px!important}
+#desktop .wrap.show-finance table{min-width:1360px!important}
