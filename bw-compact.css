@@ -937,3 +937,15 @@ dialog .r05-modal-actions-row {
 .shell #ledger .ledger-table th:nth-child(4){width:22%!important}
 .shell #ledger .ledger-table th:nth-child(5){width:116px!important}
 .shell #ledger .ledger-table td:nth-child(5){white-space:nowrap!important}
+
+/* ===== 序号列能显示全「序号」；条码数字（复制按钮）恢复原样：小字、无框、无背景 ===== */
+.shell table th:nth-child(1){width:58px!important;min-width:58px!important;padding-left:4px!important;padding-right:4px!important}
+.shell #scanner .scan-table th:nth-child(1){width:52px!important}
+.table-barcode .scan-code-copy,.table-barcode .scan-code-copy:hover,.table-barcode .scan-code-copy:focus{
+  border:0!important;background:transparent!important;box-shadow:none!important;outline:none!important;
+  height:auto!important;min-height:0!important;padding:0!important;margin:1px 0 0!important;
+  font-size:11px!important;line-height:1.15!important;display:inline!important;color:#111!important;border-radius:0!important;
+}
+.table-barcode .barcode-copy-icon{display:none!important}
+.table-barcode{width:104px!important;max-width:104px!important}
+.table-barcode svg,.table-barcode .scan-barcode-svg{width:100px!important;max-width:100px!important;height:22px!important;min-height:22px!important}
