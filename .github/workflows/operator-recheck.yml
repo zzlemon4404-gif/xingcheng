@@ -19,7 +19,7 @@ jobs:
           path: app
       - uses: actions/checkout@v4
         with:
-          ref: 01c05ab546754361fe083d5000841bf8e69c5602
+          ref: b658063fe2e3a8f09af8010ed432bd08c3b9e977
           persist-credentials: false
           path: test-spec
       - uses: actions/setup-node@v4
@@ -41,7 +41,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: operator-button-receipt-e08e4ff-retry
+          name: operator-button-receipt-e08e4ff-location-sale
           path: app/format-evidence/result.json
           if-no-files-found: warn
           retention-days: 7
