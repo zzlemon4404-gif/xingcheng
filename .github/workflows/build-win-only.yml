@@ -1,6 +1,9 @@
 name: Windows x64 installer (build only)
 on:
   workflow_dispatch:
+  push:
+    tags:
+      - 'build-*'
 permissions:
   contents: read
 jobs:
