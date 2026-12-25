@@ -1056,3 +1056,6 @@ dialog .r05-modal-actions-row {
 .shell #scanner .scan-table th:nth-child(2){width:160px!important}
 .shell #ledger .ledger-table th:nth-child(2){width:160px!important}
 .shell #ledger .ledger-table th:nth-child(4){width:212px!important}
+
+/* 条码框高度自适应：22 图 + 16 数字 + 内边距不再把数字裁掉 */
+.table-barcode,.shell table .table-barcode{height:auto!important;min-height:48px!important;overflow:visible!important}

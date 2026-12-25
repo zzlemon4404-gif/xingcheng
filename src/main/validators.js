@@ -26,6 +26,7 @@ const FIELDS = Object.freeze({
   updateProduct: [...MUTATION_FIELDS, 'productId', 'patch'],
   updateCategory: [...MUTATION_FIELDS, 'categoryId', 'patch', 'action', 'name', 'parentId', 'keywords', 'confirmed', 'migrateToCategoryId', 'orderedIds', 'reason'],
   editLedger: [...MUTATION_FIELDS, 'productId', 'patch', 'reason'],
+  updateEditLogReason: [...MUTATION_FIELDS, 'sequence', 'reason'],
   editPermission: [...MUTATION_FIELDS, 'action', 'password', 'newPassword'],
   skipLedgerIssue: [...MUTATION_FIELDS, 'batchId', 'rowNumber', 'reason'],
   scanEntry: [...MUTATION_FIELDS, 'barcodeRaw', 'quantity', 'note', 'occurredAt'],
@@ -257,6 +258,10 @@ function validateCommandPayload(command, payload) {
     case 'deleteScanEntry':
     case 'restoreScanEntry':
       requiredString(payload.entryId, 'entryId', { max: 200 });
+      break;
+    case 'updateEditLogReason':
+      integer(payload.sequence, 'sequence', { min: 1 });
+      requiredString(payload.reason, 'reason', { max: 2000 });
       break;
     case 'editPermission':
       enumValue(payload.action, new Set(['lock', 'unlock', 'change']), 'action');

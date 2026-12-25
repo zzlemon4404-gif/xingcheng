@@ -1145,6 +1145,13 @@ function createDomainServices({ databaseManager, permissionService }) {
     persistRoundState(database, round, context);
     return { productId: payload.productId, updated: Object.keys(patch) };
   }
+  function updateEditLogReason(payload, context) {
+    const database = db();
+    const row = database.prepare('SELECT sequence, product_id AS productId, field, reason FROM ledger_edit_log WHERE sequence=?').get(payload.sequence);
+    if (!row) throw new CommandError('NOT_FOUND', '改动记录不存在。', { field: 'sequence', retryable: false });
+    database.prepare('UPDATE ledger_edit_log SET reason=? WHERE sequence=?').run(payload.reason, payload.sequence);
+    return { sequence: row.sequence, productId: row.productId, field: row.field, reason: payload.reason };
+  }
   function skipLedgerIssue(payload, context) {
     const database = db();
     const row = database.prepare(`SELECT row_id, batch_id, row_number, row_status, issue_json, skip_confirmed_at
@@ -1264,7 +1271,7 @@ function createDomainServices({ databaseManager, permissionService }) {
     recordMovement: roundCommand('recordMovement'), recordServiceCount: roundCommand('recordServiceCount'),
     createHold: roundCommand('createHold'), resolveHold: roundCommand('resolveHold'),
     reviewItem: roundCommand('reviewItem'), resolveUnmatched: roundCommand('resolveUnmatched'),
-    finishRound: roundCommand('finishRound'), adjustInventoryBalance, updateProduct, updateCategory, updateNote, editLedger, skipLedgerIssue,
+    finishRound: roundCommand('finishRound'), adjustInventoryBalance, updateProduct, updateCategory, updateNote, editLedger, skipLedgerIssue, updateEditLogReason,
     scanEntry, editScanEntry, deleteScanEntry, restoreScanEntry,
     exportReport, deleteArchive: archive.deleteArchive, reopenRound, resetOperationalData: reset.resetOperationalData
   });
