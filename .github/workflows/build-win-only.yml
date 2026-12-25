@@ -52,6 +52,8 @@ jobs:
         run: |
           $exe = @(Get-ChildItem -LiteralPath dist -File -Filter '*Setup*.exe')
           if ($exe.Count -ne 1) { throw 'Expected a unique installer' }
+          gh release delete yuluo-1.0.0 --repo zzlemon4404-gif/xingcheng --yes --cleanup-tag 2>$null
+          Write-Host 'cleaned previous release (if any)'
           gh release create yuluo-1.0.0 --repo zzlemon4404-gif/xingcheng --target ${{ github.sha }} --title '羽落星城盘点 1.0.0 Windows x64' --notes '羽落星城盘点 v1.0.0，含小助手（休息提醒/天气/记事本）、设置页、品牌改名与 logo。' "$($exe[0].FullName)"
           if ($LASTEXITCODE -ne 0) { throw 'Release publication failed' }
           gh release view yuluo-1.0.0 --repo zzlemon4404-gif/xingcheng --json url,assets,tagName
