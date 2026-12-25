@@ -908,3 +908,24 @@ dialog .r05-modal-actions-row {
 #inventory #stock-grid th:nth-child(11) {
   width: 74px !important;
 }
+
+/* ===== 03 扫码表：列宽总和不再超屏（1426 窗口内放得下），右侧列不再被压扁 ===== */
+#desktop #scanner .scan-table{table-layout:fixed!important;width:100%!important}
+#desktop #scanner .scan-table th:nth-child(1){width:36px!important}
+#desktop #scanner .scan-table th:nth-child(2){width:122px!important}
+#desktop #scanner .scan-table th:nth-child(3){width:72px!important}
+#desktop #scanner .scan-table th:nth-child(4){width:auto!important;min-width:160px!important}   /* 品名 */
+#desktop #scanner .scan-table th:nth-child(5){width:86px!important}
+#desktop #scanner .scan-table th:nth-child(6){width:68px!important}   /* 账面 */
+#desktop #scanner .scan-table th:nth-child(7){width:62px!important}   /* 本次 */
+#desktop #scanner .scan-table th:nth-child(8){width:62px!important}   /* 同码 */
+#desktop #scanner .scan-table th:nth-child(9){width:62px!important}   /* 差异 */
+#desktop #scanner .scan-table th:nth-child(10){width:62px!important}  /* 零售 */
+#desktop #scanner .scan-table th:nth-child(11){width:62px!important}  /* 进货 */
+#desktop #scanner .scan-table th:nth-child(12){width:72px!important}  /* 状态 */
+#desktop #scanner .scan-table th:nth-child(13){width:auto!important;min-width:110px!important} /* 备注 */
+#desktop #scanner .scan-table th:nth-child(14){width:82px!important;white-space:nowrap!important} /* 时间 */
+#desktop #scanner .scan-table th:nth-child(15){width:112px!important} /* 操作 */
+#desktop #scanner .scan-table td{white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
+#desktop #scanner .scan-table td:nth-child(13){white-space:normal!important}
+#desktop #scanner .scan-table td:nth-child(14){white-space:nowrap!important}
