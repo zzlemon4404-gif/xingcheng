@@ -62,3 +62,19 @@
 #records .records-11col table td{padding:4px 6px!important}
 #scanner .scan-flow-table{min-width:1340px!important}
 #desktop .wrap.show-finance table{min-width:1360px!important}
+/* Final visual inspection: avoid white-on-white status text and clipped record actions. */
+header.bar #archive-label,header.bar #roundProgress{color:#333!important;font-size:12.5px!important;line-height:1.35!important}
+#records .records-11col table {min-width:1200px!important}
+#records .records-11col th:nth-child(9),#records .records-11col th:nth-child(10){width:132px!important}
+#records .records-11col th:nth-child(11){width:280px!important}
+#records .records-11col td:last-child{white-space:nowrap!important;overflow:visible!important}
+#records .records-11col td:last-child button{height:28px!important;min-height:28px!important;display:inline-flex!important;align-items:center;white-space:nowrap;padding:0 7px!important;margin:0 3px 0 0!important;font-size:12px!important}
+#scanner .scan-table th:nth-child(15){width:120px!important}
+#scanner .scan-table td:nth-child(15){white-space:nowrap!important;overflow:visible!important}
+#scanner .scan-table td:nth-child(15) button{height:28px!important;min-height:28px!important;padding:0 6px!important;margin:0 2px!important}
+#records .round-list-table.records-11col th:nth-child(9),#records .round-list-table.records-11col th:nth-child(10){width:132px!important}
+#records .round-list-table.records-11col th:nth-child(11){width:280px!important}
+#records .round-list-table.records-11col td.record-actions{display:table-cell!important;white-space:nowrap!important;overflow:visible!important}
+#records .round-list-table.records-11col td.record-actions button{padding:0 7px!important;display:inline-flex!important;min-height:28px!important;height:28px!important}
+#records .round-list-table.records-11col th{padding:5px 6px!important}
+#records .round-list-table.records-11col td{padding:4px 6px!important}

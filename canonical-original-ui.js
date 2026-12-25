@@ -331,7 +331,7 @@ const barcodeFigure = (code, copy=true) => window.ShishuBarcodeView.figure(code,
       await refreshInventoryBatchIfNeeded();
       busy = false;
       renderCurrent();
-      feedback(successText || '已保存；页面已从 SQLite readModel 重读。');
+      feedback(successText || '已保存；页面已更新。');
       return true;
     } catch (error) {
       feedback(`操作已提交，但 SQLite readModel 刷新失败：${error.message}`, true);
@@ -781,10 +781,10 @@ const barcodeFigure = (code, copy=true) => window.ShishuBarcodeView.figure(code,
       </table>
     </div>${inventoryMovementPager(movementRowsAll.length, mFirst, Math.min(movementRowsAll.length, mFirst + mVisible.length), movementPageCount)}`;
     const productSelectOptions = liveProducts.filter(item => item.productKind === 'physical').map(item => `<option value="${esc(item.productId)}">${esc(item.productName)} · ${esc(item.skuCode || item.barcode || '—')}</option>`).join('');
-    const authLabel = perm.unlocked ? '已授权 · 可修改' : '仅查看 · 未授权';
+    const authLabel = perm.unlocked ? '可修改' : '仅查看';
     const adjustSection = isHistory ? '' : `<section class="ledger-review" id="inventory-adjust-section">
       <div class="section-cap"><h2>手工调整实际库存</h2><span class="inventory-auth-chip${perm.unlocked ? ' is-unlocked' : ''}">${authLabel}</span></div>
-      <p class="muted">手工调整需先授权并填写原因；保存后同步写入库存余额与库存变动流水（人工调整），不改写活动轮次冻结账面与历史。</p>
+      <p class="muted">手工调整需填写原因；保存后记录库存变动，不改写本轮账面与历史盘点。</p>
       <form id="inventory-adjust-form" class="entry"><label>商品<select name="productId" required><option value="">选择商品</option>${productSelectOptions}</select></label><label>货位<select name="locationId"><option value="__unassigned__">未分配货位</option>${locationOptions}</select></label><label>增减件数<input name="deltaUnits" type="number" step="1" required></label><label>调整原因<input name="reason" maxlength="2000" required placeholder="必填：说明调整原因"></label><button type="submit">保存调整并记流水</button></form>
     </section>`;
     const permissionDialog = '';
@@ -1218,7 +1218,7 @@ const barcodeFigure = (code, copy=true) => window.ShishuBarcodeView.figure(code,
         : recordsDetailTab === 'scan' ? recordsScanTabHtml()
           : recordsDetailTab === 'reconcile' ? recordsReconcileTabHtml()
             : recordsSummaryTabHtml();
-    return `<div class="records-toolbar"><button type="button" data-action="records-list">← 返回盘点记录列表</button><strong>${esc(row.name)} · ${esc(row.date || '')}</strong><span class="muted">已结束 · 历史冻结快照只读</span><span class="records-toolbar-actions"><button type="button" class="primary" data-action="records-export" data-round-id="${esc(row.roundId)}">导出 Excel（六表）</button>${row.canReopen ? `<button type="button" data-action="records-reopen" data-round-id="${esc(row.roundId)}">授权重开</button>` : ''}<button type="button" class="quiet" data-action="delete-archive" data-archive-id="${esc(row.roundId)}" ${archive?.archiveId ? '' : 'disabled'}>移除此条历史</button></span></div><div class="tab-row" role="tablist" aria-label="盘点记录详情标签">${tabs.map(([key,label]) => `<button type="button" role="tab" aria-selected="${recordsDetailTab === key}" aria-pressed="${recordsDetailTab === key}" data-action="records-tab" data-tab="${key}">${label}</button>`).join('')}</div>${content}`;
+    return `<div class="records-toolbar"><button type="button" data-action="records-list">← 返回盘点记录列表</button><strong>${esc(row.name)} · ${esc(row.date || '')}</strong><span class="muted">已结束 · 历史冻结快照只读</span><span class="records-toolbar-actions"><button type="button" class="primary" data-action="records-export" data-round-id="${esc(row.roundId)}">导出 Excel（六表）</button>${row.canReopen ? `<button type="button" data-action="records-reopen" data-round-id="${esc(row.roundId)}">重开盘点</button>` : ''}<button type="button" class="quiet" data-action="delete-archive" data-archive-id="${esc(row.roundId)}" ${archive?.archiveId ? '' : 'disabled'}>移除此条历史</button></span></div><div class="tab-row" role="tablist" aria-label="盘点记录详情标签">${tabs.map(([key,label]) => `<button type="button" role="tab" aria-selected="${recordsDetailTab === key}" aria-pressed="${recordsDetailTab === key}" data-action="records-tab" data-tab="${key}">${label}</button>`).join('')}</div>${content}`;
   }
   function recordsReopenDialogHtml() {
     const row = recordsRow(recordsReopenTarget);
@@ -1227,7 +1227,7 @@ const barcodeFigure = (code, copy=true) => window.ShishuBarcodeView.figure(code,
     const passwordBlock = perm.unlocked
       ? '<p class="muted">点击确认重开。</p>'
       : `<label>管理密码<input name="password" type="password" minlength="4" required placeholder="${perm.hasPassword ? '请输入管理密码完成授权' : '首次授权将设置至少 4 位管理密码'}"></label>`;
-    return `<dialog id="records-reopen-dialog"><form id="records-reopen-form" class="ledger-edit-form"><div class="dialog-head"><h2>授权重开最近一次已结束盘点</h2><button type="button" data-action="records-reopen-close">取消</button></div><p class="muted">即将重开：<strong>${esc(row.name)}</strong>。仅无活动轮时可重开最近一次已结束盘点；旧版本及其冻结快照保留在记录列表；02 实际库存维持当前值，直到新版本再次结束前不变。</p><input type="hidden" name="roundId" value="${esc(row.roundId)}">${passwordBlock}<div class="actions"><button type="submit" class="primary">确认授权重开</button><button type="button" data-action="records-reopen-close">取消</button></div></form></dialog>`;
+    return `<dialog id="records-reopen-dialog"><form id="records-reopen-form" class="ledger-edit-form"><div class="dialog-head"><h2>重开最近一次已结束盘点</h2><button type="button" data-action="records-reopen-close">取消</button></div><p class="muted">即将重开：<strong>${esc(row.name)}</strong>。仅无活动轮时可重开最近一次已结束盘点；旧版本及其冻结快照保留在记录列表；02 实际库存维持当前值，直到新版本再次结束前不变。</p><input type="hidden" name="roundId" value="${esc(row.roundId)}">${passwordBlock}<div class="actions"><button type="submit" class="primary">确认授权重开</button><button type="button" data-action="records-reopen-close">取消</button></div></form></dialog>`;
   }
   async function submitRecordsReopen(event) {
     event.preventDefault();
@@ -1278,7 +1278,7 @@ const barcodeFigure = (code, copy=true) => window.ShishuBarcodeView.figure(code,
       const listRows = visible.map((row, rowIdx) => {
         const statusText = row.state === 'open' ? '扫码中' : row.state === 'paused' ? '已扫完' : '已结束';
         const activeActions = `<button type="button" class="primary" data-action="records-continue">继续盘点</button><button type="button" data-action="records-go-reconcile">去对账</button>`;
-        const doneActions = `<button type="button" class="primary" data-action="open-archive" data-archive-id="${esc(row.roundId)}">查看详情</button><button type="button" data-action="records-export" data-round-id="${esc(row.roundId)}">导出盘点数据</button>${row.canReopen ? `<button type="button" data-action="records-reopen" data-round-id="${esc(row.roundId)}">授权重开</button>` : ''}`;
+        const doneActions = `<button type="button" class="primary" data-action="open-archive" data-archive-id="${esc(row.roundId)}">查看详情</button><button type="button" data-action="records-export" data-round-id="${esc(row.roundId)}">导出盘点数据</button>${row.canReopen ? `<button type="button" data-action="records-reopen" data-round-id="${esc(row.roundId)}">重开盘点</button>` : ''}`;
         return `<tr class="record-row record-${esc(row.state)}"><td class="stock-name">${esc(row.name)}</td><td>${esc(row.date || '—')}</td><td title="${esc(row.roundId)}">第 ${int(visible.length - rowIdx)} 轮</td><td>${esc(statusText)}</td><td class="num">${int(row.scanCount)}</td><td class="num">${milli(row.bookQtyMilli)}</td><td class="num">${int(row.actualUnits)}</td><td class="num">${int(row.differenceItemCount)}</td><td class="num">${recordsMoneyCell(row.retailDifferenceCents, row.amountState)}</td><td class="num">${recordsMoneyCell(row.costDifferenceCents, row.amountState)}</td><td class="record-actions">${row.active ? activeActions : doneActions}</td></tr>`;
       }).join('');
       const emptyRows = `<tr><td colspan="11" class="empty">${rounds.length ? '没有符合当前搜索 / 状态 / 日期筛选的盘点记录。' : '暂无盘点记录；导入账簿并创建轮次后会显示在这里。'}</td></tr>`;
@@ -1675,7 +1675,7 @@ const barcodeFigure = (code, copy=true) => window.ShishuBarcodeView.figure(code,
       const matches = (model.products || []).filter(item => item.productId === productId);
       const product = matches.length === 1 ? matches[0] : null;
       if (!isKnownPhysicalProduct(product) || !(product.allowedActions || []).includes('adjustCount')) return feedback('商品不在 readModel 已知且可调整的实物列表中；未提交计数。', true);
-      pending = createCountRequest('adjustCount', {roundId:round.roundId, scopeId, locationId, productId, action:'append', quantity}, '已知商品追加计数已提交；页面已从 SQLite readModel 重读。');
+      pending = createCountRequest('adjustCount', {roundId:round.roundId, scopeId, locationId, productId, action:'append', quantity}, '已知商品追加计数已提交；页面已更新。');
       if (!pending) { blockNewCountOperation(); return; }
       await sendCountRequest(pending);
     } catch (error) { reportCountRequestError('商品计数', error, pending); }
@@ -1724,7 +1724,7 @@ const barcodeFigure = (code, copy=true) => window.ShishuBarcodeView.figure(code,
       const operationLabel = resolution === 'confirm-sale' ? '成交确认' : '取消挂单';
       const successText = resolution === 'confirm-sale'
         ? '成交已提交；挂单关联与库存投影已从 SQLite readModel 重读。'
-        : '挂单已取消；页面已从 SQLite readModel 重读。';
+        : '挂单已取消；页面已更新。';
       pending = createHoldRequest('resolveHold', payload, successText, operationLabel);
       if (!pending) { blockNewHoldOperation(); return; }
       await sendHoldRequest(pending);
@@ -1804,8 +1804,8 @@ const barcodeFigure = (code, copy=true) => window.ShishuBarcodeView.figure(code,
     const acceptedRows = response.data?.acceptedRows;
     const pendingRows = response.data?.pendingRows;
     const statusText = Number.isSafeInteger(acceptedRows) && Number.isSafeInteger(pendingRows)
-      ? `账簿已提交并创建轮次：${acceptedRows} 行已接受，${pendingRows} 行已提交待核（未标记为已接受或身份已核实）。页面已从 SQLite readModel 重读。`
-      : '账簿已提交并创建轮次；canonical 响应未提供接受/待核摘要，未推断行状态。页面已从 SQLite readModel 重读。';
+      ? `账簿已提交并创建轮次：${acceptedRows} 行已接受，${pendingRows} 行已提交待核（未标记为已接受或身份已核实）。页面已更新。`
+      : '账簿已提交并创建轮次；canonical 响应未提供接受/待核摘要，未推断行状态。页面已更新。';
     const refreshed = await refreshAfterWrite(statusText, response);
     if (!refreshed) {
       pending.status = 'refresh-pending';
@@ -1833,7 +1833,7 @@ const barcodeFigure = (code, copy=true) => window.ShishuBarcodeView.figure(code,
   }
   async function resetOperationalData() {
     if (!window.confirm('将按专用测试清理范围清除归档及操作事件，并清空商品货位分配；实际库存、账簿/冻结账面、商品与货位身份和 2.5D 场景结构保留。此操作不可撤销，确定继续？')) return;
-    await mutate('resetOperationalData', {confirmed:true}, '测试清理已完成；当前页面已从 SQLite readModel 重读。');
+    await mutate('resetOperationalData', {confirmed:true}, '测试清理已完成；当前页面已更新。');
   }
   async function transferInventory(event) {
     event.preventDefault();

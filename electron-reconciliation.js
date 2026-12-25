@@ -228,7 +228,7 @@ window.CANONICAL_UI_MODE = true;
       model = nextModel;
       if (Number.isSafeInteger(nextRevision)) revision = nextRevision;
       render();
-      if (!silentSuccess) feedback('已保存并从 SQLite 重新读取。');
+      if (!silentSuccess) feedback('已保存。');
       return response;
     } catch (error) {
       feedback(error.message || '操作失败。', true);
@@ -480,7 +480,7 @@ window.CANONICAL_UI_MODE = true;
     const state = round?.state;
     $('#r05-stage-label').textContent = !round ? '当前无盘点轮次'
       : state === 'open' ? '当前阶段：扫码中（实时预览差异，可预核对；扫完后正式核对）'
-        : state === 'paused' ? '当前阶段：已扫完（扫码已锁定，可正式核对与授权修正实盘）'
+        : state === 'paused' ? '当前阶段：已扫完（扫码已锁定，可核对和修正实盘）'
           : state === 'completed' ? '当前阶段：已结束（本轮已冻结，只读查看）' : `当前阶段：${roundStageText(state)}`;
     const progress = model.reviewProgress || { requiredReviewedCount: 0, requiredCount: 0, percent: 0 };
     $('#r05-progress-text').textContent = `${progress.requiredReviewedCount} / ${progress.requiredCount} 项`;
