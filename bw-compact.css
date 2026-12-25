@@ -1183,3 +1183,9 @@ html,body{margin:0!important;padding:0!important}
 .shell .canonical-stock-heading,.shell #ledger>p,.shell #inventory>p,.shell #records>p,.shell #workbench>p{display:none!important}
 .shell #ledger,.shell #inventory,.shell #records,.shell #workbench{padding-top:0!important;margin-top:0!important}
 .shell #ledger>*:first-child,.shell #inventory>*:first-child,.shell #records>*:first-child,.shell #workbench>*:first-child{margin-top:0!important;padding-top:0!important}
+
+/* 不带 .shell 前缀（那些页头原来不在 .shell 里，之前的选择器全没命中） */
+.ledger-head.screen-head,.stock-screen-head,#records .screen-head,.canonical-stock-heading,
+#ledger h1,#inventory h1,#records h1,#workbench h1,
+#ledger>p,#inventory>p,#records>p,#workbench>p{display:none!important}
+#ledger,#inventory,#records,#workbench{padding-top:0!important;margin-top:0!important}
