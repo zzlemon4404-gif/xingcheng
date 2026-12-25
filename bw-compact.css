@@ -1120,3 +1120,7 @@ html{overflow-y:scroll!important}
 
 /* 03 状态列「陌生商品」被截成 陌生…→ 状态列 64→82 */
 .shell #scanner .scan-table th:nth-child(12){width:82px!important}
+
+/* 彻底不截字：03 表格文本列允许换行显示完整内容（此前定宽+nowrap+ellipsis 导致品类/状态/账面反复被截） */
+.shell #scanner .scan-table td{white-space:normal!important;word-break:break-all!important;overflow:visible!important;text-overflow:clip!important;line-height:1.25!important}
+.shell #scanner .scan-table td.num,.shell #scanner .scan-table td:nth-child(14),.shell #scanner .scan-table td:nth-child(15){white-space:nowrap!important;word-break:normal!important}
