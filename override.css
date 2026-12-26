@@ -45,3 +45,9 @@ body.tidy-workflow #records .cat-row .cat-btn[aria-pressed="true"]{background:#1
 body.tidy-workflow .workflow-more,details.workflow-more{position:static!important;display:inline-flex!important;align-items:center!important;margin:0!important}
 details.workflow-more>summary{display:none!important}
 details.workflow-more>.workflow-more-panel{position:static!important;display:inline-flex!important;align-items:center!important;gap:6px!important;padding:0!important;margin:0!important;background:transparent!important;border:0!important;box-shadow:none!important;z-index:auto!important;max-width:none!important}
+
+/* 只让「状态筛选」那一块常驻展开；其它「更多」面板保持可折叠 */
+body.tidy-workflow details.workflow-more:not(#ledger-status-more),details.workflow-more:not(#ledger-status-more){display:inline-block!important}
+details#ledger-status-more{position:static!important;display:inline-flex!important;align-items:center!important;margin:0!important}
+details#ledger-status-more>summary{display:none!important}
+details#ledger-status-more>.workflow-more-panel{position:static!important;display:inline-flex!important;align-items:center!important;gap:6px!important;padding:0!important;margin:0!important;background:transparent!important;border:0!important;box-shadow:none!important;z-index:auto!important}

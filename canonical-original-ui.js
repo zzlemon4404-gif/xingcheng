@@ -3120,6 +3120,7 @@ function barcodeFigure(code){
 /* ==== 04/06：强制展开 workflow-more 面板（取消浮层收纳，避免错位）==== */
 (function () {
   setInterval(function () {
-    document.querySelectorAll('details.workflow-more').forEach(function (d) { if (!d.open) d.open = true; });
+    var st = document.getElementById('ledger-status-more');
+    if (st && !st.open) st.open = true;
   }, 500);
 })();
