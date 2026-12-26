@@ -1,0 +1,66 @@
+name: Publish Yuluo Windows 2026-12-27
+on:
+  push:
+    tags:
+      - publish-yuluo-20261227
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install and build
+        shell: pwsh
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          npm ci
+          if ($LASTEXITCODE -ne 0) { throw 'npm ci failed' }
+          npm run dist:win -- --publish never
+          if ($LASTEXITCODE -ne 0) { throw 'Windows build failed' }
+      - name: Check packaged resources and actual application
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $exe = @(Get-ChildItem -LiteralPath dist -File -Filter '*Setup*.exe')
+          if ($exe.Count -ne 1) { throw 'Expected one Setup.exe' }
+          $bad=@(Get-ChildItem -LiteralPath dist/win-unpacked -Recurse -File | Where-Object { $_.Extension -match '^\.(xlsx|xls|xlsm|sqlite|sqlite3|db|db3|wal|shm|bak)$' })
+          if ($bad.Count -gt 0) { throw 'Unexpected private data in package' }
+          node -e "const a=require('@electron/asar');const files=a.listPackage('dist/win-unpacked/resources/app.asar');if(files.some(p=>/\.(xlsx|xls|xlsm|sqlite|sqlite3|db|db3|wal|shm|bak)$/i.test(p)))throw Error('Unexpected data in ASAR');if(!files.some(p=>p.endsWith('mobile-sync.js')))throw Error('Mobile sync missing');"
+          if ($LASTEXITCODE -ne 0) { throw 'ASAR check failed' }
+          $appExe=@(Get-ChildItem -LiteralPath dist/win-unpacked -File -Filter '*.exe' | Where-Object {$_.Name -notmatch 'elevate'})
+          if ($appExe.Count -ne 1) { throw 'Expected unique packaged app' }
+          $env:SHISHU_PACKAGED_EXE=$appExe[0].FullName
+          $test = Get-Content -Raw -Encoding UTF8 tests/regression/late-workflow.test.cjs
+          $old = "args:[process.cwd(),'--user-data-dir='+dir],executablePath:require('electron')"
+          if (-not $test.Contains($old)) { throw 'Smoke test launch anchor missing' }
+          $test.Replace($old,"args:['--user-data-dir='+dir],executablePath:process.env.SHISHU_PACKAGED_EXE") | Set-Content -Encoding utf8 tests/regression/packaged-smoke.tmp.cjs
+          node --test tests/regression/packaged-smoke.tmp.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged workflow validation failed' }
+      - name: Release tested installer
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $source=@(Get-ChildItem -LiteralPath dist -File -Filter '*Setup*.exe')[0]
+          $out=Join-Path $env:RUNNER_TEMP 'Setup.1.0.0.exe'
+          Copy-Item -LiteralPath $source.FullName -Destination $out
+          $hash=(Get-FileHash -LiteralPath $out -Algorithm SHA256).Hash.ToLowerInvariant()
+          $checksum=Join-Path $env:RUNNER_TEMP 'SHA256SUMS.txt'
+          "$hash  Setup.1.0.0.exe" | Set-Content -Encoding ascii $checksum
+          gh release create "$env:GITHUB_REF_NAME" "$out" "$checksum" --repo "$env:GITHUB_REPOSITORY" --verify-tag --latest --title "羽落星城盘点 1.0.0 · 2026-12-27 Windows x64" --notes "基础盘点可用版；本地源码 df4aae2；手机局域网同步、05差异优化与陌生商品安全删除。Windows x64，空数据库，需导入自己的盘点表。安装前建议备份旧数据库。"
+          if ($LASTEXITCODE -ne 0) { throw 'Release create failed' }
+          $release=gh release view "$env:GITHUB_REF_NAME" --repo "$env:GITHUB_REPOSITORY" --json assets | ConvertFrom-Json
+          $asset=@($release.assets | Where-Object {$_.name -eq 'Setup.1.0.0.exe'})
+          if($asset.Count -ne 1 -or [long]$asset[0].size -ne (Get-Item -LiteralPath $out).Length){throw 'New download verification failed; prior release retained'}
+          gh release delete yuluo-1.0.0 --repo "$env:GITHUB_REPOSITORY" --yes
+          if ($LASTEXITCODE -ne 0) { Write-Warning 'New release published, old release removal failed; check manually' }
+
