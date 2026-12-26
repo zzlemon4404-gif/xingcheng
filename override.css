@@ -94,3 +94,7 @@ body.tidy-workflow #ledger > .ledger-tabs button[aria-pressed="true"]{background
 #scan-form label{display:grid!important;place-items:center!important;white-space:nowrap!important;font-size:13px!important;font-weight:600!important;min-width:auto!important;width:auto!important;height:auto!important}
 #scan-form input{min-width:0!important}
 #scan-form input#barcode{flex:1 1 auto!important}
+
+/* 页签别再绝对定位（容器被压成 75px，后面三个溢出屏幕外）→ 改回普通 flex 行、靠右排 */
+body.tidy-workflow #ledger > .ledger-tabs{position:static!important;inset:auto!important;right:auto!important;top:auto!important;width:auto!important;max-width:none!important;display:flex!important;flex-wrap:nowrap!important;justify-content:flex-end!important;gap:6px!important;margin:0 0 6px auto!important;padding:0!important;overflow:visible!important}
+body.tidy-workflow #ledger > .ledger-tabs > button{flex:0 0 auto!important}
