@@ -389,3 +389,8 @@ input[type=search],input[type=text],select{height:32px!important;font-size:13px!
 #r05-summary-panel .r05-sum-gain { color: #12664e !important; }
 .r05-sum-track { grid-column: 1 / -1; display: block; height: 4px; margin-top: 4px; border-radius: 2px; background: #ededed; }
 .r05-sum-track i { display: block; height: 100%; border-radius: inherit; background: currentColor; }
+
+/* 05 条码列：显示条码图 + 小字（与其他页一致），点击仍可放大 */
+.r05-code-btn.r05-barcode-btn{all:unset!important;display:block!important;width:100%!important;cursor:pointer!important;text-align:center!important}
+.r05-barcode-btn svg{display:block!important;width:100%!important;max-width:130px!important;height:28px!important;margin:0 auto!important}
+.r05-barcode-btn .r05-barcode-num{display:block!important;font:10px/1.2 Consolas,monospace!important;color:#444!important;margin-top:2px!important}
