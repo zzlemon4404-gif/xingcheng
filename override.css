@@ -60,3 +60,8 @@ body.tidy-workflow #ledger > .ledger-tabs > *{flex:0 0 auto!important;white-spac
    恢复除状态筛选以外的 summary */
 body.tidy-workflow details.workflow-more:not(#ledger-status-more)>summary,
 details.workflow-more:not(#ledger-status-more)>summary{display:flex!important;align-items:center!important;gap:4px!important;height:30px!important;padding:0 12px!important;border:1px solid #e4e4e4!important;border-radius:6px!important;background:#fff!important;cursor:pointer!important;font-size:12.5px!important}
+
+/* 条码列：GPT 新版把 svg 压成 0×0、数字变成带框胶囊 → 恢复「条码图 + 无框小字」 */
+.table-barcode{display:block!important;width:100%!important;max-width:148px!important;height:auto!important;border:0!important;border-radius:0!important;background:transparent!important;padding:0!important;margin:0!important}
+.table-barcode svg,.table-barcode .scan-barcode-svg{display:block!important;width:100%!important;max-width:146px!important;height:30px!important;min-height:0!important;margin:0!important}
+.table-barcode .barcode-num,.table-barcode .scan-code-copy{border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;padding:0!important;margin:2px 0 0!important;height:auto!important;display:block!important;width:100%!important;font-size:10px!important;line-height:1.2!important;color:#444!important;text-align:center!important}
