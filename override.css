@@ -36,3 +36,7 @@ body.tidy-workflow #records .cat-row .cat-btn[aria-pressed="true"]{background:#1
 
 /* 直接把 GPT 的 details 外壳隐藏，状态下拉由 JS 搬到搜索行里 */
 .workflow-more{display:none!important}
+
+/* 状态下拉就地显示在搜索行 */
+.ledger-status-filter{display:inline-flex!important;align-items:center!important;gap:5px!important;font-size:12.5px!important;color:#555!important;white-space:nowrap!important}
+.ledger-status-filter select{height:32px!important;min-width:112px!important;font-size:12.5px!important}
