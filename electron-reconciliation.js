@@ -373,10 +373,10 @@ const code128Patterns={"0":"BaBbBb","1":"BbBaBb","2":"BbBbBa","3":"AbAbBc","4":"
     const header = $('#head');
     const heads = Array.from(header.children);
     const cols = Array.from($('#cols').children);
-    const widths = [4, 15, 7, 12, 7, 7, 7, 7, 7, 6, 7, 7, 7, 9, 10];
+    const widths = [46,176,78,136,96,76,76,64,64,70,82,82,80,110,0];
     header.replaceChildren(...displayOrder.map(i => heads[i]));
     $('#cols').replaceChildren(...displayOrder.map(i => cols[i]));
-    Array.from($('#cols').children).forEach((col, i) => col.style.setProperty('width', widths[i] + '%', 'important'));
+    Array.from($('#cols').children).forEach((col, i) => col.style.setProperty('width', widths[i] ? widths[i] + 'px' : 'auto', 'important'));
     for (const tr of $('#body').rows) {
       const cells = Array.from(tr.cells);
       if (cells.length !== COLUMNS.length) { if (cells[0]) cells[0].colSpan = displayOrder.length; continue; }
@@ -390,6 +390,7 @@ const code128Patterns={"0":"BaBbBb","1":"BbBaBb","2":"BbBbBa","3":"AbAbBc","4":"
       }
       $('#cols').children[i].style.setProperty('display', showFinanceColumns ? '' : 'none', 'important');
     }
+    table.style.setProperty('min-width',(widths.reduce((sum,w,i)=>sum+(!showFinanceColumns&&financeIndices.includes(i)?0:w),0)+70)+'px','important');
     const financeButton = $('#r05-finance-toggle');
     if (financeButton) financeButton.textContent = showFinanceColumns ? '隐藏金额列' : '显示金额列';
     let pagerEl = document.getElementById('r05-pager');

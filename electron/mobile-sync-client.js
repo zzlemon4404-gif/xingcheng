@@ -1,0 +1,78 @@
+'use strict';
+(() => {
+ const $=id=>document.getElementById(id), node=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n;};
+ let token=location.hash.slice(1)||sessionStorage.getItem('shishu-mobile')||'';
+ if(token){sessionStorage.setItem('shishu-mobile',token);history.replaceState(null,'',location.pathname);}
+ let snapshot=null, signal=false, editing=null, count=100, stopped=false;
+ function connection(text,on){$('connection').textContent=text;$('connection').className=on?'connected':'error';}
+ async function call(url,options={}){
+   const res=await fetch(url,{...options,cache:'no-store',headers:{Authorization:'Bearer '+token,...options.headers}});
+   if(res.status===204)return null;
+   let data;try{data=await res.json()}catch{throw new Error('电脑响应异常');}
+   if(!res.ok){const error=new Error(data.error||'操作未完成');error.status=res.status;throw error;}
+   return data;
+ }
+ function metric(label,value){const d=node('div');d.append(node('small','',label),node('strong','',String(value??'—')));return d;}
+ function openEdit(row){
+   if(!row.editable||!snapshot?.round)return;
+   editing={id:row.id,roundId:snapshot.round.id,revision:snapshot.revision};
+   $('edit-name').textContent=row.name || row.barcode;$('edit-current').textContent='当前 '+row.quantity+' 件';
+   $('quantity').value=row.quantity;$('feedback').textContent='';$('save').disabled=false;$('editor').showModal();$('quantity').focus();$('quantity').select();
+ }
+ function render(){
+   if(!snapshot)return;
+   const {round,summary,rows}=snapshot;
+   $('round').textContent=round?(round.name+' · '+({open:'扫码中',paused:'已扫完',completed:'已结束'}[round.state]||round.state)):'当前没有活动盘点';
+   $('summary').replaceChildren(node('span','','已扫 '+summary.scannedSkus+'/'+summary.ledgerSkus+' 款'),node('span','','实盘 '+summary.physicalUnits+' 件'),node('span','','扫码 '+summary.scanCount+' 次'));
+   const q=$('search').value.trim().toLowerCase();
+   const filtered=rows.filter(r=>!q||[r.name,r.sku,r.barcode,r.category].some(v=>String(v||'').toLowerCase().includes(q)));
+   $('rows').replaceChildren();$('empty').hidden=filtered.length>0;$('empty').textContent='没有符合条件的扫码记录';
+   for(const row of filtered.slice(0,count)){
+     const article=node('article');article.dataset.entryId=row.id;
+     const top=node('div','rowhead');top.append(node('small','','#'+row.seq),node('span','name',row.name||'未命名商品'));
+     if(row.status){const badge=node('span','badge',row.status);badge.dataset.status=row.status;top.append(badge);}
+     const sub=node('small','sub',[row.barcode,row.sku,row.category].filter(Boolean).join(' · '));
+     const counts=node('div','counts');
+     const qty=node('button','qty',String(row.quantity));qty.disabled=!row.editable;qty.dataset.editQuantity=row.id;qty.setAttribute('aria-label','修改本次数量');qty.addEventListener('click',()=>openEdit(row));
+     const qtyWrap=node('div');qtyWrap.append(node('small','','本次（可改）'),qty);
+     counts.append(metric('账面',row.book),qtyWrap,metric('同码累计',row.cumulative),metric('当前差异',row.difference));
+     article.append(top,sub,counts);$('rows').append(article);
+   }
+   $('more').hidden=filtered.length<=count;
+ }
+ async function refresh(force=false){
+   if(signal||stopped||!token)return;
+   signal=true;
+   try{
+     const suffix=!force&&snapshot?'?since='+snapshot.revision:'';
+     const data=await call('/api/state'+suffix);
+     if(data){snapshot=data;render();}
+     connection('已连接 · 实时同步',true);
+   }catch(e){
+     connection(e.status===401?'配对已失效':'连接中断，正在重试',false);
+     if(e.status===401){stopped=true;token='';sessionStorage.removeItem('shishu-mobile');$('empty').hidden=false;$('empty').textContent=e.message;$('rows').replaceChildren();}
+   }finally{signal=false;}
+ }
+ $('search').addEventListener('input',()=>{count=100;render();});
+ $('more').addEventListener('click',()=>{count+=100;render();});
+ $('cancel').addEventListener('click',()=>{$('editor').close();editing=null;});
+ $('editor').addEventListener('close',()=>editing=null);
+ $('save').addEventListener('click',async()=>{
+   const quantity=Number($('quantity').value);
+   if(!editing||!Number.isSafeInteger(quantity)||quantity<1||quantity>99999){$('feedback').textContent='请输入1～99999的整数';return;}
+   $('save').disabled=true;
+   const requestId=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
+   const edit=editing;
+   try{
+     await call('/api/quantity',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({entryId:edit.id,roundId:edit.roundId,revision:edit.revision,quantity,requestId})});
+     $('editor').close();await refresh(true);
+   }catch(e){
+     $('feedback').textContent=e.message;await refresh(true);
+     const latest=snapshot?.rows.find(r=>r.id===edit.id);
+     if(latest?.editable&&snapshot?.round?.id===edit.roundId&&editing){editing.revision=snapshot.revision;$('edit-current').textContent='最新数量 '+latest.quantity+' 件，请核对后再次保存。';}
+     else{$('save').disabled=true;return;}
+   }finally{if(editing)$('save').disabled=false;}
+ });
+ if(!token){connection('尚未配对',false);$('empty').textContent='请从电脑扫码页开启手机同步并打开配对链接。';}
+ else {void refresh(true);setInterval(()=>void refresh(),1000);}
+})();

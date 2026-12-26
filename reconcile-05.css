@@ -461,3 +461,5 @@ details.r05-flat button,details.r05-flat select{height:30px!important;min-height
  display:inline-block!important;min-width:46px!important;padding:4px 7px!important;border-radius:5px!important;white-space:nowrap;
  font-weight:700!important;color:#1e40af!important;background:#dbeafe!important;
 }
+#desktop .wrap.show-finance {overflow-x:auto!important}
+#desktop .wrap.show-finance table :is(th,td):nth-child(n+1):nth-child(-n+17){text-align:center!important}

@@ -44,6 +44,10 @@ test('桌面正常入口，每条均用合成数据', {timeout:90000},async t=>{
       await wait(300);
     };
 
+    const checkCommonColumns=async(ctx,selector)=>{
+      const widths=await ctx.locator(selector+' thead th').evaluateAll(heads=>heads.slice(0,5).map(el=>Math.round(el.getBoundingClientRect().width)));
+      for(let i=0;i<5;i++)assert.ok(Math.abs(widths[i]-[46,176,78,136,96][i])<=2,'common column '+i+' width '+widths[i]);
+    };
     const categoryMatches=(row,ids,tree)=>{
       const map=new Map(tree.map(c=>[c.categoryId,c]));
       let id=row.categoryId;
@@ -125,7 +129,7 @@ test('桌面正常入口，每条均用合成数据', {timeout:90000},async t=>{
     await t.test('04 表头品类可多选，顶部全部一键恢复',async()=>{
       await nav('ledger');
       try{
-        const data=await page.evaluate(async()=> (await window.shishu.readModel({view:'ledger'})).data);
+        await checkCommonColumns(page,'#ledger .ledger-table table'); const data=await page.evaluate(async()=> (await window.shishu.readModel({view:'ledger'})).data);
         const ids=[...new Set(data.products.map(p=>p.categoryId).filter(Boolean))];
         const single=ids.find(id=>data.products.filter(p=>categoryMatches(p,[id],data.categoryTree)).length<data.products.length);
         assert.ok(single);
@@ -134,6 +138,21 @@ test('桌面正常入口，每条均用合成数据', {timeout:90000},async t=>{
         await exerciseHeaderCategory(page,'#ledger .ledger-table table','#ledger [data-action=ledger-cat][data-level=l1][data-id=""]',[single],data.products.filter(p=>categoryMatches(p,[single],data.categoryTree)).length);
         await exerciseHeaderCategory(page,'#ledger .ledger-table table','#ledger [data-action=ledger-cat][data-level=l1][data-id=""]',pair,data.products.filter(p=>categoryMatches(p,pair,data.categoryTree)).length);
       }finally{await nav('scan');}
+    });
+    await t.test('顶部导航可拖动交换顺序并保留正常页面跳转',async()=>{
+      const tabs=page.locator('header nav button[draggable=true]');
+      const original=await tabs.evaluateAll(nodes=>nodes.map(n=>n.dataset.action));
+      assert.equal(original.length,6);
+      const floor=page.locator('header nav [data-action=floor]');
+      const records=page.locator('header nav [data-action=records]');
+      const rect=await records.boundingBox();
+      await floor.dragTo(records,{targetPosition:{x:rect.width-5,y:rect.height/2}});
+      const order=await tabs.evaluateAll(nodes=>nodes.map(n=>n.dataset.action));
+      assert.equal(order.at(-1),'floor');
+      assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('shishu.desktop.nav-order.v1'))),order);
+      await wait(250);
+      await nav('scan');
+      assert.equal(await page.locator('header nav [aria-current=page]').getAttribute('data-action'),'scan');
     });
     await t.test('03 非法数量不可计入',async()=>{
       const before=await read();
@@ -175,6 +194,44 @@ test('桌面正常入口，每条均用合成数据', {timeout:90000},async t=>{
       await enter('ABC123',1);
       const after=await read();
       assert.deepEqual([after[1]-before[1],after[2]],[1,'ABC123']);
+    });
+    await t.test('手机局域网：配对认证、手机改数、电脑改数反向实时更新',async()=>{
+      const entry=await page.evaluate(async()=> (await window.shishu.readModel({view:'scan'})).data.scanFlow.find(r=>r.barcodeRaw==='ABC123'));
+      await page.locator('[data-action=mobile-sync]').click();
+      await page.locator('#mobile-sync-dialog[open]').waitFor();
+      await page.locator('#mobile-sync-dialog [data-mobile=close]').click();
+      const opened=await page.evaluate(()=>window.shishu.mobileSync({action:'start',address:'127.0.0.1'}));
+      assert.equal(opened.ok,true,opened.error); assert.ok(opened.qr?.startsWith('data:image/png;base64,'));
+      const link=new URL(opened.url), secret=link.hash.slice(1);
+      let phone;
+      try{
+        assert.equal((await fetch(link.origin+'/api/state')).status,401);
+        const authenticated=await fetch(link.origin+'/api/state',{headers:{Authorization:'Bearer '+secret}});
+        assert.equal(authenticated.status,200);
+        const before=await authenticated.json();
+        const [windowPage]=await Promise.all([
+          app.waitForEvent('window'),
+          app.evaluate(({BrowserWindow},url)=>{
+            const w=new BrowserWindow({width:390,height:844,show:false,webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true}});
+            void w.loadURL(url);
+          },opened.url)
+        ]);
+        phone=windowPage;phone.setDefaultTimeout(5000);
+        const qty=phone.locator('[data-edit-quantity="'+entry.entryId+'"]');
+        await qty.waitFor();
+        assert.equal(await qty.innerText(),String(entry.quantity));
+        await qty.click();await phone.locator('#quantity').fill('2');await phone.locator('#save').click();
+        await phone.waitForFunction(id=>document.querySelector('[data-edit-quantity="'+id+'"]')?.textContent==='2',entry.entryId);
+        await page.waitForFunction(id=>document.querySelector('[data-scan-entry="'+id+'"] [data-field=quantity]')?.textContent.trim()==='2',entry.entryId);
+        const stale=await fetch(link.origin+'/api/quantity',{method:'POST',headers:{Authorization:'Bearer '+secret,Origin:link.origin,'Content-Type':'application/json'},body:JSON.stringify({entryId:entry.entryId,roundId:before.round.id,revision:before.revision,quantity:9,requestId:'00112233445566778899aabbccddeeff'})});
+        assert.equal(stale.status,409);
+        const desktopQty=page.locator('[data-scan-entry="'+entry.entryId+'"] [data-field=quantity]');
+        await desktopQty.click();await desktopQty.locator('input').fill(String(entry.quantity));await desktopQty.locator('input').press('Enter');
+        await phone.waitForFunction(([id,n])=>document.querySelector('[data-edit-quantity="'+id+'"]')?.textContent===String(n),[entry.entryId,entry.quantity]);
+      }finally{
+        if(phone)await phone.close();
+        await page.evaluate(()=>window.shishu.mobileSync({action:'stop'}));
+      }
     });
     await t.test('03 同商品仅最新有效流水显示当前状态，删除后上一笔接替',async()=>{
       const current=await page.evaluate(async()=> (await window.shishu.readModel({view:'scan'})).data.scanFlow.find(r=>r.barcodeRaw==='ABC123'));
@@ -224,7 +281,7 @@ test('桌面正常入口，每条均用合成数据', {timeout:90000},async t=>{
       const data=await page.evaluate(async()=> (await window.shishu.readModel({view:'scan'})).data);
       const ids=[...new Set(data.scanFlow.map(p=>p.categoryId).filter(Boolean))];
       assert.ok(ids.length);
-      await exerciseHeaderCategory(page,'#scanner .scan-flow-table','#scanner [data-action=scan-cat][data-level=l1][data-id=""]',[ids[0]],data.scanFlow.filter(p=>categoryMatches(p,[ids[0]],data.categoryTree)).length);
+      await checkCommonColumns(page,'#scanner .scan-flow-table'); await exerciseHeaderCategory(page,'#scanner .scan-flow-table','#scanner [data-action=scan-cat][data-level=l1][data-id=""]',[ids[0]],data.scanFlow.filter(p=>categoryMatches(p,[ids[0]],data.categoryTree)).length);
       await page.evaluate(()=>window.scrollTo(0,130));
       const navBox=await page.locator('header.bar').boundingBox();
       assert.ok(navBox.y>=-1 && navBox.height>=50,'navigation clipped');
@@ -322,7 +379,7 @@ test('桌面正常入口，每条均用合成数据', {timeout:90000},async t=>{
       const ids=[...new Set(rows.map(r=>r.categoryLevel2Id||r.categoryLevel1Id).filter(Boolean))];
       assert.ok(ids.length);
       const id=ids[0];
-      await exerciseHeaderCategory(frame,'#desktop .wrap table','#r05-cat-l1 [data-l1=""]',[id],rows.filter(r=>r.categoryLevel2Id===id||r.categoryLevel1Id===id).length);
+      await checkCommonColumns(frame,'#desktop .wrap table'); await exerciseHeaderCategory(frame,'#desktop .wrap table','#r05-cat-l1 [data-l1=""]',[id],rows.filter(r=>r.categoryLevel2Id===id||r.categoryLevel1Id===id).length);
       assert.equal(await frame.locator('#body tr[data-pid] td').first().evaluate(el=>getComputedStyle(el).textAlign),'center');
       await frame.locator('[data-scope-view=abnormal]').click();
     });
@@ -349,8 +406,21 @@ test('桌面正常入口，每条均用合成数据', {timeout:90000},async t=>{
       await frame.locator('footer .end').click();
       await frame.locator('#r05-review-all-finish').click();
       await frame.locator('#r05-open-records').click();
+      await page.locator('#records .record-actions [data-action=records-export]').first().click({trial:true});
       await page.locator('[data-action="open-archive"]').first().click();
       await page.locator('[data-action="records-tab"][data-tab="summary"][aria-selected="true"]').waitFor();
+      await page.locator('[data-action="records-tab"][data-tab="ledger"]').click();
+      const frozenTotal=await page.locator('#records .ledger-table tbody tr[data-product-id]').count();assert.ok(frozenTotal>=4); const ledgerSearch=page.locator('#records-ledger-filter-form input');
+      await ledgerSearch.fill('ABC123');
+      await ledgerSearch.press('Enter');
+      assert.equal(await page.locator('#records .ledger-table tbody tr[data-product-id]').count(),1);
+      await page.locator('[data-action=records-ledger-clear]').click();
+      assert.equal(await page.locator('#records .ledger-table tbody tr[data-product-id]').count(),frozenTotal);
+      assert.ok(await page.locator('#records-ledger-cats .cat-btn').count()>1);
+      await page.locator('#records-ledger-cats .cat-btn').nth(1).click();
+      assert.ok(await page.locator('#records .ledger-table tbody tr[data-product-id]').count()>0);
+      await page.locator('[data-action=records-ledger-clear]').click();
+      await page.locator('[data-action="records-tab"][data-tab="summary"]').click();
       const exportButton=page.locator('.records-toolbar [data-action="records-export"]');
       await exportButton.click();
       await page.locator('#feedback:not([hidden])').filter({hasText:'已导出'}).waitFor();
@@ -362,7 +432,7 @@ test('桌面正常入口，每条均用合成数据', {timeout:90000},async t=>{
       const data=await page.evaluate(async()=> (await window.shishu.readModel({view:'inventory'})).data);
       const first=data.products.find(p=>p.categoryId);
       assert.ok(first);
-      await exerciseHeaderCategory(page,'#stock-grid','#inventory [data-action=stock-cat-filter][data-level=l1][data-id=""]',[first.categoryId],data.products.filter(p=>categoryMatches(p,[first.categoryId],data.categoryTree)).length);
+      await checkCommonColumns(page,'#stock-grid'); await exerciseHeaderCategory(page,'#stock-grid','#inventory [data-action=stock-cat-filter][data-level=l1][data-id=""]',[first.categoryId],data.products.filter(p=>categoryMatches(p,[first.categoryId],data.categoryTree)).length);
     });
   } finally {
     if(app)await app.close();

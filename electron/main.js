@@ -1,13 +1,14 @@
 'use strict';
 
 const path = require('node:path');
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain, clipboard } = require('electron');
 const { COMMAND_NAMES, IPC_CHANNELS } = require('../src/contracts/index.ts');
 const { DatabaseManager } = require('../src/main/database');
 const { createBackupService } = require('../src/main/backup-service');
 const { CommandBus } = require('../src/main/command-bus');
 const { createDomainRegistry } = require('../src/main/domain-registry');
-const { createIpcHandlers } = require('../src/main/ipc');
+const { createIpcHandlers, isTrustedFrame } = require('../src/main/ipc');
+const { createMobileSync } = require('./mobile-sync');
 const { createLocationService } = require('../src/main/location-service');
 const { createArchiveService } = require('../src/main/archive-service');
 const { createTestResetService } = require('../src/main/test-reset-service');
@@ -17,6 +18,7 @@ const appRoot = path.resolve(__dirname, '..');
 let mainWindow = null;
 let databaseManager = null;
 let ipcHandlers = null;
+let mobileSync = null;
 
 function isLocalAppUrl(candidate) {
   try {
@@ -83,6 +85,11 @@ app.whenReady().then(() => {
     appRoot,
     getWindow: () => mainWindow
   });
+  mobileSync=createMobileSync({commandBus,clipboard});
+  ipcMain.handle('shishu:mobile-sync-control', (event,payload)=>{
+    if(!isTrustedFrame(event,appRoot))return {ok:false,error:'此窗口无权开启手机同步。'};
+    return mobileSync.control(payload);
+  });
   createWindow();
 
   app.on('activate', () => {
@@ -94,6 +101,8 @@ app.whenReady().then(() => {
 });
 
 app.on('before-quit', () => {
+  mobileSync?.stop();
+  ipcMain.removeHandler('shishu:mobile-sync-control');
   ipcHandlers?.dispose();
   databaseManager?.close();
 });
