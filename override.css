@@ -221,3 +221,15 @@ body.tidy-workflow #ledger .ledger-tabs .ledger-view-tabs{display:flex!important
 #scanner .scan-table th:nth-child(14){width:108px!important}
 #scanner .scan-table th:nth-child(15){width:128px!important}
 #scanner .scan-table td:nth-child(2) .table-barcode,#scanner .scan-table td:nth-child(2) .table-barcode svg{width:146px!important;max-width:146px!important}
+
+/* 之前带 .shell 前缀的旧规则权重更高 → 这里同样带上 .shell 才能压过 */
+.shell #scanner .scan-table th:nth-child(1){width:46px!important;min-width:46px!important}
+.shell #scanner .scan-table th:nth-child(2){width:152px!important;min-width:152px!important}
+.shell #scanner .scan-table th:nth-child(3){width:96px!important}
+.shell #scanner .scan-table th:nth-child(4){width:auto!important;min-width:170px!important}
+.shell #scanner .scan-table th:nth-child(5){width:104px!important}
+.shell #scanner .scan-table th:nth-child(6),.shell #scanner .scan-table th:nth-child(7),.shell #scanner .scan-table th:nth-child(8),.shell #scanner .scan-table th:nth-child(9),.shell #scanner .scan-table th:nth-child(10),.shell #scanner .scan-table th:nth-child(11){width:78px!important}
+.shell #scanner .scan-table th:nth-child(12){width:88px!important}
+.shell #scanner .scan-table th:nth-child(13){width:auto!important;min-width:130px!important}
+.shell #scanner .scan-table th:nth-child(14){width:108px!important}
+.shell #scanner .scan-table th:nth-child(15){width:128px!important}
