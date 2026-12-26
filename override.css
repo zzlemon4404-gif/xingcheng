@@ -117,3 +117,8 @@ details.workflow-more:not(#ledger-status-more)>.workflow-more-panel{position:abs
 /* 浮层贴着窗口右边会溢出（「追加已知商品计数」被裁）→ 改成右对齐向左展开 */
 body.tidy-workflow details.workflow-more:not(#ledger-status-more)>.workflow-more-panel,
 details.workflow-more:not(#ledger-status-more)>.workflow-more-panel{left:auto!important;right:0!important;width:max-content!important;max-width:min(92vw,620px)!important;overflow:visible!important}
+
+/* 浮层要能装下内容（之前 220px 太窄，追加按钮溢出面板） */
+details.workflow-more:not(#ledger-status-more)>.workflow-more-panel{width:fit-content!important;min-width:320px!important;max-width:min(92vw,620px)!important}
+details.workflow-more:not(#ledger-status-more)>.workflow-more-panel select,
+details.workflow-more:not(#ledger-status-more)>.workflow-more-panel input{max-width:100%!important;box-sizing:border-box!important}
