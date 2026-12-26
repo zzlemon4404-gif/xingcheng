@@ -233,3 +233,15 @@ body.tidy-workflow #ledger .ledger-tabs .ledger-view-tabs{display:flex!important
 .shell #scanner .scan-table th:nth-child(13){width:auto!important;min-width:130px!important}
 .shell #scanner .scan-table th:nth-child(14){width:108px!important}
 .shell #scanner .scan-table th:nth-child(15){width:128px!important}
+
+/* 15 列再平衡：保证品名 176、备注 100+（总宽不变） */
+.shell #scanner .scan-table th:nth-child(2){width:132px!important;min-width:132px!important}
+.shell #scanner .scan-table th:nth-child(3){width:78px!important}
+.shell #scanner .scan-table th:nth-child(4){width:176px!important;min-width:176px!important}
+.shell #scanner .scan-table th:nth-child(5){width:92px!important}
+.shell #scanner .scan-table th:nth-child(6),.shell #scanner .scan-table th:nth-child(7),.shell #scanner .scan-table th:nth-child(8),.shell #scanner .scan-table th:nth-child(9),.shell #scanner .scan-table th:nth-child(10),.shell #scanner .scan-table th:nth-child(11){width:64px!important}
+.shell #scanner .scan-table th:nth-child(12){width:82px!important}
+.shell #scanner .scan-table th:nth-child(13){width:auto!important;min-width:100px!important}
+.shell #scanner .scan-table th:nth-child(14){width:102px!important}
+.shell #scanner .scan-table th:nth-child(15){width:120px!important}
+.shell #scanner .scan-table td:nth-child(2) .table-barcode,.shell #scanner .scan-table td:nth-child(2) .table-barcode svg{width:126px!important;max-width:126px!important}
