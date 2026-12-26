@@ -152,3 +152,8 @@ body.tidy-workflow #ledger .ledger-tabs .ledger-view-tabs{display:flex!important
 .workflow-heading-actions .scan-sound>button{width:24px!important;height:24px!important;min-height:24px!important;border:0!important;background:transparent!important;font-size:14px!important;padding:0!important;cursor:pointer!important}
 .workflow-heading-actions .scan-sound>input[type="range"]{width:96px!important;height:14px!important;accent-color:#111!important}
 .workflow-heading-actions .scan-sound-val{font-size:12px!important;color:#555!important;min-width:34px!important;text-align:right!important}
+
+/* 音量百分比被裁成「1」、滑块推不到头：加宽标签、加长滑轨、去掉内边距挤压 */
+.workflow-heading-actions .scan-sound{gap:8px!important;padding:0 10px!important}
+.workflow-heading-actions .scan-sound>input[type="range"]{width:120px!important;height:16px!important;margin:0!important;padding:0!important}
+.workflow-heading-actions .scan-sound-val{min-width:50px!important;width:auto!important;white-space:nowrap!important;overflow:visible!important;font-size:12px!important;text-align:right!important}
