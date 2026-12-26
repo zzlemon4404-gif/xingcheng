@@ -926,6 +926,10 @@ const code128Patterns={"0":"BaBbBb","1":"BbBaBb","2":"BbBbBa","3":"AbAbBc","4":"
 
   function clickHandler(event) {
     const target = event.target;
+    const reviewMenu = $('#r05-more-actions');
+    if (reviewMenu?.open && (!reviewMenu.contains(target) || target.closest('#r05-more-actions .workflow-more-panel button'))) {
+      reviewMenu.open = false;
+    }
     if (target.matches('header nav a')) return; // 已由上方专门拦截
     const button = target.closest('button');
     if (!button) {
@@ -1062,6 +1066,13 @@ const code128Patterns={"0":"BaBbBb","1":"BbBaBb","2":"BbBbBa","3":"AbAbBc","4":"
     }
   }
   function keyDownHandler(event) {
+    const reviewMenu = $('#r05-more-actions');
+    if (event.key === 'Escape' && reviewMenu?.open) {
+      event.preventDefault();
+      reviewMenu.open = false;
+      reviewMenu.querySelector('summary')?.focus();
+      return;
+    }
     const input = event.target;
     if (input?.dataset?.noteId) {
       if (event.key === 'Enter') { event.preventDefault(); input.blur(); }

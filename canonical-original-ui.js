@@ -1102,6 +1102,8 @@ function barcodeFigure(code){
         if (ledgerStockFilter === 'stock' && !(qty > 0)) return false;
         if (ledgerStockFilter === 'zero' && qty > 0) return false;
         if (ledgerStockFilter === 'member' && hasMember) return false;
+        if (ledgerStockFilter.startsWith('type:') && (product.goodsType || '') !== ledgerStockFilter.slice(5)) return false;
+        if (ledgerStockFilter.startsWith('attr:') && (product.attribute || '') !== ledgerStockFilter.slice(5)) return false;
       }
       return true;
     });
@@ -1193,7 +1195,7 @@ function barcodeFigure(code){
       ${lastLedgerFile ? `<span class="workflow-context">${esc(lastLedgerFile.name)}</span>` : ''}<button type="submit" ${importLocked ? 'disabled' : ''} ${lastLedgerFile ? '' : 'hidden'}>重新预览</button></form></div>`;
     const ledgerViews = '<span class="ledger-view-tabs">' + viewTab('compare','账面与实盘比对')+viewTab('logs','改动记录')+viewTab('imports','导入记录') + '</span>';
     const searchLedger = `<div class="filter-bar ledger-toolbar workflow-query"><form id="ledger-search-form" class="page-search" role="search"><input id="ledger-search-text" name="query" type="search" aria-label="搜索账面库存" value="${esc(ledgerQuery)}" placeholder="品名、款号或条码"><button type="submit">搜索</button>${ledgerQuery ? '' : ''}</form>
-      <label class="ledger-status-filter">状态<select id="ledger-stock-filter"><option value=""${!ledgerStockFilter?' selected':''}>全部状态</option><option value="stock"${ledgerStockFilter==='stock'?' selected':''}>账面有货</option><option value="zero"${ledgerStockFilter==='zero'?' selected':''}>账面为 0</option><option value="member"${ledgerStockFilter==='member'?' selected':''}>会员价待补</option></select></label>
+      <label class="ledger-status-filter">状态<select id="ledger-stock-filter"><option value=""${!ledgerStockFilter?' selected':''}>全部状态</option><optgroup label="库存状态"><option value="stock"${ledgerStockFilter==='stock'?' selected':''}>账面有货</option><option value="zero"${ledgerStockFilter==='zero'?' selected':''}>账面为 0</option><option value="member"${ledgerStockFilter==='member'?' selected':''}>会员价待补</option></optgroup><optgroup label="商品类型"><option value="type:标品"${ledgerStockFilter==='type:标品'?' selected':''}>标品</option><option value="type:非标品"${ledgerStockFilter==='type:非标品'?' selected':''}>非标品</option></optgroup><optgroup label="商品属性"><option value="attr:实物"${ledgerStockFilter==='attr:实物'?' selected':''}>实物</option><option value="attr:服务"${ledgerStockFilter==='attr:服务'?' selected':''}>服务</option><option value="attr:课程"${ledgerStockFilter==='attr:课程'?' selected':''}>课程</option><option value="attr:其他"${ledgerStockFilter==='attr:其他'?' selected':''}>其他</option></optgroup></select></label>
       <span class="workflow-context">${int(products.length)} 款</span></div>`;
     byId('ledger').innerHTML = `${ledgerHeading}
       ${activeRound ? workflowMore('ledger-import-more','导入新账面',importControls,Boolean(preview)) : importControls}${previewHtml}

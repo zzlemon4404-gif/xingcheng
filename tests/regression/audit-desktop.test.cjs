@@ -60,6 +60,23 @@ test('桌面正常入口，每条均用合成数据', {timeout:90000},async t=>{
       assert.equal(await page.locator('#scan [data-action=holds]').isVisible(),true);
       await more.click();
     });
+    await t.test('04 状态框支持商品类型和属性，筛选后页数与实际数据一致',async()=>{
+      await nav('ledger');
+      const filter=page.locator('#ledger-stock-filter');
+      await filter.waitFor();
+      const products=await page.evaluate(async()=> (await window.shishu.readModel({view:'ledger'})).data.products);
+      assert.equal(products.length,4);
+      for(const [prefix,field,values] of [['type:','goodsType',['标品','非标品']],['attr:','attribute',['实物','服务','课程','其他']]]){
+        for(const value of values){
+          await filter.selectOption(prefix+value);
+          assert.equal(await filter.inputValue(),prefix+value);
+          assert.equal(await page.locator('#ledger tr[data-ledger-product]').count(),products.filter(p=>p[field]===value).length);
+        }
+      }
+      await filter.selectOption('');
+      assert.equal(await page.locator('#ledger tr[data-ledger-product]').count(),products.length);
+      await nav('scan');
+    });
     await t.test('03 非法数量不可计入',async()=>{
       const before=await read();
       for(const invalid of [0,2.9,-3,100000]){
@@ -119,6 +136,39 @@ test('桌面正常入口，每条均用合成数据', {timeout:90000},async t=>{
       await nav('ledger');
       const height=await page.locator('#inventory').evaluate(el=>el.getBoundingClientRect().height);
       assert.equal(height,0);
+    });
+    await t.test('05 核对菜单展开不挤表格且4个入口保留，点击及Esc可收起',async()=>{
+      await nav('reconciliation');
+      const frame=page.frameLocator('#reconcile-frame');
+      const details=frame.locator('#r05-more-actions');
+      const menu=details.locator('summary');
+      const finance=frame.locator('#r05-finance-toggle');
+      const table=frame.locator('.wrap');
+      await menu.waitFor();
+      const before=await table.boundingBox();
+      const financeBefore=await finance.boundingBox();
+      await menu.click();
+      await details.locator('.workflow-more-panel').waitFor();
+      const after=await table.boundingBox();
+      const financeAfter=await finance.boundingBox();
+      for(const key of ['x','y','width','height']){
+        assert.ok(Math.abs(before[key]-after[key])<1,'table moved: '+key);
+        assert.ok(Math.abs(financeBefore[key]-financeAfter[key])<1,'finance shifted: '+key);
+      }
+      for(const id of ['r05-review-all','r05-batch-review','r05-batch-revoke','r05-edit-selected']){
+        assert.equal(await frame.locator('#'+id).isVisible(),true);
+      }
+      await menu.press('Escape');
+      assert.equal(await details.getAttribute('open'),null);
+      await menu.click();
+      await frame.locator('#r05-review-all').click();
+      assert.equal(await details.getAttribute('open'),null);
+      await frame.locator('#r05-review-all-confirm').waitFor();
+      await frame.locator('#ask [data-close-modal]').first().click();
+      await menu.click();
+      await finance.click();
+      assert.equal(await details.getAttribute('open'),null);
+      await finance.click();
     });
     await t.test('按共用品类筛选汇总，未扫账面 12 件正确显示',async()=>{
       await nav('reconciliation');

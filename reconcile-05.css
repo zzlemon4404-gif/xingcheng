@@ -412,3 +412,29 @@ details.r05-flat button,details.r05-flat select{height:30px!important;min-height
   border-left-width: 0 !important;
   border-right-width: 0 !important;
 }
+
+/* 05: keep the review menu floating above the table, never in the toolbar flow. */
+#r05-toolbar { position: relative; z-index: 20; overflow: visible; }
+#r05-toolbar #r05-more-actions { position: relative; flex: 0 0 auto; }
+#r05-toolbar #r05-more-actions > summary {
+  box-sizing: border-box; display: flex; align-items: center; gap: 7px;
+  height: 30px; min-height: 30px; list-style: none; white-space: nowrap;
+}
+#r05-toolbar #r05-more-actions > summary::-webkit-details-marker { display: none; }
+#r05-toolbar #r05-more-actions > summary::after {
+  content: ""; width: 6px; height: 6px; border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor; transform: rotate(45deg); margin: -3px 1px 0 0;
+}
+#r05-toolbar #r05-more-actions[open] > summary::after { transform: rotate(225deg); margin-top: 3px; }
+#r05-toolbar #r05-more-actions:not([open]) > .workflow-more-panel { display: none !important; }
+#r05-toolbar #r05-more-actions[open] > .workflow-more-panel {
+  position: absolute; top: calc(100% + 5px); right: 0; left: auto; z-index: 60;
+  display: flex; flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 3px;
+  width: max-content; min-width: 164px; max-width: calc(100vw - 24px);
+  margin: 0; padding: 5px; border: 1px solid #ddd; border-radius: 7px;
+  background: #fff; box-shadow: 0 6px 18px rgba(0,0,0,.12);
+}
+#r05-toolbar #r05-more-actions > .workflow-more-panel > button {
+  display: block; width: 100%; margin: 0; text-align: left;
+  border-color: transparent; border-radius: 4px; white-space: nowrap;
+}
