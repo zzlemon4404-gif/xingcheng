@@ -31,14 +31,14 @@ test('手机详情、单笔删除反馈与05陌生商品整行删除、最新差
     await page.locator('[data-action=mobile-sync]').click();
     await page.locator('#mobile-pair-status').waitFor();
     assert.match(await page.locator('#mobile-pair-status').innerText(),/等待手机/);
-    assert.equal(await page.locator('[data-mobile=done]').isVisible(),false);
+    assert.equal(await page.locator('[data-mobile=done]').count(),0);
     assert.equal((await fetch(new URL(conn.url).origin+'/api/state')).status,401);
     const [pw]=await Promise.all([app.waitForEvent('window'),app.evaluate(({BrowserWindow},url)=>{
       const w=new BrowserWindow({show:false,width:390,height:844,webPreferences:{contextIsolation:true,sandbox:true}});void w.loadURL(url);
     },conn.url)]);
     phone=pw;phone.setDefaultTimeout(15000);
     await page.waitForFunction(()=>document.querySelector('#mobile-pair-status')?.textContent.includes('手机连接成功'));
-    await page.locator('[data-mobile=done]').click();
+    assert.equal(await page.locator('[data-mobile=done]').count(),0);await page.locator('[data-mobile=close]').click();
     assert.equal(await page.locator('#mobile-sync-dialog').count(),0);
     const card=phone.locator('[data-entry-id="'+known.entryId+'"]');await card.waitFor();
     assert.match(await card.locator('.rowtime').innerText(),/\d{2}:\d{2}/);

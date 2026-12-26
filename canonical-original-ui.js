@@ -190,21 +190,21 @@ function barcodeFigure(code){
     let state=await window.shishu.mobileSync({action:'status'});
     function paint(message=''){
       const choices=(state.interfaces||[]).map(x=>`<option value="${esc(x.address)}">${esc(x.name)} · ${esc(x.address)}</option>`).join('');
-      dialog.innerHTML=`<div class="dialog-head"><h2>手机同步 · 扫码页</h2><button type="button" data-mobile="close">×</button></div><p>手机和电脑连接同一个可信 Wi-Fi / 局域网，电脑保持软件开启。可浏览扫码记录、修改数量、查看详情及删除单笔，不上传云端。</p>${state.active?`${state.qr?`<img class="mobile-sync-qr" src="${esc(state.qr)}" alt="手机同步二维码" width="240" height="240">`:''}<div id="mobile-pair-status" role="status" style="margin:8px 0;padding:10px 12px;border-radius:6px;background:#f4f4f4;text-align:center;font-weight:600"></div><label>手机访问链接<input class="mobile-link" readonly value="${esc(state.url||'')}"></label><p class="muted">配对链接含临时访问凭证，请勿公开转发。停止同步后失效。</p><div class="actions"><button type="button" class="primary" data-mobile="done" hidden>完成</button><button type="button" data-mobile="copy">复制链接</button><button type="button" data-mobile="stop">停止同步</button></div>`:`<label>选择连接手机的网络<select id="mobile-sync-address">${choices||'<option value="">未找到私有网络地址</option>'}</select></label><div class="actions"><button type="button" class="primary" data-mobile="start" ${choices?'':'disabled'}>开启同步</button></div>`}<p role="status" class="muted">${esc(message||state.error||'')}</p>`;
+      dialog.innerHTML=`<div class="dialog-head"><h2>手机同步 · 扫码页</h2><button type="button" data-mobile="close">×</button></div><p>手机和电脑连接同一个可信 Wi-Fi / 局域网，电脑保持软件开启。可浏览扫码记录、修改数量、查看详情及删除单笔，不上传云端。</p>${state.active?`${state.qr?`<img class="mobile-sync-qr" src="${esc(state.qr)}" alt="手机同步二维码" width="240" height="240">`:''}<div id="mobile-pair-status" role="status" style="margin:8px 0;padding:10px 12px;border-radius:6px;background:#f4f4f4;text-align:center;font-weight:600"></div><label>手机访问链接<input class="mobile-link" readonly value="${esc(state.url||'')}"></label><p class="muted">配对链接含临时访问凭证，请勿公开转发。停止同步后失效。</p><div class="actions"><button type="button" data-mobile="copy">复制链接</button><button type="button" data-mobile="stop">停止同步</button></div>`:`<label>选择连接手机的网络<select id="mobile-sync-address">${choices||'<option value="">未找到私有网络地址</option>'}</select></label><div class="actions"><button type="button" class="primary" data-mobile="start" ${choices?'':'disabled'}>开启同步</button></div>`}<p role="status" class="muted">${esc(message||state.error||'')}</p>`;
       updatePairStatus();
     }
     function updatePairStatus(){
-      const el=dialog.querySelector('#mobile-pair-status'),done=dialog.querySelector('[data-mobile=done]');
+      const el=dialog.querySelector('#mobile-pair-status');
       if(!el)return;
       el.textContent=state.connected?'✓ 手机连接成功 · 数据已同步':state.lastSeen?'手机暂时离线 · 等待重连':'等待手机扫描二维码并打开链接…';
       el.style.background=state.connected?'#dcfce7':'#f4f4f4';el.style.color=state.connected?'#166534':'#555';
-      if(done)done.hidden=!state.connected;
+
       if(state.connected&&!announced){announced=true;scanSound.beep('ok');}
     }
     dialog.addEventListener('click',async event=>{
       const button=event.target.closest('[data-mobile]');if(!button)return;
       event.preventDefault();event.stopPropagation();
-      const action=button.dataset.mobile;if(action==='close'||action==='done'){dialog.close();return;}
+      const action=button.dataset.mobile;if(action==='close'){dialog.close();return;}
       button.disabled=true;actionBusy=true;
       try{
         const result=await window.shishu.mobileSync({action,...(action==='start'?{address:byId('mobile-sync-address')?.value}:{})});
