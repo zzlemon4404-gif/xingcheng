@@ -77,3 +77,9 @@ details.workflow-more:not(#ledger-status-more)>summary{display:flex!important;al
 #scan-form{display:flex!important;align-items:center!important;gap:8px!important;flex-wrap:wrap!important}
 #scan-form>*{align-self:center!important;margin-top:0!important;margin-bottom:0!important}
 #scan-form label{line-height:1!important;padding:0!important}
+
+/* 复制图标要跟数字同一行（之前在数字下方一行） */
+.table-barcode .scan-code-copy,.table-barcode .barcode-copy-btn{display:block!important;width:100%!important;text-align:center!important;white-space:nowrap!important;line-height:1.2!important}
+.table-barcode .scan-code-copy .barcode-num,.table-barcode .barcode-num{display:inline!important;width:auto!important;text-align:center!important}
+.table-barcode .scan-code-copy .barcode-copy-icon,.table-barcode .barcode-copy-icon{display:inline!important;position:static!important;margin-left:3px!important;top:auto!important;right:auto!important;font-size:10px!important;opacity:.5!important;vertical-align:baseline!important}
+.table-barcode .scan-code-copy:hover .barcode-copy-icon{opacity:1!important}
