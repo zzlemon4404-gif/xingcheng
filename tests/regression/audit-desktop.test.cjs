@@ -55,11 +55,20 @@ test('桌面正常入口，每条均用合成数据', {timeout:90000},async t=>{
       return false;
     };
     const exerciseHeaderCategory=async(ctx,table,topAll,ids,expected)=>{
-      const button=ctx.locator(table+' .category-header-filter');
+      const button=ctx.locator(topAll).locator('xpath=..').locator('.category-header-filter');
       await button.click();
       const picker=ctx.locator('.category-header-popover');
       await picker.waitFor();
-      for(const id of ids)await picker.locator('[data-category-choice="'+id+'"]').check();
+      for(const id of ids){
+        const box=picker.locator('[data-category-choice="'+id+'"]');
+        if(!await box.isVisible()){
+          const toggle=box.locator('xpath=ancestor::div[contains(@class,"category-option-group")]').locator('.category-tree-toggle');
+          assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+          await toggle.click();
+          assert.equal(await box.isVisible(),true);
+        }
+        await box.check();
+      }
       await picker.locator('.category-popup-confirm').click();
       assert.equal(await picker.count(),0);
       assert.equal(await ctx.locator(table+' tbody tr[data-ledger-product],'+table+' tbody tr[data-scan-entry],'+table+' tbody tr[data-stock-row],'+table+' tbody tr[data-pid]').count(),expected);

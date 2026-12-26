@@ -14,6 +14,7 @@
     const roots = categories.filter(x => !x.parentId);
     const children = id => categories.filter(x => x.parentId === id);
     const picked = new Set(current.filter(id => categories.some(x => x.categoryId === id)));
+    const expanded = new Set();
     const panel = el('section','category-header-popover');
     panel.setAttribute('role','dialog');
     panel.setAttribute('aria-label','品类筛选');
@@ -54,15 +55,25 @@
         const all=picked.has(root.categoryId);
         const partial=kids.some(k=>picked.has(k.categoryId));
         const group=el('div','category-option-group');
-        group.append(row(root.name,root.categoryId,0,all,!all&&partial,on=>{
+        const rootLine=el('div','category-root-line');
+        const isOpen=Boolean(q)||expanded.has(root.categoryId);
+        const arrow=el('button','category-tree-toggle',kids.length?(isOpen?'▾':'▸'):'');
+        arrow.type='button'; arrow.setAttribute('aria-label',(isOpen?'收起':'展开')+root.name);
+        arrow.setAttribute('aria-expanded',String(isOpen)); arrow.disabled=!kids.length||Boolean(q);
+        arrow.addEventListener('click',()=>{if(isOpen)expanded.delete(root.categoryId);else expanded.add(root.categoryId);draw();});
+        rootLine.append(arrow);
+        rootLine.append(row(root.name,root.categoryId,0,all,!all&&partial,on=>{
           kids.forEach(k=>picked.delete(k.categoryId));
           if(on)picked.add(root.categoryId);else picked.delete(root.categoryId);
         }));
-        for(const kid of visible)group.append(row(kid.name,kid.categoryId,1,all||picked.has(kid.categoryId),false,on=>{
+        group.append(rootLine);
+        const nested=el('div','category-tree-children');
+        nested.hidden=!isOpen;
+        for(const kid of visible)nested.append(row(kid.name,kid.categoryId,1,all||picked.has(kid.categoryId),false,on=>{
           if(picked.has(root.categoryId)){picked.delete(root.categoryId);kids.forEach(k=>picked.add(k.categoryId));}
           if(on)picked.add(kid.categoryId);else picked.delete(kid.categoryId);
         }));
-        list.append(group);
+        group.append(nested);list.append(group);
       }
       position();
     }
@@ -82,13 +93,13 @@
     if(active&&!active.anchor.isConnected)active.close();
     const head=Array.from(table?.tHead?.rows[0]?.cells||[]).find(h=>h.textContent.trim()==='品类');
     if(!head)return;
-    if(head.querySelector('.category-header-filter'))return;
+    if(!topBar||topBar.querySelector('.category-header-filter'))return;
     const button=el('button','category-header-filter'+(selected.length?' is-active':''));
     button.type='button'; button.title='品类筛选（可多选）'; button.setAttribute('aria-label','打开品类筛选');
     button.setAttribute('aria-expanded','false');
     button.innerHTML='<svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M2 3h12L9.5 8v4l-3 1V8L2 3Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
     button.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();if(active?.anchor===button)active.close();else choose(button,tree,selected,apply);});
-    head.append(button);
+    const label=topBar.querySelector('.cat-label'); (label||topBar).append(button);
     if(selected.length>1&&topBar){
       for(const btn of topBar.querySelectorAll('button[data-id],button[data-l1]')){
         const id=btn.dataset.id??btn.dataset.l1;
