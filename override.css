@@ -55,3 +55,8 @@ details#ledger-status-more>.workflow-more-panel{position:static!important;displa
 /* 页签被压成 81px 宽、其余 3 个按钮溢出到屏幕外 → 强制 max-content + 不换行 */
 body.tidy-workflow #ledger > .ledger-tabs{width:max-content!important;max-width:none!important;display:flex!important;flex-wrap:nowrap!important;white-space:nowrap!important}
 body.tidy-workflow #ledger > .ledger-tabs > *{flex:0 0 auto!important;white-space:nowrap!important}
+
+/* 之前把所有 workflow-more 的 summary 都隐藏了 → 「更多视图」入口也不见了，只剩「商品账面」。
+   恢复除状态筛选以外的 summary */
+body.tidy-workflow details.workflow-more:not(#ledger-status-more)>summary,
+details.workflow-more:not(#ledger-status-more)>summary{display:flex!important;align-items:center!important;gap:4px!important;height:30px!important;padding:0 12px!important;border:1px solid #e4e4e4!important;border-radius:6px!important;background:#fff!important;cursor:pointer!important;font-size:12.5px!important}
