@@ -103,6 +103,47 @@ function barcodeFigure(code){
     +'<button type="button" class="scan-code-copy" style="all:unset!important;display:block!important;width:100%!important;text-align:center!important;font:10px/1.2 Consolas,monospace!important;color:#444!important;cursor:pointer!important;border:0!important;background:transparent!important;padding:0!important;margin:2px 0 0!important;height:auto!important" data-copy-code="'+esc(code)+'" title="点击复制条码数字"><span class="barcode-num">'+esc(code)+'</span><span class="barcode-copy-icon" aria-hidden="true">⧉</span></button>';
 }
 
+  /* ==== 扫码声音反馈：正常=清脆双音，陌生商品=刺耳方波 ==== */
+  const scanSound = {
+    muted: localStorage.getItem('scanSoundMuted') === '1',
+    volume: Number(localStorage.getItem('scanSoundVolume') ?? 60),
+    ctx: null,
+    beep(kind) {
+      if (this.muted) return;
+      try {
+        this.ctx = this.ctx || new (window.AudioContext || window.webkitAudioContext)();
+        const ctx = this.ctx;
+        if (ctx.state === 'suspended') void ctx.resume();
+        const t = ctx.currentTime;
+        const gain = ctx.createGain();
+        gain.connect(ctx.destination);
+        const base = Math.max(0, Math.min(100, this.volume)) / 100;
+        if (kind === 'stranger') {
+          const o = ctx.createOscillator();
+          o.type = 'square';
+          o.frequency.setValueAtTime(2000, t);
+          o.frequency.setValueAtTime(1200, t + 0.05);
+          o.frequency.setValueAtTime(2000, t + 0.1);
+          o.frequency.setValueAtTime(1200, t + 0.15);
+          gain.gain.setValueAtTime(Math.max(0.05, base * 0.5), t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
+          o.connect(gain); o.start(t); o.stop(t + 0.34);
+        } else {
+          const o = ctx.createOscillator();
+          o.type = 'sine';
+          o.frequency.setValueAtTime(920, t);
+          o.frequency.setValueAtTime(1240, t + 0.07);
+          gain.gain.setValueAtTime(Math.max(0.03, base * 0.3), t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+          o.connect(gain); o.start(t); o.stop(t + 0.2);
+        }
+      } catch (err) { /* 忽略音频失败 */ }
+    }
+  };
+  function scanSoundControls() {
+    const icon = scanSound.muted ? '🔇' : '🔊';
+    return `<span class="scan-sound"><button type="button" data-action="scan-sound-toggle" title="扫码声音开关">${icon}</button><input id="scan-sound-volume" type="range" min="0" max="100" value="${scanSound.volume}" aria-label="扫码声音音量"></span>`;
+  }
   function feedback(message, error = false) {
     const node = byId('feedback');
     if (!node) return;
@@ -878,6 +919,7 @@ function barcodeFigure(code){
         : `<button type="button" data-action="scan-toggle-stage" class="primary" ${busy ? 'disabled' : ''}>扫完了，去对账</button>`;
     const scanMore = canScanInput ? workflowMore('scan-other-actions', '更多操作', `<button type="button" class="hold-main-btn" data-action="holds" ${round?.state === 'open' ? '' : 'disabled'}>挂单</button>
       ${isScanned ? '<button type="button" data-action="scan-toggle-stage">继续扫码</button>' : ''}
+      ${scanSoundControls()}
       <details class="more-settings"><summary>手动追加计数</summary><section class="scan-compact-editor" aria-label="手动追加已知商品计数"><form class="entry scan-count-entry" id="scan-count-form"><input type="search" id="scan-count-filter" placeholder="输入品名/条码/款号筛选" aria-label="筛选商品" style="width:170px;height:28px;font-size:12px" ${countAvailable ? '' : 'disabled'}><label>商品<select name="productId" required ${countAvailable ? '' : 'disabled'}>${productOptions}</select></label><label>数量<input name="quantity" type="number" min="1" max="99999" step="1" value="1" required ${countAvailable ? '' : 'disabled'}></label><button type="submit" class="primary" ${countAvailable ? '' : 'disabled'}>追加已知商品计数</button></form></section></details>`) : '';
     const scanHeading = workflowHeading('scan-page-title','扫码录入',
       canScanInput ? `${round.name || '本轮盘点'} · ${stageLabel}` : '导入京东表后即可开始扫码', scanMore + scanAction);
@@ -1669,6 +1711,7 @@ function barcodeFigure(code){
     scanQueueBlocked = false;
     busy = true;
     let saved = 0;
+    const beforeMaxSeq = Math.max(0, ...((models.scan?.scanFlow || []).map(e => e.seq || 0)));
     try {
       while (scanQueue.length) {
         const item = scanQueue[0];
@@ -1697,7 +1740,11 @@ function barcodeFigure(code){
       }
       if (saved) { scanQuery = ''; scanStatus = ''; }
       models.scan = await read('scan');
-      if (saved) feedback(`本批已保存 ${saved} 笔。`);
+      if (saved) {
+        const fresh = (models.scan?.scanFlow || []).filter(e => (e.seq || 0) > beforeMaxSeq).sort((a, b) => (a.seq || 0) - (b.seq || 0));
+        fresh.forEach(e => scanSound.beep(e.identityStatus === 'verified' ? 'ok' : 'stranger'));
+        feedback(`本批已保存 ${saved} 笔。`);
+      }
     } catch (error) {
       scanQueueBlocked = scanQueue.length > 0;
       feedback(scanQueueBlocked ? '扫码回执待确认，请点击「确认原提交」。' : `保存已确认，刷新失败：${error.message}`, true);
@@ -2535,6 +2582,13 @@ function barcodeFigure(code){
     if (action === 'choose-ledger-file') { byId('ledger-file')?.click(); return; }
     if (action === 'commit-ledger') { void commitLedger(); return; }
     if (action === 'scan-toggle-stage') { void scanToggleStage(); return; }
+    if (action === 'scan-sound-toggle') {
+      scanSound.muted = !scanSound.muted;
+      localStorage.setItem('scanSoundMuted', scanSound.muted ? '1' : '0');
+      button.textContent = scanSound.muted ? '🔇' : '🔊';
+      if (!scanSound.muted) scanSound.beep('ok');
+      return;
+    }
     if (action === 'scan-finish') { void scanFinishRound(); return; }
     if (action === 'retry-scan-queue') { void drainScanQueue(); return; }
     if (action === 'recover-scan') {
@@ -2868,6 +2922,7 @@ function barcodeFigure(code){
     else if (target.id === 'image-target-entry') { collectImageDraftFromForm(); imageState.targetEntryId = target.value; }
     else if (target.id === 'scan-image-file') { const file = target.files?.[0]; target.value = ''; if (file) readImageFile(file); }
     else if (target.id === 'scan-status') { scanStatus = target.value || ''; renderScan(); }
+    else if (target.id === 'scan-sound-volume') { scanSound.volume = Number(target.value) || 0; localStorage.setItem('scanSoundVolume', String(scanSound.volume)); }
     else if (target.id === 'ledger-stock-filter') { ledgerStockFilter = target.value || ''; ledgerPage = 1; renderLedger(); }
     else if (target.id === 'records-status') { recordsStatusFilter = target.value || ''; renderRecords(); }
     else if (target.id === 'records-date-from') { recordsDateFrom = target.value || ''; renderRecords(); }

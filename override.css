@@ -137,3 +137,8 @@ body.tidy-workflow #ledger > .ledger-tabs{top:42px!important;right:8px!important
 /* 页签现在是普通 span 内的按钮（无 details），行内排列、右上定位 */
 body.tidy-workflow #ledger .ledger-tabs{position:absolute!important;top:42px!important;right:8px!important;left:auto!important;width:max-content!important;display:flex!important;gap:6px!important;background:transparent!important;z-index:6!important}
 body.tidy-workflow #ledger .ledger-tabs .ledger-view-tabs{display:flex!important;gap:6px!important}
+
+/* 扫码声音控件（音量开关 + 滑块） */
+.scan-sound{display:inline-flex!important;align-items:center!important;gap:6px!important;margin-left:8px!important}
+.scan-sound>button{width:32px!important;height:30px!important;min-height:30px!important;border:1px solid #e4e4e4!important;border-radius:6px!important;background:#fff!important;font-size:14px!important;line-height:1!important;cursor:pointer!important;padding:0!important}
+.scan-sound>input[type="range"]{width:88px!important;height:16px!important;accent-color:#111!important;cursor:pointer!important}
