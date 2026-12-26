@@ -1111,10 +1111,9 @@ function barcodeFigure(code){
     const importControls = `<div class="ledger-controls"><form id="ledger-form" class="entry"><button type="button" class="primary" data-action="choose-ledger-file" ${importLocked ? 'disabled' : ''}>选择京东 Excel</button>
       <input id="ledger-file" name="file" type="file" accept=".xlsx" data-import-file ${lastLedgerFile ? '' : 'required'} ${importLocked ? 'disabled' : ''} hidden>
       ${lastLedgerFile ? `<span class="workflow-context">${esc(lastLedgerFile.name)}</span>` : ''}<button type="submit" ${importLocked ? 'disabled' : ''} ${lastLedgerFile ? '' : 'hidden'}>重新预览</button></form></div>`;
-    const ledgerViews = workflowMore('ledger-more-views','更多视图',
-      viewTab('compare','账面与实盘比对')+viewTab('logs','改动记录')+viewTab('imports','导入记录'),ledgerView !== 'book');
+    const ledgerViews = '<span class="ledger-view-tabs">' + viewTab('compare','账面与实盘比对')+viewTab('logs','改动记录')+viewTab('imports','导入记录') + '</span>';
     const searchLedger = `<div class="filter-bar ledger-toolbar workflow-query"><form id="ledger-search-form" class="page-search" role="search"><input id="ledger-search-text" name="query" type="search" aria-label="搜索账面库存" value="${esc(ledgerQuery)}" placeholder="品名、款号或条码"><button type="submit">搜索</button>${ledgerQuery ? '' : ''}</form>
-      ${workflowMore('ledger-status-more','状态筛选',`<label class="ledger-status-filter">状态<select id="ledger-stock-filter"><option value=""${!ledgerStockFilter?' selected':''}>全部状态</option><option value="stock"${ledgerStockFilter==='stock'?' selected':''}>账面有货</option><option value="zero"${ledgerStockFilter==='zero'?' selected':''}>账面为 0</option><option value="member"${ledgerStockFilter==='member'?' selected':''}>会员价待补</option></select></label>`,Boolean(ledgerStockFilter))}
+      <label class="ledger-status-filter">状态<select id="ledger-stock-filter"><option value=""${!ledgerStockFilter?' selected':''}>全部状态</option><option value="stock"${ledgerStockFilter==='stock'?' selected':''}>账面有货</option><option value="zero"${ledgerStockFilter==='zero'?' selected':''}>账面为 0</option><option value="member"${ledgerStockFilter==='member'?' selected':''}>会员价待补</option></select></label>
       <span class="workflow-context">${int(products.length)} 款</span></div>`;
     byId('ledger').innerHTML = `${ledgerHeading}
       ${activeRound ? workflowMore('ledger-import-more','导入新账面',importControls,Boolean(preview)) : importControls}${previewHtml}
@@ -3126,30 +3125,5 @@ function barcodeFigure(code){
 })();
 
 
-/* ==== 04：把「更多视图」里的页签直接摊平成一排按钮（去掉 details 折叠与黑底块）==== */
-(function () {
-  function flattenLedgerTabs() {
-    var tabs = document.querySelector('#ledger .ledger-tabs');
-    if (!tabs) return;
-    var det = tabs.querySelector('details');
-    if (!det) return;
-    var btns = det.querySelectorAll('button');
-    for (var i = 0; i < btns.length; i++) { tabs.insertBefore(btns[i], det); }
-    det.remove();
-  }
-  setInterval(flattenLedgerTabs, 500);
-})();
 
 
-/* ==== 04：把页签搬进搜索行（靠右），避免单独占一行 ==== */
-(function () {
-  function moveTabsIntoBar() {
-    var tabs = document.querySelector('#ledger .ledger-tabs');
-    var bar = document.querySelector('#ledger .filter-bar');
-    if (!tabs || !bar || bar.contains(tabs)) return;
-    /* 已摊平为直属子元素时不再搬动，避免每次渲染把页签挪来挪去造成闪烁 */
-    if (tabs.parentElement && tabs.parentElement.id === 'ledger') return;
-    bar.appendChild(tabs);
-  }
-  setInterval(moveTabsIntoBar, 500);
-})();

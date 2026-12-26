@@ -133,3 +133,7 @@ body.tidy-workflow #ledger > .ledger-tabs > button{flex:0 0 auto!important;white
 
 /* 右上角原本有个黑色「去核对差异」按钮，页签贴着 top:0 正好压住它（露出的黑块就是它）→ 页签下移一行 */
 body.tidy-workflow #ledger > .ledger-tabs{top:42px!important;right:8px!important}
+
+/* 页签现在是普通 span 内的按钮（无 details），行内排列、右上定位 */
+body.tidy-workflow #ledger .ledger-tabs{position:absolute!important;top:42px!important;right:8px!important;left:auto!important;width:max-content!important;display:flex!important;gap:6px!important;background:transparent!important;z-index:6!important}
+body.tidy-workflow #ledger .ledger-tabs .ledger-view-tabs{display:flex!important;gap:6px!important}
