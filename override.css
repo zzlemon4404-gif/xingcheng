@@ -308,3 +308,55 @@ body.tidy-workflow #scanner .scan-flow-table td[data-scan-status="相符"] .scan
  display:inline-block!important;min-width:46px!important;padding:4px 7px!important;border-radius:5px!important;white-space:nowrap;
  font-weight:700!important;color:#1e40af!important;background:#dbeafe!important;
 }
+/* Compact, aligned desktop working tables. Scope to the inventory module, never the showroom. */
+body.tidy-workflow .shell main > :is(#inventory,#ledger,#scan,#records) {
+ padding:3px 12px 0!important;
+}
+body.tidy-workflow :is(#inventory,#ledger,#scanner,#records) > .workflow-heading {
+ min-height:40px!important;padding:3px 0 4px!important;margin:0 0 4px!important;gap:4px 12px!important;
+}
+body.tidy-workflow :is(#inventory,#ledger,#scanner,#records) > .workflow-heading h1 {
+ font-size:18px!important;line-height:1.25!important;
+}
+body.tidy-workflow :is(#inventory,#ledger,#scanner,#records) .workflow-query {
+ min-height:32px!important;margin:3px 0!important;gap:5px 8px!important;
+}
+body.tidy-workflow :is(#inventory,#ledger,#scanner,#records) .cat-row {
+ margin-top:3px!important;margin-bottom:3px!important;padding-block:2px!important;gap:4px!important;
+}
+body.tidy-workflow #scan #scanner{padding-top:0!important}
+body.tidy-workflow #scanner .scan-hero{
+ top:52px!important;padding-block:5px!important;margin-bottom:3px!important;
+}
+body.tidy-workflow #scanner .scan-progress-strip{margin-top:4px!important}
+body.tidy-workflow #ledger > .ledger-controls{padding:4px 8px!important;margin:3px 0!important}
+body.tidy-workflow #ledger .ledger-tabs{margin-bottom:3px!important}
+body.tidy-workflow #inventory .inventory-dashboard,
+body.tidy-workflow #inventory .inventory-main{row-gap:4px!important}
+body.tidy-workflow #records .records-toolbar{margin-bottom:4px!important;gap:4px 8px!important}
+body.tidy-workflow .shell :is(#inventory,#ledger,#scanner,#records) :is(#stock-grid,.scan-flow-table,.ledger-table table,.records-11col,.records-table table,.ledger-review table) thead th{
+ height:36px!important;min-height:36px!important;padding:3px 5px!important;vertical-align:middle!important;line-height:1.2!important;
+}
+body.tidy-workflow .shell :is(#inventory,#ledger,#scanner,#records) :is(#stock-grid,.scan-flow-table,.ledger-table table,.records-11col,.records-table table,.ledger-review table) tbody td{
+ height:44px!important;padding:3px 5px!important;vertical-align:middle!important;line-height:1.3!important;
+}
+/* 03: outline only genuine inline-edit affordances, not calculated fields or voided/manual entries. */
+body.tidy-workflow #scanner .scan-flow-table tr:not(.scan-deleted):not([data-scan-source="manual-count"]) [data-scan-edit]:not(:has(input)){
+ display:block!important;box-sizing:border-box!important;width:100%!important;min-height:28px!important;
+ border:1px solid #d4d4d4!important;border-radius:5px!important;padding:4px!important;
+ background:rgba(255,255,255,.60)!important;cursor:text!important;line-height:1.3!important;
+ text-align:center!important;overflow-wrap:anywhere;
+}
+body.tidy-workflow #scanner .scan-flow-table tr:not(.scan-deleted):not([data-scan-source="manual-count"]) [data-scan-edit]:not(:has(input)):hover{
+ border-color:#888!important;background:#fff!important;
+}
+body.tidy-workflow #scanner .scan-flow-table [data-scan-edit] > input{
+ width:100%!important;min-width:0!important;min-height:28px!important;padding:3px 4px!important;text-align:center!important;
+}
+@media(min-width:1001px){
+ body.tidy-workflow .shell :is(#inventory,#ledger,#scanner) :is(#stock-grid,.ledger-table table,.scan-flow-table) th:nth-child(1){width:46px!important;min-width:46px!important}
+ body.tidy-workflow .shell :is(#inventory,#ledger,#scanner) :is(#stock-grid,.ledger-table table,.scan-flow-table) th:nth-child(2){width:176px!important;min-width:150px!important}
+ body.tidy-workflow .shell :is(#inventory,#ledger,#scanner) :is(#stock-grid,.ledger-table table,.scan-flow-table) th:nth-child(3){width:78px!important;min-width:70px!important}
+ body.tidy-workflow .shell :is(#inventory,#ledger,#scanner) :is(#stock-grid,.ledger-table table,.scan-flow-table) th:nth-child(4){width:136px!important;min-width:136px!important}
+ body.tidy-workflow .shell :is(#inventory,#ledger,#scanner) :is(#stock-grid,.ledger-table table,.scan-flow-table) th:nth-child(5){width:96px!important;min-width:88px!important}
+}

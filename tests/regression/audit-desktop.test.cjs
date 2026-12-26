@@ -233,7 +233,15 @@ test('桌面正常入口，每条均用合成数据', {timeout:90000},async t=>{
       assert.equal(await page.locator('[data-scan-status="盘盈"] .scan-status-pill').first().evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(220, 252, 231)');
     });
     await t.test('扫码数量编辑保留光标，保存后同步差异',async()=>{
-      const qty=page.locator('[data-scan-edit][data-field=quantity]').first();
+      const qty=page.locator('#scanner tr:not(.scan-deleted) [data-scan-edit][data-field=quantity]').first();
+      const row=qty.locator('xpath=ancestor::tr');
+      for(const field of ['productName','skuCode','quantity','retailPrice','costPrice','note']){
+        const cell=row.locator('[data-scan-edit][data-field="'+field+'"]');
+        assert.equal(await cell.evaluate(el=>getComputedStyle(el).borderTopStyle),'solid');
+        assert.ok(await cell.evaluate(el=>parseFloat(getComputedStyle(el).borderTopWidth)>=0.5));
+      }
+      const header=await page.locator('#scanner .scan-flow-table thead th').first().boundingBox();
+      assert.ok(header.height>=34&&header.height<=42,'compact header height');
       await qty.dblclick();
       await wait(250);
       assert.equal(await qty.locator('input').evaluate(el=>el===document.activeElement),true);
