@@ -3214,3 +3214,26 @@ function barcodeFigure(code){
 
 
 
+
+
+/* ==== 03：右下角「回顶部」按钮（页面往下滑时出现）==== */
+(function () {
+  function ensureBtn() {
+    if (document.getElementById('scroll-top-btn')) return;
+    var b = document.createElement('button');
+    b.id = 'scroll-top-btn';
+    b.type = 'button';
+    b.textContent = '↑ 回顶部';
+    b.addEventListener('click', function () { window.scrollTo({ top: 0, behavior: 'smooth' }); });
+    document.body.appendChild(b);
+  }
+  function sync() {
+    ensureBtn();
+    var b = document.getElementById('scroll-top-btn');
+    if (!b) return;
+    var show = window.scrollY > 240 && String(location.hash || '').includes('scan');
+    b.style.display = show ? 'block' : 'none';
+  }
+  window.addEventListener('scroll', sync, { passive: true });
+  setInterval(sync, 800);
+})();

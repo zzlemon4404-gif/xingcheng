@@ -162,3 +162,9 @@ body.tidy-workflow #ledger .ledger-tabs .ledger-view-tabs{display:flex!important
 .workflow-heading-actions .scan-sound>button{width:26px!important;height:26px!important;min-height:26px!important;border:1px solid #e4e4e4!important;border-radius:5px!important;background:#fff!important;font-size:14px!important;line-height:1!important;padding:0!important;cursor:pointer!important}
 .workflow-heading-actions .scan-sound>button:hover{background:#f2f2f2!important}
 .workflow-heading-actions .scan-sound-val{min-width:44px!important;text-align:center!important;font-size:12px!important;color:#333!important}
+
+/* 03 扫码区吸顶：往下滑时条码框/数量/录入 + 进度条一直钉在顶部 */
+#scanner .scan-hero{position:sticky!important;top:0!important;z-index:80!important;background:#fff!important;box-shadow:0 6px 14px rgba(0,0,0,.06)!important;border-bottom:1px solid #eee!important;margin-bottom:0!important}
+#scanner .scan-hero .scan-progress-strip{margin-bottom:0!important}
+#scroll-top-btn{position:fixed!important;right:18px!important;bottom:64px!important;z-index:900!important;display:none;height:36px!important;padding:0 14px!important;border-radius:18px!important;border:1px solid #111!important;background:#111!important;color:#fff!important;font-size:13px!important;cursor:pointer!important;box-shadow:0 4px 12px rgba(0,0,0,.18)!important}
+#scroll-top-btn:hover{background:#000!important}
