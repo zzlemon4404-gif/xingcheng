@@ -108,6 +108,21 @@ function barcodeFigure(code){
     muted: localStorage.getItem('scanSoundMuted') === '1',
     volume: Number(localStorage.getItem('scanSoundVolume') ?? 60),
     ctx: null,
+    speak(text) {
+      if (this.muted) return;
+      try {
+        if (!('speechSynthesis' in window)) return;
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = 'zh-CN';
+        u.rate = 1.05;
+        u.volume = Math.max(0.1, Math.min(1, this.volume / 100));
+        const voices = window.speechSynthesis.getVoices() || [];
+        const zh = voices.find(v => /zh|Chinese|Huihui|Xiaoxiao|Yaoyao|Kangkang/i.test((v.lang || '') + (v.name || '')));
+        if (zh) u.voice = zh;
+        window.speechSynthesis.cancel();
+        window.speechSynthesis.speak(u);
+      } catch (err) { /* 忽略语音失败 */ }
+    },
     beep(kind) {
       if (this.muted) return;
       try {
@@ -1742,7 +1757,10 @@ function barcodeFigure(code){
       models.scan = await read('scan');
       if (saved) {
         const fresh = (models.scan?.scanFlow || []).filter(e => (e.seq || 0) > beforeMaxSeq).sort((a, b) => (a.seq || 0) - (b.seq || 0));
-        fresh.forEach(e => scanSound.beep(e.identityStatus === 'verified' ? 'ok' : 'stranger'));
+        fresh.forEach(e => {
+          if (e.identityStatus === 'verified') { scanSound.beep('ok'); }
+          else { scanSound.beep('stranger'); scanSound.speak('陌生商品'); }
+        });
         feedback(`本批已保存 ${saved} 笔。`);
       }
     } catch (error) {
