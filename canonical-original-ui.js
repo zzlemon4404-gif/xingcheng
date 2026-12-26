@@ -3139,3 +3139,15 @@ function barcodeFigure(code){
   }
   setInterval(flattenLedgerTabs, 500);
 })();
+
+
+/* ==== 04：把页签搬进搜索行（靠右），避免单独占一行 ==== */
+(function () {
+  function moveTabsIntoBar() {
+    var tabs = document.querySelector('#ledger .ledger-tabs');
+    var bar = document.querySelector('#ledger .filter-bar');
+    if (!tabs || !bar || bar.contains(tabs)) return;
+    bar.appendChild(tabs);
+  }
+  setInterval(moveTabsIntoBar, 500);
+})();
