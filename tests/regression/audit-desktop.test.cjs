@@ -242,7 +242,7 @@ test('桌面正常入口，每条均用合成数据', {timeout:90000},async t=>{
       }
       const header=await page.locator('#scanner .scan-flow-table thead th').first().boundingBox();
       assert.ok(header.height>=34&&header.height<=42,'compact header height');
-      await qty.dblclick();
+      await qty.click();
       await wait(250);
       assert.equal(await qty.locator('input').evaluate(el=>el===document.activeElement),true);
       await qty.locator('input').fill('2.9');

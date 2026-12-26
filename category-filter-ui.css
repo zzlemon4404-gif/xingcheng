@@ -53,3 +53,8 @@ body.tidy-workflow :is(#ledger,#inventory,#scanner) .cat-label button.category-h
 .category-header-popover .category-root-name{cursor:pointer;flex:1}
 .category-header-popover .category-root-name:focus-visible{outline:2px solid #5577a3;outline-offset:2px}
 .category-header-popover .category-tree-toggle{display:inline-flex!important;justify-content:center!important;align-items:center!important;visibility:visible!important;opacity:1!important}
+/* Category text expands; place selection boxes at the trailing edge. */
+.category-header-popover .category-option > span {flex:1;min-width:0}
+.category-header-popover .category-option > input[type=checkbox] {
+ order:2!important;margin:0 2px 0 auto!important;flex:0 0 15px!important;
+}
