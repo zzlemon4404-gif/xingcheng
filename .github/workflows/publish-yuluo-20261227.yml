@@ -2,7 +2,7 @@ name: Publish Yuluo Windows 2026-12-27
 on:
   push:
     tags:
-      - publish-yuluo-20261227
+      - publish-yuluo-20261227-v2
 permissions:
   contents: write
 jobs:

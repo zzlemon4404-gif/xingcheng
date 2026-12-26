@@ -39,7 +39,7 @@ test('手机详情、单笔删除反馈与05陌生商品整行删除、最新差
     phone=pw;phone.setDefaultTimeout(15000);
     await page.waitForFunction(()=>document.querySelector('#mobile-pair-status')?.textContent.includes('手机连接成功'));
     assert.equal(await page.locator('[data-mobile=done]').count(),0);await page.locator('[data-mobile=close]').click();
-    assert.equal(await page.locator('#mobile-sync-dialog').count(),0);
+    await page.locator('#mobile-sync-dialog').waitFor({state:'detached'});
     const card=phone.locator('[data-entry-id="'+known.entryId+'"]');await card.waitFor();
     assert.match(await card.locator('.rowtime').innerText(),/\d{2}:\d{2}/);
     await card.locator('.detail-action').click();assert.match(await phone.locator('#detail-content').innerText(),/¥100.00/);
