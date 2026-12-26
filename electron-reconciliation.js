@@ -1033,8 +1033,21 @@ const code128Patterns={"0":"BaBbBb","1":"BbBaBb","2":"BbBbBa","3":"AbAbBc","4":"
     }
     if (button.dataset.act === 'revoke-one') {
       const row = model.products.find(r => r.productId === button.dataset.id);
-      if (!row) return;
-      void invoke('reviewItem', { roundId: model.round.roundId, source: 'reconcile', mode: 'revoke', productId: row.productId, reviewFingerprint: row.reviewFingerprint, reason: '05撤销核对' });
+      if (!row || !row.isReviewed) return;
+      if (model.gateStatus?.isReadOnly) return feedback('本轮已结束，只读不能核对。', true);
+      const roundId = model.round.roundId;
+      openModal(`${modalHead('撤销已更正确认')}
+        <p>是否撤销「${esc(row.productName || row.barcode || '该商品')}」的已更正标记？</p>
+        <p class="r05-muted">撤销后恢复为未更正；账面、实盘、扫码记录及备注均不删除。</p>
+        <div class="r05-modal-actions-row"><button type="button" data-close-modal autofocus>取消</button><button type="button" class="primary" id="r05-confirm-revoke">确认撤销</button></div>`);
+      $('#r05-confirm-revoke')?.addEventListener('click', async () => {
+        const current = model?.products?.find(r => r.productId === row.productId);
+        closeModal();
+        if (model?.round?.roundId !== roundId || model?.gateStatus?.isReadOnly || !current?.isReviewed || current.reviewFingerprint !== row.reviewFingerprint) {
+          return feedback('核对状态已变化，请刷新后重试。', true);
+        }
+        await invoke('reviewItem', { roundId, source: 'reconcile', mode: 'revoke', productId: current.productId, reviewFingerprint: current.reviewFingerprint, reason: '05撤销核对' });
+      }, { once: true });
       return;
     }
     if (button.dataset.act === 'edit-row') { openAdjustDialog(button.dataset.id); return; }

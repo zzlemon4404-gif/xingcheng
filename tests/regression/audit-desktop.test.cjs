@@ -360,6 +360,28 @@ test('桌面正常入口，每条均用合成数据', {timeout:90000},async t=>{
       assert.equal(await details.getAttribute('open'),null);
       await finance.click();
     });
+    await t.test('05 撤销已更正先弹窗，取消不写入、确认只撤销标记',async()=>{
+      await nav('reconciliation');
+      const frame=page.frameLocator('#reconcile-frame');
+      await frame.locator('[data-scope-view=all]').click();
+      const getRow=async()=> (await page.evaluate(async()=> (await window.shishu.readModel({view:'reconcile'})).data.products)).find(r=>r.barcode==='ABC123');
+      const before=await getRow();
+      const row=frame.locator('#body tr[data-pid="'+before.productId+'"]');
+      if(!before.isReviewed) await row.locator('[data-act=review-one]').click();
+      await row.locator('[data-act=revoke-one]').waitFor();
+      await row.locator('[data-act=revoke-one]').click();
+      await frame.locator('#r05-confirm-revoke').waitFor();
+      await frame.locator('#ask button[data-close-modal]').last().click();
+      assert.equal((await getRow()).isReviewed,true);
+      await row.locator('[data-act=revoke-one]').click();
+      await frame.locator('#r05-confirm-revoke').click();
+      await row.locator('[data-act=review-one]').waitFor();
+      const after=await getRow();
+      assert.equal(after.isReviewed,false);
+      assert.equal(after.physicalQtyUnits,before.physicalQtyUnits);
+      assert.equal(after.bookQtyMilli,before.bookQtyMilli);
+      await frame.locator('[data-scope-view=abnormal]').click();
+    });
     await t.test('05 实盘未扫与默认异常互斥筛选自动联动',async()=>{
       await nav('reconciliation');
       const frame=page.frameLocator('#reconcile-frame');
