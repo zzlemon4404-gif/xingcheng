@@ -455,3 +455,5 @@ details.r05-flat button,details.r05-flat select{height:30px!important;min-height
 #desktop .wrap.show-finance table td .flag[data-r05-status="陌生"] {
   color: #854d0e !important; background: #fef3c7 !important;
 }
+/* 05 sequence numbers and header stay centered. */
+#desktop .wrap.show-finance table :is(thead th,tbody td):first-child:nth-child(1) { text-align:center !important; }

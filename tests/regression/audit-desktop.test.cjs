@@ -25,7 +25,7 @@ test('桌面正常入口，每条均用合成数据', {timeout:90000},async t=>{
     const sheet=w.addWorksheet('导出商品详情');
     sheet.addRow(['商品类型','条码/简码','商品名称','库存','门店零售价(元)','平均进货价','售卖方式','店内末级品类']);
     for(const code of ['6900000000017','ABC123','123','00400']) {
-      sheet.addRow(['标品',code,'测试'+code,code==='00400'?12:5,100,60,'按件',code==='00400'?'球类':'配件']);
+      sheet.addRow(['标品',code,'测试'+code,code==='00400'?12:5,100,60,'按件',code==='00400'?'球类':code==='ABC123'?'服装':'配件']);
     }
     const ledgerFile=path.join(dir,'回归账面.xlsx');
     await w.xlsx.writeFile(ledgerFile);
@@ -42,6 +42,30 @@ test('桌面正常入口，每条均用合成数据', {timeout:90000},async t=>{
     const nav=async name=>{
       await page.click('header nav [data-action="'+name+'"]');
       await wait(300);
+    };
+
+    const categoryMatches=(row,ids,tree)=>{
+      const map=new Map(tree.map(c=>[c.categoryId,c]));
+      let id=row.categoryId;
+      const seen=new Set();
+      while(id&&!seen.has(id)){
+        if(ids.includes(id))return true;
+        seen.add(id);id=map.get(id)?.parentId;
+      }
+      return false;
+    };
+    const exerciseHeaderCategory=async(ctx,table,topAll,ids,expected)=>{
+      const button=ctx.locator(table+' .category-header-filter');
+      await button.click();
+      const picker=ctx.locator('.category-header-popover');
+      await picker.waitFor();
+      for(const id of ids)await picker.locator('[data-category-choice="'+id+'"]').check();
+      await picker.locator('.category-popup-confirm').click();
+      assert.equal(await picker.count(),0);
+      assert.equal(await ctx.locator(table+' tbody tr[data-ledger-product],'+table+' tbody tr[data-scan-entry],'+table+' tbody tr[data-stock-row],'+table+' tbody tr[data-pid]').count(),expected);
+      if(ids.length>1)assert.equal(await ctx.locator('.category-multi-info').filter({hasText:'多选'}).first().isVisible(),true);
+      await ctx.locator(topAll).click();
+      assert.equal(await button.evaluate(el=>el.classList.contains('is-active')),false);
     };
     const read=()=>page.evaluate(async()=>{
       const r=await window.shishu.readModel({view:'scan'});
@@ -78,6 +102,19 @@ test('桌面正常入口，每条均用合成数据', {timeout:90000},async t=>{
       await filter.selectOption('');
       assert.equal(await page.locator('#ledger tr[data-ledger-product]').count(),products.length);
       await nav('scan');
+    });
+    await t.test('04 表头品类可多选，顶部全部一键恢复',async()=>{
+      await nav('ledger');
+      try{
+        const data=await page.evaluate(async()=> (await window.shishu.readModel({view:'ledger'})).data);
+        const ids=[...new Set(data.products.map(p=>p.categoryId).filter(Boolean))];
+        const single=ids.find(id=>data.products.filter(p=>categoryMatches(p,[id],data.categoryTree)).length<data.products.length);
+        assert.ok(single);
+        const pair=[single,ids.find(id=>id!==single&&!categoryMatches({categoryId:id},[single],data.categoryTree)&&!categoryMatches({categoryId:single},[id],data.categoryTree))];
+        assert.ok(pair[1]);
+        await exerciseHeaderCategory(page,'#ledger .ledger-table table','#ledger [data-action=ledger-cat][data-level=l1][data-id=""]',[single],data.products.filter(p=>categoryMatches(p,[single],data.categoryTree)).length);
+        await exerciseHeaderCategory(page,'#ledger .ledger-table table','#ledger [data-action=ledger-cat][data-level=l1][data-id=""]',pair,data.products.filter(p=>categoryMatches(p,pair,data.categoryTree)).length);
+      }finally{await nav('scan');}
     });
     await t.test('03 非法数量不可计入',async()=>{
       const before=await read();
@@ -145,6 +182,18 @@ test('桌面正常入口，每条均用合成数据', {timeout:90000},async t=>{
       await nav('scan');
       await unknown.locator('[data-action=scan-delete]').click();
       await page.waitForFunction(async expected=>(await window.shishu.readModel({view:'scan'})).data.scanSummary.physicalUnits===expected,before[1]);
+    });
+    await t.test('03 表头品类可筛选，导航滚动不遮挡，状态小框可见',async()=>{
+      const data=await page.evaluate(async()=> (await window.shishu.readModel({view:'scan'})).data);
+      const ids=[...new Set(data.scanFlow.map(p=>p.categoryId).filter(Boolean))];
+      assert.ok(ids.length);
+      await exerciseHeaderCategory(page,'#scanner .scan-flow-table','#scanner [data-action=scan-cat][data-level=l1][data-id=""]',[ids[0]],data.scanFlow.filter(p=>categoryMatches(p,[ids[0]],data.categoryTree)).length);
+      await page.evaluate(()=>window.scrollTo(0,130));
+      const navBox=await page.locator('header.bar').boundingBox();
+      assert.ok(navBox.y>=-1 && navBox.height>=50,'navigation clipped');
+      await page.locator('header nav [data-action=inventory]').click({trial:true});
+      await page.evaluate(()=>window.scrollTo(0,0));
+      assert.equal(await page.locator('[data-scan-status="盘盈"] .scan-status-pill').first().evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(220, 252, 231)');
     });
     await t.test('扫码数量编辑保留光标，保存后同步差异',async()=>{
       const qty=page.locator('[data-scan-edit][data-field=quantity]').first();
@@ -218,6 +267,20 @@ test('桌面正常入口，每条均用合成数据', {timeout:90000},async t=>{
       assert.match(await frame.locator('#body').innerText(),/00400/);
       await abnormal.click();
     });
+    await t.test('05 表头筛选与顶部联动，序号居中',async()=>{
+      await nav('reconciliation');
+      const frame=page.frameLocator('#reconcile-frame');
+      await frame.locator('[data-scope-view=all]').click();
+      const data=await page.evaluate(async()=> (await window.shishu.readModel({view:'reconcile'})).data.products);
+      const rendered=await frame.locator('#body tr[data-pid]').evaluateAll(rows=>rows.map(r=>r.dataset.pid));
+      const rows=data.filter(r=>rendered.includes(r.productId));
+      const ids=[...new Set(rows.map(r=>r.categoryLevel2Id||r.categoryLevel1Id).filter(Boolean))];
+      assert.ok(ids.length);
+      const id=ids[0];
+      await exerciseHeaderCategory(frame,'#desktop .wrap table','#r05-cat-l1 [data-l1=""]',[id],rows.filter(r=>r.categoryLevel2Id===id||r.categoryLevel1Id===id).length);
+      assert.equal(await frame.locator('#body tr[data-pid] td').first().evaluate(el=>getComputedStyle(el).textAlign),'center');
+      await frame.locator('[data-scope-view=abnormal]').click();
+    });
     await t.test('按共用品类筛选汇总，未扫账面 12 件正确显示',async()=>{
       await nav('reconciliation');
       const frame=page.frameLocator('#reconcile-frame');
@@ -248,6 +311,13 @@ test('桌面正常入口，每条均用合成数据', {timeout:90000},async t=>{
       await page.locator('#feedback:not([hidden])').filter({hasText:'已导出'}).waitFor();
       const csvs=fs.readdirSync(path.join(dir,'exports'));
       assert.ok(csvs.some(name=>name.endsWith('.xlsx')));
+    });
+    await t.test('02 实际库存表头品类筛选，顶部全部恢复',async()=>{
+      await nav('inventory');
+      const data=await page.evaluate(async()=> (await window.shishu.readModel({view:'inventory'})).data);
+      const first=data.products.find(p=>p.categoryId);
+      assert.ok(first);
+      await exerciseHeaderCategory(page,'#stock-grid','#inventory [data-action=stock-cat-filter][data-level=l1][data-id=""]',[first.categoryId],data.products.filter(p=>categoryMatches(p,[first.categoryId],data.categoryTree)).length);
     });
   } finally {
     if(app)await app.close();

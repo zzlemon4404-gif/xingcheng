@@ -34,6 +34,7 @@ const code128Patterns={"0":"BaBbBb","1":"BbBaBb","2":"BbBbBa","3":"AbAbBc","4":"
   const DETAIL_PAGE_SIZE = 50;
   let showFinanceColumns = false, goodsTypeFilter = 'all';
   let query = '', level1Id = '', level2Id = '', statusFilter = 'all', reviewFilter = 'all', markFilter = 'all', onlyAbnormal = true;
+  let headerCategoryMulti = [];
   let afterUnlock = null, loading = null, refreshAgain = false, feedbackTimer = null, pendingRefreshWhileEditing = false;
   const pending = new Map();
 
@@ -272,6 +273,7 @@ const code128Patterns={"0":"BaBbBb","1":"BbBaBb","2":"BbBbBa","3":"AbAbBc","4":"
   function rowL1Key(row) { return row.categoryLevel1Id || `name:${row.categoryLevel1 || '未分类'}`; }
   function rowL2Key(row) { return row.categoryLevel2Id || `name:${row.categoryLevel2 || ''}`; }
   function matchesCategory(row) {
+    if (headerCategoryMulti.length) return headerCategoryMulti.some(id => rowL1Key(row) === id || rowL2Key(row) === id);
     return (!level1Id || rowL1Key(row) === level1Id) && (!level2Id || rowL2Key(row) === level2Id);
   }
   function visibleProducts() {
@@ -427,7 +429,7 @@ const code128Patterns={"0":"BaBbBb","1":"BbBaBb","2":"BbBbBa","3":"AbAbBc","4":"
   function renderSummary(rows) {
     const panel = $('#r05-summary-panel');
     const tree = model.categoryTree || [];
-    const scope = [level1Id, level2Id].filter(Boolean).map(key =>
+    const scope = (headerCategoryMulti.length ? headerCategoryMulti : [level1Id, level2Id].filter(Boolean)).map(key =>
       tree.find(item => item.categoryId === key)?.name || key.replace(/^name:/, '')).join(' / ') || '整轮';
     const total = summarizeGroup(rows);
     const groups = new Map();
@@ -592,7 +594,19 @@ const code128Patterns={"0":"BaBbBb","1":"BbBaBb","2":"BbBbBa","3":"AbAbBc","4":"
     $('#caption').textContent = captionText;
     $('.caption').textContent = captionText;
 
-    if (tab === 'detail') renderDetail(rows);
+    if (tab === 'detail') {
+      renderDetail(rows);
+      const selected = headerCategoryMulti.length ? headerCategoryMulti : [level2Id || level1Id].filter(Boolean);
+      window.ShishuCategoryFilter?.mount($('.wrap table'), tree, selected, ids => {
+        const id = ids.length === 1 ? ids[0] : '';
+        const item = tree.find(item => item.categoryId === id);
+        headerCategoryMulti = ids.length > 1 ? ids : [];
+        level1Id = item?.parentId || id;
+        level2Id = item?.parentId ? id : '';
+        detailPage = 1;
+        render();
+      }, l1Bar);
+    }
     else renderSummary(rows);
   }
 
@@ -961,8 +975,8 @@ const code128Patterns={"0":"BaBbBb","1":"BbBaBb","2":"BbBbBa","3":"AbAbBc","4":"
       render();
       return;
     }
-    if (button.dataset.l1 !== undefined) { level1Id = button.dataset.l1; level2Id = ''; render(); return; }
-    if (button.dataset.l2 !== undefined) { level2Id = button.dataset.l2; render(); return; }
+    if (button.dataset.l1 !== undefined) { headerCategoryMulti = []; level1Id = button.dataset.l1; level2Id = ''; render(); return; }
+    if (button.dataset.l2 !== undefined) { headerCategoryMulti = []; level2Id = button.dataset.l2; render(); return; }
     if (button.hasAttribute('data-summary-missing')) {
       tab = 'detail';
       onlyAbnormal = false;
