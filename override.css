@@ -189,3 +189,9 @@ body.tidy-workflow #ledger .ledger-tabs .ledger-view-tabs{display:flex!important
 #ledger table td.stock-name,#ledger table td.code,#ledger table td.num,#inventory table td.stock-name,#inventory table td.code,#inventory table td.num,
 #scanner table td.stock-name,#scanner table td.code,#scanner table td.num,#records table td.stock-name,#records table td.code,#records table td.num{text-align:center!important}
 .shell table td *{text-align:center!important}
+
+/* unify.css 里用 #ledger .ledger-table td:nth-child(4){text-align:left!important} 这类更高权重规则 → 用同权重压过去 */
+#ledger .ledger-table td:nth-child(n),#ledger .ledger-table th:nth-child(n),
+#inventory .inventory-stock-table td:nth-child(n),#inventory .inventory-stock-table th:nth-child(n),
+#scanner .scan-table td:nth-child(n),#scanner .scan-table th:nth-child(n),
+#records .records-table td:nth-child(n),#records .records-table th:nth-child(n){text-align:center!important}
