@@ -2102,6 +2102,23 @@ function barcodeFigure(code){
       }
     } catch (error) { feedback(`删除历史失败：${error.message}`, true); }
   }
+  function showBarcodeZoom(svg, codeText) {
+    let z = document.getElementById('barcode-zoom');
+    if (!z) {
+      z = document.createElement('div');
+      z.id = 'barcode-zoom';
+      z.innerHTML = '<button type="button" class="zoom-close" aria-label="关闭放大条码" title="关闭（Esc）">×</button><div class="zoom-card"></div><div class="zoom-hint">点外面或按 Esc 关闭</div>';
+      document.body.appendChild(z);
+      z.addEventListener('click', ev => { if (ev.target === z || ev.target.closest('.zoom-close')) z.hidden = true; });
+    }
+    const card = z.querySelector('.zoom-card');
+    const number = document.createElement('div');
+    number.className = 'zoom-code';
+    number.textContent = codeText;
+    card.replaceChildren(svg.cloneNode(true), number);
+    z.hidden = false;
+    z.querySelector('.zoom-close').focus();
+  }
   async function bridgeMessage(event) {
     const frame = byId('reconcile-frame');
     if (event.source !== frame?.contentWindow) return;
@@ -2112,6 +2129,13 @@ function barcodeFigure(code){
     const message = event.data;
     if (message?.channel !== 'shishu-ui-bridge') return;
     const send = payload => frame.contentWindow.postMessage({channel:'shishu-ui-bridge', ...payload}, '*');
+    if (message.kind === 'barcode-zoom') {
+      const holder = document.createElement('div');
+      holder.innerHTML = barcodeFigure(message.barcode);
+      const svg = holder.querySelector('svg');
+      if (svg) showBarcodeZoom(svg, String(message.barcode || ''));
+      return;
+    }
     if (message.kind === 'barcode-svg') {
       const fig = barcodeFigure(message.barcode);
       const m = fig.match(/<svg[\s\S]*?<\/svg>/);
@@ -3075,11 +3099,8 @@ function barcodeFigure(code){
     document.addEventListener('click', e => {
       const svg = e.target.closest('.table-barcode svg,.scan-barcode-svg,.inline-barcode svg');
       if (svg) {
-        let z = document.getElementById('barcode-zoom');
-        if (!z) { z = document.createElement('div'); z.id = 'barcode-zoom'; z.innerHTML = '<button type="button" class="zoom-close" aria-label="关闭放大条码" title="关闭（Esc）">×</button><div class="zoom-card"></div><div class="zoom-hint">点外面或按 Esc 关闭</div>'; document.body.appendChild(z); z.addEventListener('click', ev => { if (ev.target === z || ev.target.closest('.zoom-close')) z.hidden = true; }); }
         const codeText = svg.getAttribute('aria-label')?.replace('条形码 ', '') || '';
-        z.querySelector('.zoom-card').innerHTML = svg.outerHTML + '<div class="zoom-code">' + codeText + '</div>';
-        z.hidden = false; z.querySelector('.zoom-close').focus(); return;
+        showBarcodeZoom(svg, codeText); return;
       }
     });
     document.addEventListener('keydown', e => { if (e.key === 'Escape') { const z = document.getElementById('barcode-zoom'); if (z && !z.hidden) { z.hidden = true; e.stopPropagation(); } } }, true);

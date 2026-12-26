@@ -405,3 +405,10 @@ details.r05-flat button,details.r05-flat select{height:30px!important;min-height
 
 /* “已更正”按钮使用文字，不受旧对勾按钮宽度约束。 */
 #desktop .wrap.show-finance table td .r05-review-cell .r05-check { width:auto; min-width:70px; height:auto; min-height:28px; line-height:1.2; }
+
+/* 差异明细及汇总去掉列之间的竖线，保留原有横线。 */
+#desktop .wrap table :is(th,td),
+#desktop #r05-summary-panel table :is(th,td) {
+  border-left-width: 0 !important;
+  border-right-width: 0 !important;
+}

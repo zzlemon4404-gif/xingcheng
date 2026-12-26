@@ -32,7 +32,7 @@ const code128Patterns={"0":"BaBbBb","1":"BbBaBb","2":"BbBbBa","3":"AbAbBc","4":"
   let tab = 'detail';
   let detailPage = 1;
   const DETAIL_PAGE_SIZE = 50;
-  let showFinanceColumns = true, goodsTypeFilter = 'all';
+  let showFinanceColumns = false, goodsTypeFilter = 'all';
   let query = '', level1Id = '', level2Id = '', statusFilter = 'all', reviewFilter = 'all', markFilter = 'all', onlyAbnormal = true;
   let afterUnlock = null, loading = null, refreshAgain = false, feedbackTimer = null, pendingRefreshWhileEditing = false;
   const pending = new Map();
@@ -611,6 +611,10 @@ const code128Patterns={"0":"BaBbBb","1":"BbBaBb","2":"BbBbBa","3":"AbAbBc","4":"
   }
 
   function openBarcodeZoom(barcode) {
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage({ channel: 'shishu-ui-bridge', kind: 'barcode-zoom', barcode }, '*');
+      return;
+    }
     const pop = $('#pop');
     if (!pop) return;
     pop.innerHTML = `<div class="barcode-zoom-card"><button type="button" class="r05-close" data-zoom-close aria-label="关闭">×</button><div class="barcode-zoom-body" data-zoom-body>${esc(barcode)}</div><small class="barcode-zoom-num">${esc(barcode)}</small><div class="r05-modal-actions"><button type="button" data-zoom-copy>复制条码号</button></div></div>`;
