@@ -183,3 +183,9 @@ body.tidy-workflow #ledger .ledger-tabs .ledger-view-tabs{display:flex!important
 /* 全站表格：表头与内容统一居中 */
 .shell table thead th,.shell table tbody td,#ledger table thead th,#ledger table tbody td,#inventory table thead th,#inventory table tbody td,#scanner table thead th,#scanner table tbody td,#records table thead th,#records table tbody td{text-align:center!important}
 .shell table tbody td .table-barcode,#scanner table tbody td .table-barcode{margin:0 auto!important}
+
+/* 单元格内专用类（stock-name/code/num 等）原本左/右对齐，统一改居中 */
+.shell table td.stock-name,.shell table td.code,.shell table td.num,.shell table td.col-center,.shell table td.col-left,.shell table td.col-right,
+#ledger table td.stock-name,#ledger table td.code,#ledger table td.num,#inventory table td.stock-name,#inventory table td.code,#inventory table td.num,
+#scanner table td.stock-name,#scanner table td.code,#scanner table td.num,#records table td.stock-name,#records table td.code,#records table td.num{text-align:center!important}
+.shell table td *{text-align:center!important}
