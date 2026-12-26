@@ -239,7 +239,7 @@ function buildRow(pid, seq, context) {
     retailDifferenceCents: amountCents(differenceQtyMilli, retailDecimal),
     costDifferenceCents: amountCents(differenceQtyMilli, costDecimal),
     missingRetailPrice, missingCostPrice,
-    status, statusTag: status, productKind: kind, identityStatus, attribute, isServiceExcluded,
+    status, statusTag: status, productKind: kind, goodsType: meta.goodsType || null, identityStatus, attribute, isServiceExcluded,
     strangerKind, newEntry: Boolean(meta.newEntry), confirmedMissing, missingUnconfirmed: status === '漏扫',
     mark, tags, note,
     reviewState, reviewStatus05: isReviewed ? 'reviewed' : reviewState === 'invalidated' ? 'stale' : 'unreviewed',

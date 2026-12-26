@@ -402,3 +402,6 @@ details.r05-flat>.workflow-more-panel{position:static!important;display:flex!imp
 details.r05-flat .workflow-more-panel>div{display:inline-flex!important;flex-wrap:wrap!important;align-items:center!important;gap:6px!important;margin:0!important}
 details.r05-flat #r05-scope-switch{display:inline-flex!important;gap:6px!important;padding-right:8px!important;margin-right:4px!important;border-right:1px solid #e6e6e6!important}
 details.r05-flat button,details.r05-flat select{height:30px!important;min-height:30px!important;font-size:12.5px!important;border-radius:6px!important}
+
+/* “已更正”按钮使用文字，不受旧对勾按钮宽度约束。 */
+#desktop .wrap.show-finance table td .r05-review-cell .r05-check { width:auto; min-width:70px; height:auto; min-height:28px; line-height:1.2; }

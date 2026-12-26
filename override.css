@@ -245,3 +245,10 @@ body.tidy-workflow #ledger .ledger-tabs .ledger-view-tabs{display:flex!important
 .shell #scanner .scan-table th:nth-child(14){width:102px!important}
 .shell #scanner .scan-table th:nth-child(15){width:120px!important}
 .shell #scanner .scan-table td:nth-child(2) .table-barcode,.shell #scanner .scan-table td:nth-child(2) .table-barcode svg{width:126px!important;max-width:126px!important}
+
+/* 表头重排后，品名与条码使用各自的列宽。 */
+.shell #scanner .scan-table th:nth-child(2){width:176px!important;min-width:176px!important}
+.shell #scanner .scan-table th:nth-child(4){width:132px!important;min-width:132px!important}
+.shell #scanner .scan-table td:nth-child(4) .table-barcode,.shell #scanner .scan-table td:nth-child(4) .table-barcode svg{width:126px!important;max-width:126px!important}
+#inventory #stock-grid th:nth-child(2),#ledger .ledger-table th:nth-child(2){width:176px!important;min-width:150px!important}
+#inventory #stock-grid th:nth-child(4),#ledger .ledger-table th:nth-child(4){width:145px!important;min-width:130px!important}

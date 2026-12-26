@@ -32,6 +32,7 @@ const code128Patterns={"0":"BaBbBb","1":"BbBaBb","2":"BbBbBa","3":"AbAbBc","4":"
   let tab = 'detail';
   let detailPage = 1;
   const DETAIL_PAGE_SIZE = 50;
+  let showFinanceColumns = true, goodsTypeFilter = 'all';
   let query = '', level1Id = '', level2Id = '', statusFilter = 'all', reviewFilter = 'all', markFilter = 'all', onlyAbnormal = true;
   let afterUnlock = null, loading = null, refreshAgain = false, feedbackTimer = null, pendingRefreshWhileEditing = false;
   const pending = new Map();
@@ -127,6 +128,7 @@ const code128Patterns={"0":"BaBbBb","1":"BbBaBb","2":"BbBbBa","3":"AbAbBc","4":"
       const toolbar = document.createElement('div');
       toolbar.id = 'r05-toolbar';
       toolbar.innerHTML = `<div class="r05-actions">
+          <button type="button" id="r05-finance-toggle">隐藏金额列</button>
           <details id="r05-more-actions" class="workflow-more"><summary>核对操作</summary><div class="workflow-more-panel">
             <button type="button" id="r05-review-all">核对本轮</button>
             <button type="button" id="r05-batch-review">核对当前显示</button>
@@ -279,6 +281,9 @@ const code128Patterns={"0":"BaBbBb","1":"BbBaBb","2":"BbBbBa","3":"AbAbBc","4":"
     return products.filter(row => {
       if (!matchesCategory(row)) return false;
       if (statusFilter !== 'all' && row.status !== statusFilter) return false;
+      if (goodsTypeFilter !== 'all' && (goodsTypeFilter === 'unknown' ? ['标品', '非标品'].includes(row.goodsType) : row.goodsType !== goodsTypeFilter)) return false;
+      if (reviewFilter === 'unreviewed' && (row.isReviewed || row.reviewState === 'invalidated')) return false;
+      if (reviewFilter === 'hide-reviewed' && row.isReviewed) return false;
       if (reviewFilter === 'pending' && !(row.requiresReview && !row.isReviewed)) return false;
       if (reviewFilter === 'reviewed' && !row.isReviewed) return false;
       if (reviewFilter === 'invalidated' && row.reviewState !== 'invalidated') return false;
@@ -288,7 +293,7 @@ const code128Patterns={"0":"BaBbBb","1":"BbBaBb","2":"BbBbBa","3":"AbAbBc","4":"
       if (onlyAbnormal && row.status === '漏扫' && model?.round?.state === 'open') return false; // 只看异常只在扫码中排除实盘未扫，扫完后自动算回异常
       if (q && !`${row.barcode || ''} ${row.skuCode || ''} ${row.productName || ''} ${row.categoryPath || ''} ${row.mark || ''} ${row.note || ''}`.toLocaleLowerCase().includes(q)) return false;
       return true;
-    }).sort((a, b) => (a.isReviewed ? 1 : 0) - (b.isReviewed ? 1 : 0));
+    });
   }
 
   function cellMoney(diffMilli, cents) {
@@ -307,12 +312,12 @@ const code128Patterns={"0":"BaBbBb","1":"BbBaBb","2":"BbBbBa","3":"AbAbBc","4":"
       if (readOnly) return '<span class="r05-muted">未关联档案</span>';
       return `<div class="r05-review-cell"><button type="button" class="r05-primary-check" data-act="register-stranger" data-id="${esc(row.productId)}">补录并关联</button></div>`;
     }
-    if (readOnly) return row.isReviewed ? '<span class="r05-check is-on" aria-label="已核对">✓</span>' : '<span class="r05-muted">—</span>';
+    if (readOnly) return row.isReviewed ? '<span class="r05-check is-on" aria-label="已更正">已更正</span>' : '<span class="r05-muted">—</span>';
     if (!row.requiresReview && !row.isReviewed) return '<span class="r05-muted">—</span>';
-    if (row.isReviewed) return `<div class="r05-review-cell"><button type="button" class="r05-check is-on" data-act="revoke-one" data-id="${esc(row.productId)}" title="已核对，点击撤销" aria-pressed="true">✓</button></div>`;
+    if (row.isReviewed) return `<div class="r05-review-cell"><button type="button" class="r05-check is-on" data-act="revoke-one" data-id="${esc(row.productId)}" title="点击取消已更正" aria-pressed="true">已更正</button></div>`;
     const strong = row.reviewState === 'invalidated' || row.status === '漏扫' ? ' is-strong' : '';
     const tip = row.reviewState === 'invalidated' ? '依据已变化，点击重新核对' : '点击核对';
-    return `<div class="r05-review-cell"><button type="button" class="r05-check${strong}" data-act="review-one" data-id="${esc(row.productId)}" title="${tip}" aria-pressed="false">✓</button></div>`;
+    return `<div class="r05-review-cell"><button type="button" class="r05-check${strong}" data-act="review-one" data-id="${esc(row.productId)}" title="${tip}" aria-pressed="false">标记已更正</button></div>`;
   }
 
   function renderDetail(rows) {
@@ -361,6 +366,30 @@ const code128Patterns={"0":"BaBbBb","1":"BbBaBb","2":"BbBbBa","3":"AbAbBc","4":"
         <td>${reviewCellHtml(row, readOnly)}</td>
       </tr>`;
     }).join('') || '<tr><td colspan="17" style="text-align:center;height:100px;color:#666">没有符合当前筛选条件的商品。</td></tr>';
+    // 表头与每一行使用同一顺序，移除两个显示列；底层记录继续保留。
+    const displayOrder = [0, 3, 2, 1, 4, 8, 10, 5, 6, 7, 9, 11, 12, 15, 16];
+    const header = $('#head');
+    const heads = Array.from(header.children);
+    const cols = Array.from($('#cols').children);
+    const widths = [4, 15, 7, 12, 7, 7, 7, 7, 7, 6, 7, 7, 7, 10, 9];
+    header.replaceChildren(...displayOrder.map(i => heads[i]));
+    $('#cols').replaceChildren(...displayOrder.map(i => cols[i]));
+    Array.from($('#cols').children).forEach((col, i) => col.style.setProperty('width', widths[i] + '%', 'important'));
+    for (const tr of $('#body').rows) {
+      const cells = Array.from(tr.cells);
+      if (cells.length !== COLUMNS.length) { if (cells[0]) cells[0].colSpan = displayOrder.length; continue; }
+      tr.replaceChildren(...displayOrder.map(i => cells[i]));
+    }
+    header.lastElementChild.textContent = '已更正';
+    const financeIndices = [6, 10, 11]; // 进货价、差异金额、差异成本
+    for (const i of financeIndices) {
+      for (const row of [header, ...$('#body').rows]) {
+        if (row.cells.length === displayOrder.length) row.cells[i].style.setProperty('display', showFinanceColumns ? '' : 'none', 'important');
+      }
+      $('#cols').children[i].style.setProperty('display', showFinanceColumns ? '' : 'none', 'important');
+    }
+    const financeButton = $('#r05-finance-toggle');
+    if (financeButton) financeButton.textContent = showFinanceColumns ? '隐藏金额列' : '显示金额列';
     let pagerEl = document.getElementById('r05-pager');
     if (!pagerEl) { pagerEl = document.createElement('div'); pagerEl.id = 'r05-pager'; table.parentNode.insertBefore(pagerEl, table.nextSibling); }
     pagerEl.innerHTML = `<span>共 ${totalRows} 条 · 第 ${detailPage} / ${totalPages} 页</span><button type="button" id="r05-page-prev" ${detailPage <= 1 ? 'disabled' : ''}>上一页</button><button type="button" id="r05-page-next" ${detailPage >= totalPages ? 'disabled' : ''}>下一页</button>`;
@@ -505,10 +534,11 @@ const code128Patterns={"0":"BaBbBb","1":"BbBaBb","2":"BbBbBa","3":"AbAbBc","4":"
       filters.innerHTML = [
         `<button type="button" data-status="all" class="${statusFilter === 'all' ? 'active' : ''}">全部<em>${products.length}</em></button>`,
         ...STATUSES.map(st => `<button type="button" data-status="${st}" class="${statusFilter === st ? 'active' : ''}">${statusLabel(st)}<em>${statusCounts[st]}</em></button>`),
-        `<select id="r05-review-filter" aria-label="按核对状态筛选"><option value="all">全部核对状态</option><option value="pending">待核对异常</option><option value="reviewed">已核对</option><option value="invalidated">核对已失效</option></select>`,
-        `<select id="r05-mark-filter" aria-label="按异常标注筛选">${markChoices.map(([v, l]) => `<option value="${esc(v)}"${markFilter === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`
+        `<select id="r05-type-filter" aria-label="按商品类型筛选"><option value="all">全部商品类型</option><option value="标品">标品</option><option value="非标品">非标品</option><option value="unknown">类型未填写</option></select>`,
+        `<select id="r05-review-filter" aria-label="按更正状态筛选"><option value="all">全部更正状态</option><option value="hide-reviewed">不显示已更正</option><option value="unreviewed">未更正</option><option value="reviewed">已更正</option><option value="invalidated">更正已失效</option><option value="pending">待核对异常</option></select>`
       ].join('');
       const reviewSel = $('#r05-review-filter'); if (reviewSel) reviewSel.value = reviewFilter;
+      const typeSel = $('#r05-type-filter'); if (typeSel) typeSel.value = goodsTypeFilter;
     }
 
     // 两级分类两排
@@ -929,6 +959,7 @@ const code128Patterns={"0":"BaBbBb","1":"BbBaBb","2":"BbBbBa","3":"AbAbBc","4":"
       render();
       return;
     }
+    if (button.id === 'r05-finance-toggle') { showFinanceColumns = !showFinanceColumns; render(); return; }
     if (button.id === 'r05-page-prev') { detailPage -= 1; render(); return; }
     if (button.id === 'r05-page-next') { detailPage += 1; render(); return; }
     if (button.id === 'r05-batch-review') { openBatchReviewDialog(); return; }
@@ -999,6 +1030,7 @@ const code128Patterns={"0":"BaBbBb","1":"BbBaBb","2":"BbBbBa","3":"AbAbBc","4":"
 
   function changeHandler(event) {
     const target = event.target;
+    if (target.id === 'r05-type-filter') { goodsTypeFilter = target.value; detailPage = 1; render(); return; }
     if (target.id === 'r05-review-filter') { reviewFilter = target.value; render(); return; }
     if (target.id === 'r05-mark-filter') { markFilter = target.value; render(); return; }
     if (target.id === 'r05-missing-zero-check') {

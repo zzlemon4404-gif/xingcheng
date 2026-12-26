@@ -757,6 +757,20 @@ function barcodeFigure(code){
     return `<span class="workflow-category">${esc(first)}${rest.length ? `<small>${esc(rest.join(' / '))}</small>` : ''}</span>`;
   }
 
+  // 只调整可见表格的列；商品数据、导入与导出字段保持原样。
+  function reorderProductColumns(table) {
+    if (!table) return;
+    const header = table.tHead?.rows[0];
+    if (!header) return;
+    const labels = Array.from(header.cells, cell => cell.textContent.trim());
+    if (labels.slice(0, 5).join('|') !== '序号|条码|款号|品名|品类') return;
+    const order = [0, 3, 2, 1, ...labels.map((_, i) => i).slice(4)];
+    for (const row of [header, ...table.tBodies[0].rows]) {
+      const cells = Array.from(row.cells);
+      if (cells.length !== labels.length) continue; // 空表的 colspan 不重排
+      order.forEach(i => row.appendChild(cells[i]));
+    }
+  }
   function renderInventory() {
     const model = models.inventory;
     const batches = model?.inventoryBatches || [];
@@ -867,6 +881,15 @@ function barcodeFigure(code){
     const emptyGuideHtml = (!isHistory && !allProducts.length) ? '<div class="empty-guide" role="status"><strong>还没有库存数据</strong><span>先到「账面库存」导入京东账簿并创建轮次；结束盘点后这里会显示实际库存。</span><button type="button" class="primary" data-action="ledger">去导入账簿</button></div>' : '';
     // 搜索框统一放在页面左上（标题行下方第一行）
     byId('inventory').innerHTML = `${tools}${emptyGuideHtml}${summaryHtml}<div class="inventory-dashboard"><div class="inventory-main">${bodyHtml}</div></div>`;
+    reorderProductColumns(byId('inventory').querySelector('#stock-grid'));
+    const movementGrid = byId('inventory').querySelector('#inventory-movement-grid');
+    if (movementGrid) {
+      const order = [0, 4, 3, 2, 5, 6, 7, 8, 9, 1, 10, 11, 12];
+      for (const row of [movementGrid.tHead.rows[0], ...movementGrid.tBodies[0].rows]) {
+        const cells = Array.from(row.cells);
+        if (cells.length === order.length) order.forEach(i => row.appendChild(cells[i]));
+      }
+    }
     // 适配状态/开发说明已移除（用户要求删除无用的说明文字）
   }
   function renderScan() {
@@ -938,6 +961,7 @@ function barcodeFigure(code){
     const scanHeading = workflowHeading('scan-page-title','扫码录入',
       canScanInput ? `${round.name || '本轮盘点'} · ${stageLabel}` : '导入京东表后即可开始扫码', scanSoundControls() + scanMore + scanAction);
     byId('scanner').innerHTML = `${scanHeading}<div class="scan-layout"><div class="scan-main-col"><section class="scan-hero"${canScanInput ? '' : ' hidden'}><div class="scan-work-row"><form class="scan-main-form" id="scan-form" novalidate><label class="scan-input-label" for="barcode">条码</label><input id="barcode" class="scan-main-input" name="barcodeRaw" inputmode="text" autocomplete="off" maxlength="500" required autofocus placeholder="${scanAvailable ? '扫码枪扫这里，或输入条码按回车' : (round && round.state === 'paused' ? '已扫完，直接扫或输入条码回车：会自动恢复扫码' : '请先在账面库存导入账簿')}" ${canScanInput ? '' : 'disabled'}><label class="scan-input-label" for="scan-quantity">数量</label><input id="scan-quantity" class="scan-qty-input" name="quantity" type="number" min="1" max="99999" step="1" value="1" inputmode="numeric" ${canScanInput ? '' : 'disabled'}><button type="submit" class="primary scan-main-btn" ${canScanInput ? '' : 'disabled'}>录入</button></form></div><div id="scan-queue-status" class="callout" role="status" hidden></div><div class="scan-progress-strip"><span>已扫 <b>${int(summary.scannedSkus)}</b> / <b>${int(summary.ledgerSkus)}</b> 款</span><span>未扫 <b>${int(summary.remainingSkus)}</b></span><span>实盘件数 <b>${int(summary.physicalUnits)}</b></span><span>扫码次数 <b>${int(summary.scanCount)}</b></span>${summary.deletedCount ? `<span>已删除 <b>${int(summary.deletedCount)}</b> 行</span>` : ''}</div>${feedbackState ? `<p class="callout" role="status">${esc(feedbackState)}</p>` : ''}</section><section class="scan-compact-log" aria-label="扫码录入流水"><div class="workflow-query"><form id="scan-search-form" class="page-search" role="search"><input id="scan-search-text" name="query" type="search" aria-label="搜索扫码流水" value="${esc(scanQuery)}" placeholder="条码、款号、品名或品类"><button type="submit">搜索</button>${scanQuery ? '<button type="button" class="quiet" data-action="scan-clear">清除</button>' : ''}</form><span class="scan-status-inline"><label>状态<select id=\"scan-status\"><option value=\"\">全部状态</option>${['相符','盘盈','盘亏','陌生商品','新补录','已删除'].map(item => `<option value=\"${item}\" ${scanStatus === item ? 'selected' : ''}>${item}</option>`).join('')}</select></label></span></div><div class="cat-row cat-buttons" role="group" aria-label="一级分类"><span class="cat-label">一级品类</span>${catButton('', '全部', 'l1', flow.length)}${l1.map(item => catButton(item.categoryId, item.name, 'l1', scanCatCount(item.categoryId))).join('')}${catInlineAddHtml('l1')}</div>${scanCatL1 ? `<div class="cat-row cat-buttons" role="group" aria-label="二级分类"><span class="cat-label">二级品类</span>${catButton('', '全部二级', 'l2', flow.length)}${l2.map(item => catButton(item.categoryId, item.name, 'l2', scanCatCount(item.categoryId))).join('')}${catInlineAddHtml('l2')}</div>` : ''}<div class="scan-table-wrap"><table class="scan-table scan-flow-table"><thead><tr>${columns.map(col => `<th${['账面数量','本次数量','同码累计','当前差异','零售价','进货价'].includes(col) ? ' class="num"' : ['序号','状态','商品类型','属性'].includes(col) ? ' class="col-center"' : ''}>${col}</th>`).join('')}</tr></thead><tbody>${rows || `<tr><td colspan="15" class="empty">${flow.length ? '当前筛选下没有流水' : '尚无扫码流水；扫码枪扫条码或手输条码按回车即可新增。'}</td></tr>`}</tbody></table></div></section></div></div>${editDialogHtml}${scanVoiceDialogHtml()}${scanImageDialogHtml()}`;
+    reorderProductColumns(byId('scanner').querySelector('.scan-flow-table'));
     if (canScanInput) {
       byId('barcode').value = draftBarcode;
       if (draftQuantity != null) byId('scan-quantity').value = draftQuantity;
@@ -1175,6 +1199,7 @@ function barcodeFigure(code){
       ${activeRound ? workflowMore('ledger-import-more','导入新账面',importControls,Boolean(preview)) : importControls}${previewHtml}
       ${allProducts.length || ledgerView !== 'book' ? `<div class="ledger-tabs tab-row" role="group" aria-label="账面库存视图">${viewTab('book','商品账面')}${ledgerViews}</div>${['book','compare'].includes(ledgerView) ? searchLedger : ''}` : ''}
       ${allProducts.length || ledgerView !== 'book' ? bodyHtml : ''}${ledgerPermissionDialogHtml()}${ledgerEditDialogHtml()}${ledgerCategoryDialogHtml()}`;
+    reorderProductColumns(byId('ledger').querySelector('.ledger-table table'));
   }
 
   function archiveEventRows(data) {
