@@ -302,3 +302,9 @@ body.tidy-workflow #scanner .scan-flow-table td:is([data-scan-status="盘盈"],[
 body.tidy-workflow #scanner .scan-flow-table td[data-scan-status="盘盈"] .scan-status-pill{color:#166534!important;background:#dcfce7!important}
 body.tidy-workflow #scanner .scan-flow-table td[data-scan-status="盘亏"] .scan-status-pill{color:#991b1b!important;background:#fee2e2!important}
 body.tidy-workflow #scanner .scan-flow-table td[data-scan-status="陌生商品"] .scan-status-pill{color:#854d0e!important;background:#fef3c7!important}
+
+/* 03 matched is intentionally blue, distinct from surplus green. */
+body.tidy-workflow #scanner .scan-flow-table td[data-scan-status="相符"] .scan-status-pill {
+ display:inline-block!important;min-width:46px!important;padding:4px 7px!important;border-radius:5px!important;white-space:nowrap;
+ font-weight:700!important;color:#1e40af!important;background:#dbeafe!important;
+}

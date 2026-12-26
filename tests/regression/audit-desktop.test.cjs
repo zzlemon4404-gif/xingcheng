@@ -166,6 +166,24 @@ test('桌面正常入口，每条均用合成数据', {timeout:90000},async t=>{
       const after=await read();
       assert.deepEqual([after[1]-before[1],after[2]],[1,'ABC123']);
     });
+    await t.test('03 同商品仅最新有效流水显示当前状态，删除后上一笔接替',async()=>{
+      const current=await page.evaluate(async()=> (await window.shishu.readModel({view:'scan'})).data.scanFlow.find(r=>r.barcodeRaw==='ABC123'));
+      assert.equal(current.cumulativeQty,1);
+      await enter('ABC123',4);
+      const latest=await page.evaluate(async()=> (await window.shishu.readModel({view:'scan'})).data.scanFlow.find(r=>r.barcodeRaw==='ABC123'));
+      const oldRow=page.locator('#scanner [data-scan-entry="'+current.entryId+'"]');
+      const latestRow=page.locator('#scanner [data-scan-entry="'+latest.entryId+'"]');
+      assert.equal(await latestRow.locator('[data-scan-status]').innerText(),'相符');
+      assert.equal(await latestRow.locator('.scan-status-pill').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(219, 234, 254)');
+      assert.equal(await oldRow.locator('[data-scan-status]').innerText(),'—');
+      assert.equal(await oldRow.locator('td').nth(10).innerText(),'—');
+      await page.locator('#scan-status').selectOption('盘亏');
+      assert.equal(await oldRow.count(),0);
+      await page.locator('#scan-status').selectOption('');
+      await latestRow.locator('[data-action=scan-delete]').click();
+      await oldRow.locator('[data-scan-status="盘亏"]').waitFor();
+      assert.equal(await oldRow.locator('td').nth(10).innerText(),'-4');
+    });
     await t.test('03 表头与数据同步重排，盘盈盘亏陌生状态颜色正确',async()=>{
       const headers=await page.locator('#scanner .scan-flow-table thead th').allTextContents();
       assert.deepEqual(headers.slice(4,12),['品类','零售价','进货价','账面数量','本次数量','同码累计','当前差异','状态']);

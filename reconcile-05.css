@@ -457,3 +457,7 @@ details.r05-flat button,details.r05-flat select{height:30px!important;min-height
 }
 /* 05 sequence numbers and header stay centered. */
 #desktop .wrap.show-finance table :is(thead th,tbody td):first-child:nth-child(1) { text-align:center !important; }
+#desktop .wrap.show-finance table td .flag[data-r05-status="相符"] {
+ display:inline-block!important;min-width:46px!important;padding:4px 7px!important;border-radius:5px!important;white-space:nowrap;
+ font-weight:700!important;color:#1e40af!important;background:#dbeafe!important;
+}
