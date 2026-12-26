@@ -1,0 +1,38 @@
+name: Label Yuluo MVP v1.0.4 installer
+on:
+  push:
+    tags:
+      - label-yuluo-mvp-v104-20261227
+permissions:
+  contents: write
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      RELEASE: publish-yuluo-20261227-v2
+      ASSET: 羽落星城盘点-MVP-v1.0.4.exe
+    steps:
+      - name: Wait for verified release and label asset
+        shell: bash
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 20); do
+            if data=$(gh api "repos/$REPO/releases/tags/$RELEASE" 2>/dev/null); then
+              id=$(jq -r '.assets[] | select(.name=="Setup.1.0.0.exe" and .state=="uploaded") | .id' <<< "$data")
+              if [[ -n "$id" ]]; then break; fi
+            fi
+            sleep 25
+          done
+          if [[ -z "${id:-}" ]]; then echo 'Verified release not found'; exit 1; fi
+          mkdir -p /tmp/yuluo-checksum
+          gh release download "$RELEASE" --repo "$REPO" --pattern SHA256SUMS.txt --dir /tmp/yuluo-checksum
+          result=$(gh api --method PATCH "repos/$REPO/releases/assets/$id" -f "name=$ASSET" -f "label=$ASSET")
+          actual=$(jq -r '.name' <<< "$result")
+          hash=$(cut -d ' ' -f1 /tmp/yuluo-checksum/SHA256SUMS.txt)
+          printf '%s  %s\n' "$hash" "$actual" > /tmp/yuluo-checksum/SHA256SUMS.txt
+          gh release upload "$RELEASE" /tmp/yuluo-checksum/SHA256SUMS.txt --repo "$REPO" --clobber
+          gh release edit "$RELEASE" --repo "$REPO" --title "羽落星城盘点 MVP v1.0.4 · 2026-12-27 Windows x64"
+          gh release view "$RELEASE" --repo "$REPO" --json assets
