@@ -218,6 +218,17 @@ function barcodeFigure(code){
     clearTimeout(feedbackTimer);
     if (message) feedbackTimer = setTimeout(() => { node.hidden = true; }, error ? 8000 : 5000);
   }
+  let savedToastTimer;
+  function savedScanToast(message) {
+    let el=byId('scan-saved-toast');
+    if(!el){
+      el=document.createElement('div');el.id='scan-saved-toast';el.setAttribute('role','status');
+      el.style.cssText='position:fixed;bottom:68px;left:50%;transform:translateX(-50%);max-width:80vw;background:#166534;color:white;padding:8px 16px;border-radius:7px;font-size:14px;z-index:10000;pointer-events:none;box-shadow:0 2px 8px #0002';
+      document.body.appendChild(el);
+    }
+    el.textContent='✓ '+message;el.hidden=false;clearTimeout(savedToastTimer);
+    savedToastTimer=setTimeout(()=>{el.hidden=true;},2600);
+  }
   function request(extra = {}) { return { requestId: requestId(), expectedRevision: revision, ...extra }; }
   function countCommandLabel(command) { return command === 'scan' ? '扫码' : '手动计数'; }
   function createCountRequest(command, fields, successText) {
@@ -826,7 +837,7 @@ function barcodeFigure(code){
       if (cells.length !== labels.length) continue; // 空表的 colspan 不重排
       order.forEach(i => row.appendChild(cells[i]));
     }
-    const commonWidths={'序号':46,'品名':176,'款号':78,'条码':136,'品类':96,'商品类型':70,'属性':60,'实际库存':70,'账面数量':64,'本次数量':64,'同码累计':64,'当前差异':70,'零售价':76,'会员价':76,'进货价':76,'状态':80,'货位':96,'时间':102,'操作':110,'备注':0};
+    const commonWidths={'序号':46,'品名':176,'款号':78,'条码':136,'品类':96,'商品类型':70,'属性':60,'实际库存':70,'账面数量':64,'本次数量':64,'同码累计':64,'当前差异':70,'零售价':76,'会员价':76,'进货价':76,'状态':80,'货位':96,'时间':102,'操作':110,'备注':150};
     const orderedLabels=order.map(i=>labels[i]);
     const sizes=orderedLabels.map(label=>commonWidths[label]??72);
     const group=document.createElement('colgroup');
@@ -835,7 +846,7 @@ function barcodeFigure(code){
     table.style.setProperty('table-layout','fixed','important');
     for(const cell of header.cells){cell.style.setProperty('box-sizing','border-box','important');cell.style.setProperty('min-width','0','important');cell.style.setProperty('width','auto','important');}
     table.style.setProperty('width','100%','important');
-    table.style.setProperty('min-width',(sizes.reduce((sum,n)=>sum+n,0)+70)+'px','important');
+    table.style.setProperty('min-width',(sizes.reduce((sum,n)=>sum+n,0))+'px','important');
   }
   function renderInventory() {
     const model = models.inventory;
@@ -1902,6 +1913,8 @@ function barcodeFigure(code){
           else { scanSound.beep('stranger'); scanSound.speak('陌生商品'); }
         });
         feedback(`本批已保存 ${saved} 笔。`);
+        const last=fresh[fresh.length-1];
+        savedScanToast(last ? `扫码成功 · ${last.productName || last.barcodeRaw} × ${last.quantity}${saved>1?`（本批 ${saved} 笔）`:''}` : `扫码成功 · ${saved} 笔`);
       }
     } catch (error) {
       scanQueueBlocked = scanQueue.length > 0;
@@ -2285,9 +2298,13 @@ function barcodeFigure(code){
     }
     if (message.kind === 'mutate') {
       reconcileSuppressRefreshUntil = Date.now() + 1500;
-      const allow = new Set(['reviewItem','adjustCount','finishRound','voidRound','pauseRound','resumeRound','editLedger','editPermission','updateProduct','resolveUnmatched']);
+      const allow = new Set(['reviewItem','adjustCount','finishRound','voidRound','pauseRound','resumeRound','editLedger','editPermission','updateProduct','resolveUnmatched','deleteStrangerScans']);
       if (!allow.has(message.command) || !message.args || typeof message.args !== 'object' || Array.isArray(message.args)) {
         send({kind:'response', requestId:message.requestId, result:{response:{ok:false,error:{message:'该差异页操作不在受限主页面桥接允许列表中。'}}}});
+        return;
+      }
+      if (typeof window.shishu[message.command] !== 'function') {
+        send({kind:'response',requestId:message.requestId,result:{response:{ok:false,error:{message:'软件后台仍是旧版，请退出软件再重新打开。'}}}});
         return;
       }
       let commandResponse = null;
@@ -3318,6 +3335,11 @@ function barcodeFigure(code){
       }
       if (currentPage === 'reconciliation') loadReconciliationFrame();
     }).catch(error => feedback(`首次读取失败：${error.message}`, true));
+    if (typeof window.shishu.onMobileFeedback === 'function') window.shishu.onMobileFeedback(event=>{
+      const action=event.action==='delete'?'删除扫码':'修改数量';
+      scanSound.beep('ok');
+      savedScanToast(`手机${action}成功 · ${event.name || event.barcode} × ${event.quantity}`);
+    });
     if (typeof window.shishu.onDataChanged === 'function') window.shishu.onDataChanged(event => {
       if (drainingScans) return;
       if (Number.isSafeInteger(event?.revision) && event.revision <= revision) return;

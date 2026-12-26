@@ -151,6 +151,11 @@ const code128Patterns={"0":"BaBbBb","1":"BbBaBb","2":"BbBbBa","3":"AbAbBc","4":"
 
     const progress = $('.progress');
     if (progress) progress.innerHTML = `核对进度<div class="track"><i id="r05-progress-bar" style="width:0%"></i></div><b id="r05-progress-text">0 / 0 项</b><span class="muted" id="r05-scan-coverage"></span>`;
+    const caption=$('#caption');
+    if(progress&&caption){
+      const line=document.createElement('div');line.id='r05-bottom-status';
+      caption.before(line);line.append(caption,progress);
+    }
     const endBtn = $('.end');
     if (endBtn) {
       endBtn.textContent = '结束盘点';
@@ -277,8 +282,10 @@ const code128Patterns={"0":"BaBbBb","1":"BbBaBb","2":"BbBbBa","3":"AbAbBc","4":"
     return (!level1Id || rowL1Key(row) === level1Id) && (!level2Id || rowL2Key(row) === level2Id);
   }
   function visibleProducts() {
-    // 最新扫/改的在上：按数据顺序倒序展示（与 03 扫码流水一致）
-    const products = [...(model?.products || [])].reverse();
+    // 05 按最近有效扫码的实际流水序号排列，账面顺序仅用于未扫商品。
+    const latest = new Map();
+    for(const entry of model?.scanFlow || []) if(!entry.deletedAt) latest.set(entry.productId,Math.max(latest.get(entry.productId)||0,entry.seq||0));
+    const products = [...(model?.products || [])].reverse().sort((a,b)=>(latest.get(b.productId)||0)-(latest.get(a.productId)||0));
     const q = query.toLocaleLowerCase();
     return products.filter(row => {
       if (!matchesCategory(row)) return false;
@@ -316,10 +323,12 @@ const code128Patterns={"0":"BaBbBb","1":"BbBaBb","2":"BbBbBa","3":"AbAbBc","4":"
     }
     if (readOnly) return row.isReviewed ? '<span class="r05-check is-on" aria-label="已更正">已更正</span>' : '<span class="r05-muted">—</span>';
     if (!row.requiresReview && !row.isReviewed) return '<span class="r05-muted">—</span>';
-    if (row.isReviewed) return `<div class="r05-review-cell"><button type="button" class="r05-check is-on" data-act="revoke-one" data-id="${esc(row.productId)}" title="点击取消已更正" aria-pressed="true">已更正</button></div>`;
+    const deleteButton = row.status==='陌生' && !row.hasLedger && row.physicalQtyUnits>0
+      ? `<button type="button" class="r05-delete-stranger" data-act="delete-stranger" data-id="${esc(row.productId)}" title="删除本轮陌生商品扫码" aria-label="删除陌生商品">×</button>` : '';
+    if (row.isReviewed) return `<div class="r05-review-cell"><button type="button" class="r05-check is-on" data-act="revoke-one" data-id="${esc(row.productId)}" title="点击取消已更正" aria-pressed="true">已更正</button>${deleteButton}</div>`;
     const strong = row.reviewState === 'invalidated' || row.status === '漏扫' ? ' is-strong' : '';
     const tip = row.reviewState === 'invalidated' ? '依据已变化，点击重新核对' : '点击核对';
-    return `<div class="r05-review-cell"><button type="button" class="r05-check${strong}" data-act="review-one" data-id="${esc(row.productId)}" title="${tip}" aria-pressed="false">标记已更正</button></div>`;
+    return `<div class="r05-review-cell"><button type="button" class="r05-check${strong}" data-act="review-one" data-id="${esc(row.productId)}" title="${tip}" aria-pressed="false">标记已更正</button>${deleteButton}</div>`;
   }
 
   function renderDetail(rows) {
@@ -373,7 +382,7 @@ const code128Patterns={"0":"BaBbBb","1":"BbBaBb","2":"BbBbBa","3":"AbAbBc","4":"
     const header = $('#head');
     const heads = Array.from(header.children);
     const cols = Array.from($('#cols').children);
-    const widths = [46,176,78,136,96,76,76,64,64,70,82,82,80,110,0];
+    const widths = [46,176,78,136,96,76,76,64,64,70,82,82,80,140,155];
     header.replaceChildren(...displayOrder.map(i => heads[i]));
     $('#cols').replaceChildren(...displayOrder.map(i => cols[i]));
     Array.from($('#cols').children).forEach((col, i) => col.style.setProperty('width', widths[i] ? widths[i] + 'px' : 'auto', 'important'));
@@ -390,7 +399,7 @@ const code128Patterns={"0":"BaBbBb","1":"BbBaBb","2":"BbBbBa","3":"AbAbBc","4":"
       }
       $('#cols').children[i].style.setProperty('display', showFinanceColumns ? '' : 'none', 'important');
     }
-    table.style.setProperty('min-width',(widths.reduce((sum,w,i)=>sum+(!showFinanceColumns&&financeIndices.includes(i)?0:w),0)+70)+'px','important');
+    table.style.setProperty('min-width',(widths.reduce((sum,w,i)=>sum+(!showFinanceColumns&&financeIndices.includes(i)?0:w),0))+'px','important');
     const financeButton = $('#r05-finance-toggle');
     if (financeButton) financeButton.textContent = showFinanceColumns ? '隐藏金额列' : '显示金额列';
     let pagerEl = document.getElementById('r05-pager');
@@ -1029,6 +1038,22 @@ const code128Patterns={"0":"BaBbBb","1":"BbBaBb","2":"BbBbBa","3":"AbAbBc","4":"
       if (model.gateStatus?.isReadOnly) return feedback('本轮已结束，只读不能核对。', true);
       if (row.status === '漏扫') { openMissingDialog(row); return; }
       void invoke('reviewItem', { roundId: model.round.roundId, source: 'reconcile', mode: 'review', status: 'approved', productId: row.productId, reviewFingerprint: row.reconcileFingerprint || row.reviewFingerprint });
+      return;
+    }
+    if (button.dataset.act === 'delete-stranger') {
+      const row=model.products.find(r=>r.productId===button.dataset.id);
+      if (!row || row.status!=='陌生' || row.hasLedger || model.gateStatus?.isReadOnly) return;
+      const roundId=model.round.roundId;
+      openModal(`${modalHead('删除陌生商品确认')}
+        <p>删除「${esc(row.productName || row.barcode)}」本轮全部扫码（${esc(row.physicalQtyUnits)} 件）？</p>
+        <p class="r05-muted">确认后该商品从本轮差异页消失；原扫码流水保留删除及恢复记录，不删除永久商品档案。</p>
+        <div class="r05-modal-actions-row"><button type="button" data-close-modal autofocus>取消</button><button type="button" class="primary" id="r05-confirm-delete-stranger">确认删除</button></div>`);
+      $('#r05-confirm-delete-stranger')?.addEventListener('click',async()=>{
+        closeModal();
+        const current=model?.products?.find(r=>r.productId===row.productId);
+        if(model?.round?.roundId!==roundId||!current||current.reconcileFingerprint!==row.reconcileFingerprint) return feedback('盘点数据已变化，请重新确认。',true);
+        await invoke('deleteStrangerScans',{roundId,productId:row.productId,confirmed:true});
+      },{once:true});
       return;
     }
     if (button.dataset.act === 'revoke-one') {

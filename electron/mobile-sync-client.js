@@ -3,7 +3,7 @@
  const $=id=>document.getElementById(id), node=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n;};
  let token=location.hash.slice(1)||sessionStorage.getItem('shishu-mobile')||'';
  if(token){sessionStorage.setItem('shishu-mobile',token);history.replaceState(null,'',location.pathname);}
- let snapshot=null, signal=false, editing=null, count=100, stopped=false, highlighted=new Set(), highlightTimer;
+ let snapshot=null, signal=false, editing=null, deleting=null, count=100, stopped=false, highlighted=new Set(), highlightTimer;
  function savedFeedback(text,ids=[]){
    const status=$('saved-feedback');status.hidden=false;status.textContent='✓ '+text;
    highlighted=new Set(ids);clearTimeout(highlightTimer);
@@ -34,6 +34,27 @@
    return data;
  }
  function metric(label,value){const d=node('div');d.append(node('small','',label),node('strong','',String(value??'—')));return d;}
+ function timeText(value){
+   if(!value)return '—';const date=new Date(value);if(!Number.isFinite(date.getTime()))return String(value);
+   return date.toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
+ }
+ function money(value){return value==null?'—':'¥'+(value/100).toFixed(2);}
+ function openDetail(row){
+   $('detail-title').textContent=row.name||row.barcode;
+   const fields=[['序号','#'+row.seq],['扫码时间',timeText(row.time)],['条码',row.barcode],['款号',row.sku],
+     ['品类',row.category],['零售价',money(row.retailPriceCents)],['进货价',money(row.costPriceCents)],
+     ['账面',row.book],['本次',row.quantity],['同码累计',row.cumulative],['当前差异',row.difference],['状态',row.status],['备注',row.note]];
+   const content=$('detail-content');content.replaceChildren();
+   for(const [label,value] of fields){const el=node('div','detail-field');el.append(node('small','',label),node('strong','',String(value??'—')||'—'));content.append(el);}
+   $('detail-dialog').showModal();
+ }
+ function openDelete(row){
+   if(!row.editable||!snapshot?.round)return;
+   deleting={id:row.id,roundId:snapshot.round.id,revision:snapshot.revision};
+   $('delete-description').textContent='确认删除第 '+row.seq+' 笔「'+(row.name||row.barcode)+'」× '+row.quantity+' 件？只删除本次流水，可在电脑端恢复。';
+   $('delete-feedback').textContent='';$('confirm-delete').disabled=false;$('delete-dialog').showModal();
+ }
+ function newRequestId(){return Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');}
  function openEdit(row){
    if(!row.editable||!snapshot?.round)return;
    editing={id:row.id,roundId:snapshot.round.id,revision:snapshot.revision};
@@ -57,7 +78,11 @@
      const qty=node('button','qty',String(row.quantity));qty.disabled=!row.editable;qty.dataset.editQuantity=row.id;qty.setAttribute('aria-label','修改本次数量');qty.addEventListener('click',()=>openEdit(row));
      const qtyWrap=node('div');qtyWrap.append(node('small','','本次（可改）'),qty);
      counts.append(metric('账面',row.book),qtyWrap,metric('同码累计',row.cumulative),metric('当前差异',row.difference));
-     article.append(top,sub,counts);$('rows').append(article);
+     const foot=node('div','rowfoot'), actionGroup=node('div','rowactions');
+     const details=node('button','detail-action','详情');details.addEventListener('click',()=>openDetail(row));
+     const del=node('button','delete-action','删除');del.disabled=!row.editable;del.addEventListener('click',()=>openDelete(row));
+     actionGroup.append(details,del);foot.append(node('small','rowtime',timeText(row.time)),actionGroup);
+     article.append(top,sub,counts,foot);$('rows').append(article);
    }
    $('more').hidden=filtered.length<=count;
  }
@@ -78,6 +103,16 @@
  $('more').addEventListener('click',()=>{count+=100;render();});
  $('cancel').addEventListener('click',()=>{$('editor').close();editing=null;});
  $('editor').addEventListener('close',()=>editing=null);
+ $('detail-close').addEventListener('click',()=>$('detail-dialog').close());
+ $('delete-cancel').addEventListener('click',()=>$('delete-dialog').close());
+ $('delete-dialog').addEventListener('close',()=>deleting=null);
+ $('confirm-delete').addEventListener('click',async()=>{
+   if(!deleting)return;const entry=deleting;$('confirm-delete').disabled=true;
+   try{
+     await call('/api/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({entryId:entry.id,roundId:entry.roundId,revision:entry.revision,confirmed:true,requestId:newRequestId()})});
+     $('delete-dialog').close();savedFeedback('该笔扫码已删除');await refresh(true);
+   }catch(e){$('delete-feedback').textContent=e.message+'；关闭后重新确认。';await refresh(true);}
+ });
  $('save').addEventListener('click',async()=>{
    const quantity=Number($('quantity').value);
    if(!editing||!Number.isSafeInteger(quantity)||quantity<1||quantity>99999){$('feedback').textContent='请输入1～99999的整数';return;}

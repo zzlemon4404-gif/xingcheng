@@ -250,8 +250,8 @@ function applyScanEntry(database, round, payload, context, helpers) {
   return { entryId, seq, eventId, productId, barcodeRaw: barcode, quantity, occurredAt, hasLedger, counted: countable };
 }
 
-function applyDeleteScanEntry(database, round, payload, context, helpers, restore = false) {
-  activeRound(round);
+function applyDeleteScanEntry(database, round, payload, context, helpers, restore = false, allowPaused = false) {
+  if (!(allowPaused && round?.state === 'paused')) activeRound(round);
   const entry = database.prepare('SELECT * FROM scan_flow WHERE entry_id=? AND round_id=?').get(payload.entryId, round.roundId);
   if (!entry) throw new CommandError('NOT_FOUND', '扫码流水不存在。', { field: 'entryId', retryable: false });
   if (entry.source === 'manual-count') throw new CommandError('CONFLICT', '手动追加记录请在差异页修正实盘。', { retryable: false });

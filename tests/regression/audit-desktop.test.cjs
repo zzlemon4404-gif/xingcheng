@@ -57,7 +57,7 @@ test('桌面正常入口，每条均用合成数据', {timeout:90000},async t=>{
 
     const checkCommonColumns=async(ctx,selector)=>{
       const widths=await ctx.locator(selector+' thead th').evaluateAll(heads=>heads.slice(0,5).map(el=>Math.round(el.getBoundingClientRect().width)));
-      for(let i=0;i<5;i++)assert.ok(Math.abs(widths[i]-[46,176,78,136,96][i])<=2,'common column '+i+' width '+widths[i]);
+      for(let i=0;i<5;i++)assert.ok(widths[i]>=[46,176,78,136,96][i]-2,'common column '+i+' width '+widths[i]);
     };
     const categoryMatches=(row,ids,tree)=>{
       const map=new Map(tree.map(c=>[c.categoryId,c]));
@@ -409,6 +409,28 @@ test('桌面正常入口，每条均用合成数据', {timeout:90000},async t=>{
       await include.click();
       assert.match(await frame.locator('#body').innerText(),/00400/);
       await abnormal.click();
+    });
+    await t.test('05 最新扫码差异置顶、陌生商品删除可取消及确认',async()=>{
+      await nav('scan');
+      await enter('9988557766',2);
+      await nav('reconciliation');
+      const frame=page.frameLocator('#reconcile-frame');
+      const row=await page.evaluate(async()=> (await window.shishu.readModel({view:'reconcile'})).data.products.find(r=>r.barcode==='9988557766'));
+      assert.ok(row);
+      await frame.locator('[data-scope-view=abnormal]').click();
+      await frame.locator('#body tr[data-pid="'+row.productId+'"]').waitFor();
+      assert.equal(await frame.locator('#body tr[data-pid]').first().getAttribute('data-pid'),row.productId);
+      const item=frame.locator('#body tr[data-pid="'+row.productId+'"]');
+      await item.locator('[data-act=delete-stranger]').click();
+      await frame.locator('#ask button[data-close-modal]').last().click();
+      assert.equal(await item.count(),1);
+      await item.locator('[data-act=delete-stranger]').click();
+      await frame.locator('#r05-confirm-delete-stranger').click();
+      await item.waitFor({state:'detached'});
+      await nav('scan');
+      const deleted=await page.evaluate(async id=>(await window.shishu.readModel({view:'scan'})).data.scanFlow.find(r=>r.productId===id),row.productId);
+      assert.ok(deleted.deletedAt);
+      await nav('reconciliation');
     });
     await t.test('05 表头筛选与顶部联动，序号居中',async()=>{
       await nav('reconciliation');

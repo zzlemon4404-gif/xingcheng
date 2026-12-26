@@ -255,3 +255,24 @@ test('已核对商品再次扫码、改数量、删除及恢复均可保存并�
   await review();
   await a.call('restoreScanEntry',{entryId}); await check(4);
 });
+
+test('05 删除陌生商品原子冲销全部本轮扫码，保留档案并可恢复',async t=>{
+  const a=isolated(t),roundId=await a.start();
+  const first=await a.scan(2,X); await a.scan(3,X); await a.scan(1,A);
+  const stranger=await a.product('reconcile',X), known=await a.product('reconcile',A);
+  assert.equal(stranger.physicalQtyUnits,5);
+  const reject=await a.send('deleteStrangerScans',{roundId,productId:known.productId,confirmed:true});
+  assert.equal(reject.ok,false);
+  await a.call('pauseRound',{roundId});
+  const cleared=await a.call('deleteStrangerScans',{roundId,productId:stranger.productId,confirmed:true});
+  assert.deepEqual([cleared.deletedCount,cleared.quantity],[2,5]);
+  assert.equal(await a.product('reconcile',X),undefined);
+  assert.equal((await a.product('reconcile',A)).physicalQtyUnits,1);
+  assert.equal(a.db.db.prepare('SELECT COUNT(*) n FROM product WHERE product_id=?').get(stranger.productId).n,1);
+  assert.equal((await a.view('scan')).scanFlow.filter(r=>r.productId===stranger.productId&&r.deletedAt).length,2);
+  await a.call('resumeRound',{roundId});
+  await a.call('restoreScanEntry',{entryId:first.entryId});
+  assert.equal((await a.product('reconcile',X)).physicalQtyUnits,2);
+  await a.scan(1,X);
+  assert.equal((await a.product('reconcile',X)).physicalQtyUnits,3);
+});

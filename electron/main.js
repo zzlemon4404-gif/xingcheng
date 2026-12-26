@@ -87,7 +87,7 @@ else app.whenReady().then(() => {
     appRoot,
     getWindow: () => mainWindow
   });
-  mobileSync=createMobileSync({commandBus,clipboard});
+  mobileSync=createMobileSync({commandBus,clipboard,onSaved:event=>{if(mainWindow&&!mainWindow.isDestroyed())mainWindow.webContents.send('shishu:mobile-feedback',event);}});
   ipcMain.handle('shishu:mobile-sync-control', (event,payload)=>{
     if(!isTrustedFrame(event,appRoot))return {ok:false,error:'此窗口无权开启手机同步。'};
     return mobileSync.control(payload);

@@ -325,7 +325,7 @@ function computeSummary(inputRows, scopeLabel = '整轮实物') {
 function unresolvedStrangerRows(round) {
   const groups = new Map();
   for (const event of round.unknownScanEvents || []) {
-    if (event.resolvedProductId) continue;
+    if (event.resolvedProductId || event.reversedByEventId) continue;
     if (event.productId && (round.products[event.productId] || round.ledgerItems[event.productId])) continue;
     if (!event.barcodeRaw) continue;
     const code = String(event.barcodeRaw);
@@ -367,7 +367,10 @@ function allReconcileRows(database, round) {
   const catInfo = categoryMaps(database);
   const flow = loadFlowQuantities(database, round.roundId);
   const ids = [...new Set([...(round.productIds || []), ...Object.keys(round.products || {}), ...Object.keys(round.ledgerItems || {})])]
-    .filter(id => round.products[id] || round.ledgerItems[id]);
+    .filter(id => round.products[id] || round.ledgerItems[id])
+    .filter(id => !round.deletedStrangerScans?.[id] || round.ledgerItems[id] || flow.byProduct.has(id) ||
+      cellsForProduct(round,id).some(cell=>cell.physicalQtyUnits>0) ||
+      (round.unknownScanEvents || []).some(e=>e.productId===id&&!e.reversedByEventId));
   const context = { round, roundState: round.state, metaById, dbById, catInfo, flow };
   return [...ids.map((pid, index) => buildRow(pid, index + 1, context)), ...unresolvedStrangerRows(round)]
     .map((row, index) => ({ ...row, rowNumber: index + 1 }));

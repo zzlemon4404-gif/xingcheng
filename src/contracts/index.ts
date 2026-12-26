@@ -36,7 +36,7 @@ const runtime_COMMAND_NAMES = [
   'transferLocation', 'recordMovement', 'updateProduct', 'updateCategory', 'updateNote', 'recordServiceCount',
   'createHold', 'resolveHold', 'reviewItem', 'resolveUnmatched', 'finishRound', 'adjustInventoryBalance', 'exportReport',
   'deleteArchive', 'reopenRound', 'resetOperationalData', 'createBackup', 'restoreBackup', 'editLedger', 'editPermission', 'skipLedgerIssue',
-  'scanEntry', 'editScanEntry', 'deleteScanEntry', 'restoreScanEntry'
+  'scanEntry', 'editScanEntry', 'deleteScanEntry', 'restoreScanEntry', 'deleteStrangerScans'
 ] as const;
 const MAX_BACKUP_BYTES = 128 * 1024 * 1024;
 export declare const COMMAND_NAMES: typeof runtime_COMMAND_NAMES;
@@ -77,7 +77,7 @@ const runtime_COMMAND_MODES = {
   scanEntry: 'mutation',
   editScanEntry: 'mutation',
   deleteScanEntry: 'mutation',
-  restoreScanEntry: 'mutation'
+  restoreScanEntry: 'mutation', deleteStrangerScans: 'mutation'
 } as const satisfies Record<CommandName, CommandMode>;
 export declare const COMMAND_MODES: typeof runtime_COMMAND_MODES;
 
@@ -115,7 +115,7 @@ const runtime_IPC_CHANNELS = {
   scanEntry: 'shishu:scanEntry',
   editScanEntry: 'shishu:editScanEntry',
   deleteScanEntry: 'shishu:deleteScanEntry',
-  restoreScanEntry: 'shishu:restoreScanEntry',
+  restoreScanEntry: 'shishu:restoreScanEntry', deleteStrangerScans: 'shishu:deleteStrangerScans',
   onDataChanged: 'shishu:onDataChanged'
 } as const satisfies Record<CommandName | 'onDataChanged', string>;
 export declare const IPC_CHANNELS: typeof runtime_IPC_CHANNELS;
@@ -151,7 +151,7 @@ const runtime_AFFECTED_VIEWS_BY_COMMAND: Record<CommandName, readonly ViewKey[]>
   scanEntry: ['scan', 'reconcile', 'ledger', 'workbench'],
   editScanEntry: ['scan', 'reconcile', 'ledger'],
   deleteScanEntry: ['scan', 'reconcile'],
-  restoreScanEntry: ['scan', 'reconcile']
+  restoreScanEntry: ['scan', 'reconcile'], deleteStrangerScans: ['scan', 'reconcile']
 };
 export declare const AFFECTED_VIEWS_BY_COMMAND: typeof runtime_AFFECTED_VIEWS_BY_COMMAND;
 
@@ -169,7 +169,7 @@ const runtime_REASON_CODE_BY_COMMAND: Record<CommandName, string> = {
   createBackup: 'backup_created', restoreBackup: 'backup_restored',
   editLedger: 'ledger_edited', editPermission: 'permission_changed', skipLedgerIssue: 'ledger_issue_skipped',
   scanEntry: 'scan_entry_created', editScanEntry: 'scan_entry_edited',
-  deleteScanEntry: 'scan_entry_deleted', restoreScanEntry: 'scan_entry_restored'
+  deleteScanEntry: 'scan_entry_deleted', restoreScanEntry: 'scan_entry_restored', deleteStrangerScans: 'stranger_scans_deleted'
 };
 export declare const REASON_CODE_BY_COMMAND: typeof runtime_REASON_CODE_BY_COMMAND;
 const runtime_DATA_CHANGED_CHANNEL = runtime_IPC_CHANNELS.onDataChanged;

@@ -14,7 +14,7 @@ function interfaces() {
       .map(a => ({ name, address: a.address }))
   ).sort((a,b) => Number(/virtual|vEthernet|wsl|vpn|tun|tap/i.test(a.name))-Number(/virtual|vEthernet|wsl|vpn|tun|tap/i.test(b.name)));
 }
-function createMobileSync({ commandBus, clipboard }) {
+function createMobileSync({ commandBus, clipboard, onSaved=()=>{} }) {
   let session = null, starting = false;
   const html = fs.readFileSync(path.join(__dirname, 'mobile-sync.html'));
   const js = fs.readFileSync(path.join(__dirname, 'mobile-sync-client.js'));
@@ -56,7 +56,7 @@ function createMobileSync({ commandBus, clipboard }) {
         return { id:r.entryId, seq:r.seq, barcode:r.barcodeRaw, name:r.productName, sku:r.skuCode,
           category:r.categoryPath, quantity:r.quantity, cumulative:r.cumulativeQty, book:r.hasLedger?r.bookQtyMilli/1000:null,
           difference:current&&r.hasLedger?r.differenceQtyMilli/1000:null,
-          source:r.source,status:r.deletedAt?'已删除':current?r.status:'', time:r.occurredAt,
+          retailPriceCents:r.retailPriceCents,costPriceCents:r.costPriceCents,note:r.note,source:r.source,status:r.deletedAt?'已删除':current?r.status:'', time:r.occurredAt,
           editable:state==='open'&&!r.deletedAt&&r.source!=='manual-count'
         };
       })
@@ -75,25 +75,26 @@ function createMobileSync({ commandBus, clipboard }) {
         if(since!==null&&/^\d+$/.test(since)&&Number(since)===commandBus.databaseManager.revision)return send(res,204,null);
         return send(res,200,await readScan());
       }
-      if(req.method==='POST'&&url.pathname==='/api/quantity'){
+      if(req.method==='POST'&&['/api/quantity','/api/delete'].includes(url.pathname)){const deleting=url.pathname==='/api/delete';
         if(req.headers.origin!==state.origin || !String(req.headers['content-type']||'').startsWith('application/json'))
           return send(res,403,{error:'不允许跨网站修改'});
         let body='', length=0;
         for await(const chunk of req){length+=chunk.length;if(length>4096)return send(res,413,{error:'请求过大'});body+=chunk.toString('utf8');}
         let data;try{data=JSON.parse(body)}catch{return send(res,400,{error:'请求格式错误'});}
         if(!data||typeof data.entryId!=='string'||data.entryId.length>200||typeof data.roundId!=='string'||
-           !Number.isSafeInteger(data.revision)||!Number.isSafeInteger(data.quantity)||data.quantity<1||data.quantity>99999||
+           !Number.isSafeInteger(data.revision)||(!deleting&&(!Number.isSafeInteger(data.quantity)||data.quantity<1||data.quantity>99999))||(deleting&&data.confirmed!==true)||
            typeof data.requestId!=='string'||!/^[a-f0-9]{32}$/.test(data.requestId))
-          return send(res,400,{error:'数量须为1～99999的整数'});
+          return send(res,400,{error:deleting?'请确认删除本次扫码':'数量须为1～99999的整数'});
         const scan=await readScan();
         const row=scan.rows.find(x=>x.id===data.entryId);
         if(scan.round?.id!==data.roundId||!row?.editable)return send(res,409,{error:'该流水已不可修改，请刷新'});
         if(scan.revision!==data.revision)return send(res,409,{error:'电脑或其他操作已更新数据，请核对新数量后再保存'});
-        const result=await commandBus.dispatch('editScanEntry',{
-          entryId:data.entryId,patch:{quantity:data.quantity},reason:'手机同步 · 修改本次数量',
+        const result=await commandBus.dispatch(deleting?'deleteScanEntry':'editScanEntry',{
+          entryId:data.entryId,...(deleting?{}:{patch:{quantity:data.quantity},reason:'手机同步 · 修改本次数量'}),
           requestId:'mobile-'+data.requestId,expectedRevision:data.revision
         });
-        if(!result.ok)return send(res,409,{error:result.error?.message||'修改未保存'});
+        if(!result.ok)return send(res,409,{error:result.error?.message||'操作未保存'});
+        try{onSaved({action:deleting?'delete':'quantity',name:row.name,barcode:row.barcode,quantity:deleting?row.quantity:data.quantity});}catch{}
         return send(res,200,{ok:true,revision:result.revision});
       }
       return send(res,404,{error:'未找到'});

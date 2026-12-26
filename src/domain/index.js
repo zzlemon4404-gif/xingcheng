@@ -1218,6 +1218,41 @@ function createDomainServices({ databaseManager, permissionService }) {
     persistRoundState(database, round, context);
     return result;
   }
+  function deleteStrangerScans(payload, context) {
+    const database = db();
+    const round = loadRound(database);
+    const pid = payload.productId;
+    if (!round || round.roundId !== payload.roundId || !['open','paused'].includes(round.state)) {
+      throw new CommandError('ROUND_LOCKED','当前轮次已变化或结束，不能删除扫码。');
+    }
+    if (payload.confirmed !== true || !round.products[pid] || round.ledgerItems[pid]) {
+      throw new CommandError('VALIDATION','只允许删除本轮无账面的陌生商品扫码。');
+    }
+    const entries = database.prepare("SELECT * FROM scan_flow WHERE round_id=? AND product_id=? AND deleted_at IS NULL ORDER BY seq").all(round.roundId,pid);
+    if (!entries.length) throw new CommandError('NOT_FOUND','没有可删除的本轮扫码。');
+    const ids = new Set(entries.map(e=>e.event_id));
+    if (entries.some(e=>e.source==='manual-count') ||
+        (round.unknownScanEvents || []).some(e=>e.productId===pid && !e.reversedByEventId && !ids.has(e.eventId)) ||
+        (round.businessEvents || []).some(e=>e.productId===pid && !['void','superseded'].includes(e.status))) {
+      throw new CommandError('CONFLICT','该商品含手动盘点或营业记录，请先单独处理，未删除任何数据。');
+    }
+    const helpers = { Inventory, parseJson, isoNow, json, Decimal, centsToString, permissionService, editLedger, persistCountEvent };
+    for (const entry of entries) ScanFlow.applyDeleteScanEntry(database,round,{...payload,entryId:entry.entry_id},context,helpers,false,true);
+    const remaining = Object.values(round.coverageCells || {}).some(cell=>cell.productId===pid && cell.physicalQtyUnits>0);
+    if (remaining) throw new CommandError('CONFLICT','该商品仍有非扫码实盘记录；本次操作已取消。');
+    const review=round.reviews[pid];
+    if(review?.reviewStatus==='reviewed'){
+      review.reviewStatus='stale';
+      const ev={eventId:context.createId(),requestId:context.requestId,productId:pid,reviewStatus:'stale',
+        reviewBasisFingerprint:review.reviewBasisFingerprint,reviewedAt:review.reviewedAt,reviewNote:review.reviewNote,occurredAt:context.now()};
+      round.reviewEvents.push(ev);persistReviewEvent(database,round,ev,context);
+    }
+    round.deletedStrangerScans ||= {};
+    round.deletedStrangerScans[pid]=true;
+    round.revision=context.revision+1;
+    persistRoundState(database,round,context);
+    return {roundId:round.roundId,productId:pid,deletedCount:entries.length,quantity:entries.reduce((n,e)=>n+e.quantity,0)};
+  }
   function restoreScanEntry(payload, context) {
     const database = db();
     const round = loadRound(database);
@@ -1294,7 +1329,7 @@ function createDomainServices({ databaseManager, permissionService }) {
     createHold: roundCommand('createHold'), resolveHold: roundCommand('resolveHold'),
     reviewItem: roundCommand('reviewItem'), resolveUnmatched: roundCommand('resolveUnmatched'),
     finishRound: roundCommand('finishRound'), adjustInventoryBalance, updateProduct, updateCategory, updateNote, editLedger, skipLedgerIssue, updateEditLogReason,
-    scanEntry, editScanEntry, deleteScanEntry, restoreScanEntry,
+    scanEntry, editScanEntry, deleteScanEntry, restoreScanEntry, deleteStrangerScans,
     exportReport, deleteArchive: archive.deleteArchive, reopenRound, resetOperationalData: reset.resetOperationalData
   });
 }

@@ -32,7 +32,7 @@ const FIELDS = Object.freeze({
   scanEntry: [...MUTATION_FIELDS, 'roundId', 'barcodeRaw', 'quantity', 'note', 'occurredAt'],
   editScanEntry: [...MUTATION_FIELDS, 'entryId', 'patch', 'reason'],
   deleteScanEntry: [...MUTATION_FIELDS, 'entryId'],
-  restoreScanEntry: [...MUTATION_FIELDS, 'entryId'],
+  restoreScanEntry: [...MUTATION_FIELDS, 'entryId'], deleteStrangerScans: [...MUTATION_FIELDS, 'roundId', 'productId', 'confirmed'],
   updateNote: [...MUTATION_FIELDS, 'scopeType', 'scopeId', 'noteText', 'supersedesNoteId'],
   recordServiceCount: [...MUTATION_FIELDS, 'roundId', 'productId', 'barcodeRaw', 'quantity', 'note'],
   createHold: [...MUTATION_FIELDS, 'roundId', 'scopeId', 'productId', 'quantity', 'note', 'locationId'],
@@ -255,6 +255,11 @@ function validateCommandPayload(command, payload) {
       if (payload.patch.attribute !== undefined) enumValue(payload.patch.attribute, new Set(['实物', '服务', '课程', '其他']), 'patch.attribute');
       if (payload.patch.bookQtyMilli !== undefined) integer(payload.patch.bookQtyMilli, 'patch.bookQtyMilli');
       for (const key of ['retailPriceCents', 'costPriceCents']) if (payload.patch[key] !== undefined && payload.patch[key] !== null) integer(payload.patch[key], `patch.${key}`);
+      break;
+    case 'deleteStrangerScans':
+      requiredString(payload.roundId, 'roundId', { max: 200 });
+      requiredString(payload.productId, 'productId', { max: 200 });
+      if(payload.confirmed!==true) fail('请先确认删除陌生商品本轮扫码。','confirmed');
       break;
     case 'deleteScanEntry':
     case 'restoreScanEntry':

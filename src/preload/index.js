@@ -13,6 +13,12 @@ const api = Object.fromEntries(commands.map(command => [
   payload => ipcRenderer.invoke(channels[command], payload)
 ]));
 api.mobileSync = payload => ipcRenderer.invoke('shishu:mobile-sync-control', payload);
+api.onMobileFeedback = listener => {
+  if(typeof listener!=='function') throw new TypeError('需要监听函数');
+  const wrapped=(_event,data)=>listener(data);
+  ipcRenderer.on('shishu:mobile-feedback',wrapped);
+  return ()=>ipcRenderer.removeListener('shishu:mobile-feedback',wrapped);
+};
 api.onDataChanged = listener => {
   if (typeof listener !== 'function') throw new TypeError('onDataChanged 需要函数监听器');
   const wrapped = (_event, data) => listener(data);
