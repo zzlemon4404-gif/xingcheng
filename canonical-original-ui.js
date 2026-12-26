@@ -157,7 +157,7 @@ function barcodeFigure(code){
   };
   function scanSoundControls() {
     const icon = scanSound.muted ? '🔇' : '🔊';
-    return `<span class="scan-sound"><button type="button" data-action="scan-sound-toggle" title="扫码声音开关">${icon}</button><input id="scan-sound-volume" type="range" min="0" max="100" value="${scanSound.volume}" aria-label="扫码声音音量"><span class="scan-sound-val">${scanSound.volume}%</span></span>`;
+    return `<span class="scan-sound"><button type="button" data-action="scan-sound-toggle" title="扫码声音开关">${icon}</button><button type="button" data-action="scan-volume-down" title="音量 -10">−</button><span class="scan-sound-val">${scanSound.volume}%</span><button type="button" data-action="scan-volume-up" title="音量 +10">＋</button></span>`;
   }
   function feedback(message, error = false) {
     const node = byId('feedback');
@@ -2599,6 +2599,15 @@ function barcodeFigure(code){
     if (action === 'choose-ledger-file') { byId('ledger-file')?.click(); return; }
     if (action === 'commit-ledger') { void commitLedger(); return; }
     if (action === 'scan-toggle-stage') { void scanToggleStage(); return; }
+    if (action === 'scan-volume-up' || action === 'scan-volume-down') {
+      const step = action === 'scan-volume-up' ? 10 : -10;
+      scanSound.volume = Math.max(0, Math.min(100, (Number(scanSound.volume) || 0) + step));
+      localStorage.setItem('scanSoundVolume', String(scanSound.volume));
+      document.querySelectorAll('.scan-sound-val').forEach(el => { el.textContent = `${scanSound.volume}%`; });
+      document.querySelectorAll('.scan-sound>button[data-action="scan-sound-toggle"]').forEach(b => { b.textContent = scanSound.muted ? '🔇' : '🔊'; });
+      scanSound.beep('ok');
+      return;
+    }
     if (action === 'scan-sound-toggle') {
       scanSound.muted = !scanSound.muted;
       localStorage.setItem('scanSoundMuted', scanSound.muted ? '1' : '0');

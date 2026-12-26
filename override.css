@@ -157,3 +157,8 @@ body.tidy-workflow #ledger .ledger-tabs .ledger-view-tabs{display:flex!important
 .workflow-heading-actions .scan-sound{gap:8px!important;padding:0 10px!important}
 .workflow-heading-actions .scan-sound>input[type="range"]{width:120px!important;height:16px!important;margin:0!important;padding:0!important}
 .workflow-heading-actions .scan-sound-val{min-width:50px!important;width:auto!important;white-space:nowrap!important;overflow:visible!important;font-size:12px!important;text-align:right!important}
+
+/* 音量改成 −  85%  ＋  按钮（滑块在部分机器上拖不到头） */
+.workflow-heading-actions .scan-sound>button{width:26px!important;height:26px!important;min-height:26px!important;border:1px solid #e4e4e4!important;border-radius:5px!important;background:#fff!important;font-size:14px!important;line-height:1!important;padding:0!important;cursor:pointer!important}
+.workflow-heading-actions .scan-sound>button:hover{background:#f2f2f2!important}
+.workflow-heading-actions .scan-sound-val{min-width:44px!important;text-align:center!important;font-size:12px!important;color:#333!important}
