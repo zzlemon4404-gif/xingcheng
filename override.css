@@ -195,3 +195,16 @@ body.tidy-workflow #ledger .ledger-tabs .ledger-view-tabs{display:flex!important
 #inventory .inventory-stock-table td:nth-child(n),#inventory .inventory-stock-table th:nth-child(n),
 #scanner .scan-table td:nth-child(n),#scanner .scan-table th:nth-child(n),
 #records .records-table td:nth-child(n),#records .records-table th:nth-child(n){text-align:center!important}
+
+/* 03 表结构变了（13 列，条码在第 1 列）→ 旧的 15 列宽度规则错位，把条码列挤成一条缝。按新结构重排 */
+#scanner .scan-table th:nth-child(1){width:152px!important;min-width:152px!important}
+#scanner .scan-table th:nth-child(2){width:88px!important}
+#scanner .scan-table th:nth-child(3){width:auto!important;min-width:170px!important}
+#scanner .scan-table th:nth-child(4){width:104px!important}
+#scanner .scan-table th:nth-child(5),#scanner .scan-table th:nth-child(6),#scanner .scan-table th:nth-child(7),#scanner .scan-table th:nth-child(8){width:82px!important}
+#scanner .scan-table th:nth-child(9),#scanner .scan-table th:nth-child(10){width:86px!important}
+#scanner .scan-table th:nth-child(11){width:98px!important}
+#scanner .scan-table th:nth-child(12){width:110px!important}
+#scanner .scan-table th:nth-child(13){width:132px!important}
+#scanner .scan-table td:nth-child(1) .table-barcode{max-width:146px!important;width:146px!important;margin:0 auto!important}
+#scanner .scan-table td:nth-child(1) .table-barcode svg{max-width:144px!important;width:144px!important;height:30px!important}
