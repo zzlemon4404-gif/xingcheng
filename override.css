@@ -268,3 +268,25 @@ body.tidy-workflow #ledger .ledger-tabs .ledger-view-tabs{display:flex!important
   line-height: 1.25 !important;
   overflow-wrap: anywhere;
 }
+
+/* 03: the heading menu must paint above the sticky scanner, without moving it. */
+body.tidy-workflow #scanner > .workflow-heading:has(#scan-other-actions[open]) {
+  position: relative !important;
+  z-index: 100 !important;
+  overflow: visible !important;
+}
+body.tidy-workflow #scanner .workflow-heading-actions:has(#scan-other-actions[open]) {
+  overflow: visible !important;
+}
+body.tidy-workflow #scanner #scan-other-actions[open] > .workflow-more-panel {
+  z-index: 101 !important;
+}
+body.tidy-workflow #scanner .scan-flow-table td[data-scan-status="盘盈"] {
+  color: #15803d !important; font-weight: 600 !important;
+}
+body.tidy-workflow #scanner .scan-flow-table td[data-scan-status="盘亏"] {
+  color: #b91c1c !important; font-weight: 600 !important;
+}
+body.tidy-workflow #scanner .scan-flow-table td[data-scan-status="陌生商品"] {
+  color: #a16207 !important; font-weight: 600 !important;
+}

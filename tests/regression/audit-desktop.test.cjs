@@ -58,6 +58,8 @@ test('桌面正常入口，每条均用合成数据', {timeout:90000},async t=>{
       const more=page.locator('#scan-other-actions > summary');
       await more.click();
       assert.equal(await page.locator('#scan [data-action=holds]').isVisible(),true);
+      await page.locator('#scan [data-action=holds]').click({trial:true});
+      await page.locator('#scan-other-actions .more-settings > summary').click({trial:true});
       await more.click();
     });
     await t.test('04 状态框支持商品类型和属性，筛选后页数与实际数据一致',async()=>{
@@ -117,6 +119,24 @@ test('桌面正常入口，每条均用合成数据', {timeout:90000},async t=>{
       await enter('ABC123',1);
       const after=await read();
       assert.deepEqual([after[1]-before[1],after[2]],[1,'ABC123']);
+    });
+    await t.test('03 表头与数据同步重排，盘盈盘亏陌生状态颜色正确',async()=>{
+      const headers=await page.locator('#scanner .scan-flow-table thead th').allTextContents();
+      assert.deepEqual(headers.slice(4,12),['品类','零售价','进货价','账面数量','本次数量','同码累计','当前差异','状态']);
+      const productRow=page.locator('#scanner tr[data-scan-entry]').filter({has:page.locator('[data-scan-edit][data-field=retailPrice]')}).first();
+      assert.equal(await productRow.locator('td').nth(5).locator('[data-field=retailPrice]').count(),1);
+      assert.equal(await productRow.locator('td').nth(6).locator('[data-field=costPrice]').count(),1);
+      assert.equal(await productRow.locator('td').nth(8).locator('[data-field=quantity]').count(),1);
+      const color=async status=>page.locator('#scanner td[data-scan-status="'+status+'"]').first().evaluate(el=>getComputedStyle(el).color);
+      assert.equal(await color('盘盈'),'rgb(21, 128, 61)');
+      assert.equal(await color('盘亏'),'rgb(185, 28, 28)');
+      const before=await read();
+      await enter('9876501234567',1);
+      const unknown=page.locator('#scanner tr[data-scan-entry]').filter({has:page.locator('td[data-scan-status="陌生商品"]')}).first();
+      await unknown.waitFor();
+      assert.equal(await color('陌生商品'),'rgb(161, 98, 7)');
+      await unknown.locator('[data-action=scan-delete]').click();
+      await page.waitForFunction(async expected=>(await window.shishu.readModel({view:'scan'})).data.scanSummary.physicalUnits===expected,before[1]);
     });
     await t.test('扫码数量编辑保留光标，保存后同步差异',async()=>{
       const qty=page.locator('[data-scan-edit][data-field=quantity]').first();
