@@ -20,3 +20,8 @@ body.tidy-workflow #records .cat-row .cat-btn[aria-pressed="true"]{background:#1
 
 /* 放大弹层里的数字：放到条码下面一层，小一号、灰色，不抢条码 */
 #barcode-zoom .zoom-code{font-size:15px!important;letter-spacing:.04em!important;color:#777!important;margin:10px 0 0!important;font-weight:400!important;text-align:center!important}
+
+/* 收一点尺寸（上一条太大）：卡片 80vw/1100px、条码 40vh/340px */
+#barcode-zoom .zoom-card{width:min(80vw,1100px)!important;max-height:86vh!important;padding:22px 28px!important}
+#barcode-zoom .zoom-card svg,#barcode-zoom .zoom-card .scan-barcode-svg{height:min(40vh,330px)!important;min-height:160px!important}
+#barcode-zoom .zoom-code{font-size:14px!important;margin:8px 0 0!important}
