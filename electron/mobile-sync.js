@@ -32,7 +32,7 @@ function createMobileSync({ commandBus, clipboard, onSaved=()=>{} }) {
     return actual.length === expected.length && timingSafeEqual(actual, expected);
   }
   function status() {
-    return { ok:true, active:Boolean(session), url:session ? session.origin + '/#' + session.token : null, qr:session?.qr || null, interfaces:interfaces() };
+    return { ok:true, active:Boolean(session), connected:Boolean(session?.lastSeen && Date.now()-session.lastSeen<8000), lastSeen:session?.lastSeen||null, url:session ? session.origin + '/#' + session.token : null, qr:session?.qr || null, interfaces:interfaces() };
   }
   async function readScan() {
     const result = await commandBus.dispatch('readModel', { view:'scan' });
@@ -72,8 +72,8 @@ function createMobileSync({ commandBus, clipboard, onSaved=()=>{} }) {
       if(!tokenOK(req,state))return send(res,401,{error:'配对已失效，请回电脑重新获取链接'});
       if(req.method==='GET'&&url.pathname==='/api/state'){
         const since=url.searchParams.get('since');
-        if(since!==null&&/^\d+$/.test(since)&&Number(since)===commandBus.databaseManager.revision)return send(res,204,null);
-        return send(res,200,await readScan());
+        if(since!==null&&/^\d+$/.test(since)&&Number(since)===commandBus.databaseManager.revision){state.lastSeen=Date.now();return send(res,204,null);}
+        const data=await readScan();state.lastSeen=Date.now();return send(res,200,data);
       }
       if(req.method==='POST'&&['/api/quantity','/api/delete'].includes(url.pathname)){const deleting=url.pathname==='/api/delete';
         if(req.headers.origin!==state.origin || !String(req.headers['content-type']||'').startsWith('application/json'))
