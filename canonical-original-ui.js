@@ -3147,6 +3147,8 @@ function barcodeFigure(code){
     var tabs = document.querySelector('#ledger .ledger-tabs');
     var bar = document.querySelector('#ledger .filter-bar');
     if (!tabs || !bar || bar.contains(tabs)) return;
+    /* 已摊平为直属子元素时不再搬动，避免每次渲染把页签挪来挪去造成闪烁 */
+    if (tabs.parentElement && tabs.parentElement.id === 'ledger') return;
     bar.appendChild(tabs);
   }
   setInterval(moveTabsIntoBar, 500);

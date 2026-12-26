@@ -126,3 +126,7 @@ details.workflow-more:not(#ledger-status-more)>.workflow-more-panel input{max-wi
 /* 用同权重（带 body.tidy-workflow）压过上一条：面板固定 340 宽，内容不再溢出 */
 body.tidy-workflow details.workflow-more:not(#ledger-status-more)>.workflow-more-panel,
 body.tidy-workflow #scanner details.workflow-more>.workflow-more-panel{width:340px!important;min-width:340px!important;max-width:min(92vw,620px)!important;overflow:visible!important}
+
+/* 页签最终位置：绝对定位在页面右上（不再靠 JS 搬来搬去，消除闪烁） */
+body.tidy-workflow #ledger > .ledger-tabs{position:absolute!important;top:0!important;right:8px!important;left:auto!important;width:max-content!important;max-width:none!important;display:flex!important;flex-wrap:nowrap!important;gap:6px!important;margin:0!important;background:transparent!important;z-index:6!important}
+body.tidy-workflow #ledger > .ledger-tabs > button{flex:0 0 auto!important;white-space:nowrap!important}
