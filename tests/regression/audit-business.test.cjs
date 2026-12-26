@@ -227,3 +227,31 @@ test('02 成交前尚未扫码时，实盘保持未核实', async t=>{
   await a.scan(1);
   assert.equal((await a.product('reconcile')).physicalQtyUnits,1);
 });
+
+test('已核对商品再次扫码、改数量、删除及恢复均可保存并使旧核对失效',async t=>{
+  const a=isolated(t),roundId=await a.start();
+  const {entryId}=await a.scan(2);
+  const review=async()=>{
+    await a.call('pauseRound',{roundId});
+    const p=await a.product('reconcile');
+    await a.call('reviewItem',{roundId,source:'reconcile',mode:'review',status:'approved',
+      items:[{productId:p.productId,reviewFingerprint:p.reconcileFingerprint}],confirmMissingZero:true});
+    assert.equal((await a.product('reconcile')).isReviewed,true);
+    await a.call('resumeRound',{roundId});
+    assert.equal((await a.product('reconcile')).isReviewed,true);
+  };
+  const check=async qty=>{
+    const p=await a.product('reconcile');
+    assert.equal(p.physicalQtyUnits,qty);
+    assert.equal(p.isReviewed,false);
+    assert.equal(p.reviewState,'invalidated');
+  };
+  await review();
+  await a.scan(1); await check(3);
+  await review();
+  await a.call('editScanEntry',{entryId,patch:{quantity:3},reason:'回归测试'}); await check(4);
+  await review();
+  await a.call('deleteScanEntry',{entryId}); await check(1);
+  await review();
+  await a.call('restoreScanEntry',{entryId}); await check(4);
+});

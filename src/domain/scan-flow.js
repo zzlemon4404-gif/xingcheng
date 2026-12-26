@@ -246,7 +246,7 @@ function applyScanEntry(database, round, payload, context, helpers) {
   }
   round.countEvents.push(event);
   syncCountEvent(database, round, event, context, helpers);
-  if (countable) invalidateReview(round, productId, beforeFingerprint, { ...context, now, requestId: payload.requestId }, helpers.Inventory);
+  if (countable) invalidateReview(round, productId, beforeFingerprint, { ...context, now: () => now, requestId: payload.requestId }, helpers.Inventory);
   return { entryId, seq, eventId, productId, barcodeRaw: barcode, quantity, occurredAt, hasLedger, counted: countable };
 }
 
@@ -287,7 +287,7 @@ function applyDeleteScanEntry(database, round, payload, context, helpers, restor
     if (restore) delete unknown.reversedByEventId;
     else unknown.reversedByEventId = eventId;
   }
-  if (countable) invalidateReview(round, entry.product_id, beforeFingerprint, { ...context, now, requestId: payload.requestId }, helpers.Inventory);
+  if (countable) invalidateReview(round, entry.product_id, beforeFingerprint, { ...context, now: () => now, requestId: payload.requestId }, helpers.Inventory);
   return { entryId: entry.entry_id, deleted: !restore, delta, eventId };
 }
 
@@ -373,7 +373,7 @@ function applyEditScanEntry(database, round, payload, context, helpers) {
         beforePhysicalQtyUnits: before, afterPhysicalQtyUnits: after, reviewStatus: 'confirmed' };
       round.countEvents.push(adjustEvent);
       syncCountEvent(database, round, { ...adjustEvent, physicalQtyUnits: Math.abs(delta) }, context, helpers);
-      invalidateReview(round, entry.product_id, beforeFingerprint, { ...context, now, requestId: payload.requestId }, helpers.Inventory);
+      invalidateReview(round, entry.product_id, beforeFingerprint, { ...context, now: () => now, requestId: payload.requestId }, helpers.Inventory);
     } else {
       const linked = round.countEvents.find(item => item.eventId === entry.event_id);
       if (linked) { linked.quantityMilli = patch.quantity * 1000; linked.physicalQtyUnits = patch.quantity; }
