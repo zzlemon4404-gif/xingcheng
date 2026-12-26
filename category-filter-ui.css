@@ -36,3 +36,20 @@ body.tidy-workflow .cat-row .category-header-filter.is-active,#desktop .category
 }
 .category-header-popover .category-tree-children[hidden]{display:none!important}
 .category-header-popover .category-tree-children .category-child{padding-left:29px}
+/* The icon uses a CSS silhouette so table-wide SVG styles cannot hide it. */
+body.tidy-workflow :is(#ledger,#inventory,#scanner) .cat-row .cat-label > button.category-header-filter,
+#desktop .category-filters .cat-label > button.category-header-filter {
+ display:inline-flex!important;align-items:center!important;justify-content:center!important;width:25px!important;min-width:25px!important;height:25px!important;min-height:25px!important;
+ padding:0!important;overflow:visible!important;background:#fff!important;color:#333!important;border:1px solid #ddd!important
+}
+body.tidy-workflow :is(#ledger,#inventory,#scanner) .cat-label button.category-header-filter.is-active,
+#desktop .category-filters .cat-label button.category-header-filter.is-active{background:#222!important;color:#fff!important}
+.category-header-filter .category-funnel-icon {
+ display:block!important;flex:0 0 13px!important;width:13px!important;height:13px!important;min-width:13px!important;min-height:13px!important;margin:0!important;
+ visibility:visible!important;opacity:1!important;background:#424242!important;
+ clip-path:polygon(0 0,100% 0,62% 49%,62% 100%,38% 81%,38% 49%);
+}
+.category-header-filter.is-active .category-funnel-icon{background:#fff!important}
+.category-header-popover .category-root-name{cursor:pointer;flex:1}
+.category-header-popover .category-root-name:focus-visible{outline:2px solid #5577a3;outline-offset:2px}
+.category-header-popover .category-tree-toggle{display:inline-flex!important;justify-content:center!important;align-items:center!important;visibility:visible!important;opacity:1!important}

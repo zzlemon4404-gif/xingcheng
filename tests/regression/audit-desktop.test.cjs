@@ -56,15 +56,25 @@ test('桌面正常入口，每条均用合成数据', {timeout:90000},async t=>{
     };
     const exerciseHeaderCategory=async(ctx,table,topAll,ids,expected)=>{
       const button=ctx.locator(topAll).locator('xpath=..').locator('.category-header-filter');
+      assert.equal(await button.locator('.category-funnel-icon').evaluate(el=>{const s=getComputedStyle(el),r=el.getBoundingClientRect();return r.width>=12&&r.height>=12&&s.visibility==='visible'&&s.opacity==='1'&&s.clipPath.startsWith('polygon')&&s.backgroundColor!=='rgba(0, 0, 0, 0)'}),true);
       await button.click();
       const picker=ctx.locator('.category-header-popover');
       await picker.waitFor();
       for(const id of ids){
         const box=picker.locator('[data-category-choice="'+id+'"]');
         if(!await box.isVisible()){
-          const toggle=box.locator('xpath=ancestor::div[contains(@class,"category-option-group")]').locator('.category-tree-toggle');
+          const group=box.locator('xpath=ancestor::div[contains(@class,"category-option-group")]');
+          const toggle=group.locator('.category-tree-toggle');
+          const name=group.locator('.category-root-name');
+          const rootCheck=group.locator('.category-root-line input[type=checkbox]');
+          const checkedBefore=await rootCheck.isChecked();
           assert.equal(await toggle.getAttribute('aria-expanded'),'false');
-          await toggle.click();
+          await name.click();
+          assert.equal(await box.isVisible(),true);
+          assert.equal(await rootCheck.isChecked(),checkedBefore);
+          await name.click();
+          assert.equal(await box.isVisible(),false);
+          await name.click();
           assert.equal(await box.isVisible(),true);
         }
         await box.check();

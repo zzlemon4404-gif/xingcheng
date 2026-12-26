@@ -60,12 +60,26 @@
         const arrow=el('button','category-tree-toggle',kids.length?(isOpen?'▾':'▸'):'');
         arrow.type='button'; arrow.setAttribute('aria-label',(isOpen?'收起':'展开')+root.name);
         arrow.setAttribute('aria-expanded',String(isOpen)); arrow.disabled=!kids.length||Boolean(q);
-        arrow.addEventListener('click',()=>{if(isOpen)expanded.delete(root.categoryId);else expanded.add(root.categoryId);draw();});
+        const toggleRoot=()=>{if(!kids.length||q)return;if(isOpen)expanded.delete(root.categoryId);else expanded.add(root.categoryId);draw();};
+        arrow.addEventListener('click',toggleRoot);
         rootLine.append(arrow);
-        rootLine.append(row(root.name,root.categoryId,0,all,!all&&partial,on=>{
+        const rootLabel=row(root.name,root.categoryId,0,all,!all&&partial,on=>{
           kids.forEach(k=>picked.delete(k.categoryId));
           if(on)picked.add(root.categoryId);else picked.delete(root.categoryId);
-        }));
+        });
+        if(kids.length){
+          const name=rootLabel.querySelector('span');
+          name.classList.add('category-root-name');
+          name.setAttribute('role','button');name.setAttribute('tabindex','0');name.setAttribute('aria-expanded',String(isOpen));
+          rootLabel.addEventListener('click',event=>{
+            if(event.target.closest('input[type=checkbox]'))return;
+            event.preventDefault();toggleRoot();
+          });
+          name.addEventListener('keydown',event=>{
+            if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();toggleRoot();}
+          });
+        }
+        rootLine.append(rootLabel);
         group.append(rootLine);
         const nested=el('div','category-tree-children');
         nested.hidden=!isOpen;
@@ -97,7 +111,7 @@
     const button=el('button','category-header-filter'+(selected.length?' is-active':''));
     button.type='button'; button.title='品类筛选（可多选）'; button.setAttribute('aria-label','打开品类筛选');
     button.setAttribute('aria-expanded','false');
-    button.innerHTML='<svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M2 3h12L9.5 8v4l-3 1V8L2 3Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+    const icon=el('span','category-funnel-icon'); icon.setAttribute('aria-hidden','true'); button.append(icon);
     button.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();if(active?.anchor===button)active.close();else choose(button,tree,selected,apply);});
     const label=topBar.querySelector('.cat-label'); (label||topBar).append(button);
     if(selected.length>1&&topBar){
