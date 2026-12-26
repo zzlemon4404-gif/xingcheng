@@ -3099,3 +3099,19 @@ function barcodeFigure(code){
     if (isScan() && (!document.activeElement || document.activeElement === document.body)) grab();
   }, 700);
 })();
+
+/* ==== 04：把「状态」下拉从 details 外壳搬到搜索行，避免浮层错位 ==== */
+(function () {
+  function relocate() {
+    const sel = document.getElementById('ledger-stock-filter');
+    const bar = document.querySelector('#ledger .filter-bar');
+    if (!sel || !bar || bar.contains(sel)) return;
+    const wrap = document.createElement('label');
+    wrap.className = 'scan-status-inline';
+    wrap.appendChild(document.createTextNode('状态'));
+    sel.parentNode && sel.parentNode.removeChild(sel);
+    wrap.appendChild(sel);
+    bar.appendChild(wrap);
+  }
+  setInterval(relocate, 600);
+})();
