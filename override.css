@@ -122,3 +122,7 @@ details.workflow-more:not(#ledger-status-more)>.workflow-more-panel{left:auto!im
 details.workflow-more:not(#ledger-status-more)>.workflow-more-panel{width:fit-content!important;min-width:320px!important;max-width:min(92vw,620px)!important}
 details.workflow-more:not(#ledger-status-more)>.workflow-more-panel select,
 details.workflow-more:not(#ledger-status-more)>.workflow-more-panel input{max-width:100%!important;box-sizing:border-box!important}
+
+/* 用同权重（带 body.tidy-workflow）压过上一条：面板固定 340 宽，内容不再溢出 */
+body.tidy-workflow details.workflow-more:not(#ledger-status-more)>.workflow-more-panel,
+body.tidy-workflow #scanner details.workflow-more>.workflow-more-panel{width:340px!important;min-width:340px!important;max-width:min(92vw,620px)!important;overflow:visible!important}
