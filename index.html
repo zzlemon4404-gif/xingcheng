@@ -37,7 +37,7 @@
   if (!window.shishu) document.write('<script src="links.js?v=9" defer><\/script>');
 </script>
 
-<link rel="stylesheet" href="app.css?v=bw7"><link rel="stylesheet" href="layout.css?v=bw7"><link rel="stylesheet" href="desktop-ui.css?v=8"><link rel="stylesheet" href="unify.css?v=28"><link rel="stylesheet" href="bw-compact.css?v=53"></head>
+<link rel="stylesheet" href="app.css?v=bw7"><link rel="stylesheet" href="layout.css?v=bw7"><link rel="stylesheet" href="desktop-ui.css?v=8"><link rel="stylesheet" href="unify.css?v=28"><link rel="stylesheet" href="bw-compact.css?v=53"><link rel="stylesheet" href="workflow-ui.css?v=1"></head>
 <body>
 <header class="bar">
   <nav class="nav" aria-label="页面">
@@ -70,7 +70,7 @@
       <footer id="status" class="status" aria-label="盘点进度"></footer>
       <details class="more-settings"><summary aria-label="更多设置">⋯ 更多 / 设置</summary><div class="more-settings-panel"><label class="file-label">导入京东 SaaS 账簿（.xlsx）<input type="file" data-import-file accept=".xlsx"></label><button type="button" data-export>导出 Excel (.xlsx)</button><button type="button" data-action="ledger-last" id="last-review">上次盘点</button><button type="button" data-action="backup">备份全部数据 (.json)</button><label class="file-label">恢复备份<input type="file" data-restore-file accept=".json,application/json"></label></div></details>
     </section>
-    <section id="scan" class="sheet scan-page" aria-labelledby="scan-title" hidden>
+    <section id="scan" class="sheet scan-page" aria-labelledby="scan-page-title" hidden>
       <div id="scan-title" tabindex="-1" hidden></div>
       <section id="scanner" class="dock scanner scan-protagonist" aria-label="扫码录入"></section>
     </section>

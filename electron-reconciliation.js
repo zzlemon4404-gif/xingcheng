@@ -66,6 +66,7 @@ window.CANONICAL_UI_MODE = true;
   }
 
   function initDom() {
+    document.body.classList.add('tidy-workflow');
     if (!document.querySelector('link[href^="reconcile-05.css"]')) {
       const link = document.createElement('link');
       link.rel = 'stylesheet';
@@ -95,9 +96,16 @@ window.CANONICAL_UI_MODE = true;
     if (tabRow && !$('#r05-view-bar')) {
       const viewBar = document.createElement('div');
       viewBar.id = 'r05-view-bar';
-      viewBar.innerHTML = `<div id="r05-view-tabs"><button type="button" data-tab="detail" class="active">明细</button><button type="button" data-tab="summary">汇总</button></div>
-        <div id="r05-scope-switch"><button type="button" data-scope-view="abnormal" class="active">只看异常</button><button type="button" data-scope-view="all">全部异常</button></div>`;
-      tabRow.parentNode.insertBefore(viewBar, tabRow);
+      viewBar.innerHTML = `<div class="workflow-heading"><div><h1>差异对账</h1><p id="r05-stage-label"></p></div>
+        <div id="r05-view-tabs" aria-label="差异视图"><button type="button" data-tab="detail" class="active">商品明细</button><button type="button" data-tab="summary">商品汇总</button></div></div>`;
+      filterBar.before(viewBar);
+      const extraFilters = document.createElement('details');
+      extraFilters.className = 'workflow-more';
+      extraFilters.id = 'r05-extra-filters';
+      extraFilters.innerHTML = `<summary>更多筛选</summary><div class="workflow-more-panel">
+        <div id="r05-scope-switch"><button type="button" data-scope-view="abnormal" class="active">默认异常</button><button type="button" data-scope-view="all">包含未扫</button></div></div>`;
+      extraFilters.querySelector('.workflow-more-panel').append(tabRow);
+      filterBar.append(extraFilters);
     }
 
     const wrap = $('.wrap');
@@ -106,11 +114,13 @@ window.CANONICAL_UI_MODE = true;
       const toolbar = document.createElement('div');
       toolbar.id = 'r05-toolbar';
       toolbar.innerHTML = `<div class="r05-actions">
-          <button type="button" id="r05-batch-review">核对全部（当前显示）</button>
-          <button type="button" id="r05-review-all">全部核对（本轮全部）</button>
-          <button type="button" id="r05-batch-revoke">撤销核对（当前显示）</button>
-          <button type="button" id="r05-edit-selected">修改商品 / 账面 / 价格 / 实盘</button>
-        </div><span id="r05-stage-label"></span>`;
+          <details id="r05-more-actions" class="workflow-more"><summary>核对操作</summary><div class="workflow-more-panel">
+            <button type="button" id="r05-review-all">核对本轮</button>
+            <button type="button" id="r05-batch-review">核对当前显示</button>
+            <button type="button" id="r05-batch-revoke">撤销当前核对</button>
+            <button type="button" id="r05-edit-selected">修改所选商品</button>
+          </div></details>
+        </div>`;
       wrap.parentNode.insertBefore(toolbar, wrap);
       const fb = document.createElement('p');
       fb.id = 'feedback';
@@ -135,6 +145,13 @@ window.CANONICAL_UI_MODE = true;
       const note = document.createElement('span');
       note.id = 'r05-footer-note';
       endBtn.parentNode.insertBefore(note, endBtn);
+      const records = document.createElement('button');
+      records.type = 'button';
+      records.className = 'primary';
+      records.id = 'r05-open-records';
+      records.textContent = '去盘点记录导出';
+      records.hidden = true;
+      endBtn.after(records);
     }
     for (const selector of ['#syncStock', '#nextRound', '#archiveExit', '#blankNew', '[data-export]', '#scope', '#export-workbook', '#events']) {
       for (const el of $$(selector)) { el.hidden = true; if (selector === '#export-workbook') el.remove(); }
@@ -325,7 +342,7 @@ window.CANONICAL_UI_MODE = true;
         <td class="r05-num">${costText}</td>
         <td class="r05-num">${cellMoney(row.differenceQtyMilli, row.costDifferenceCents)}</td>
         <td><span class="flag">${esc(statusLabel(row.status))}</span></td>
-        <td class="r05-hint">${esc(row.processingHint || '')}</td>
+        <td class="r05-hint" title="${esc(row.processingHint || '')}"><span>${esc(row.processingHint || '')}</span></td>
         <td>${markCell}</td>
         <td>${noteCell}</td>
         <td>${reviewCellHtml(row, readOnly)}</td>
@@ -462,7 +479,8 @@ window.CANONICAL_UI_MODE = true;
     $('#r05-batch-review').hidden = tab !== 'detail' || Boolean(model.gateStatus?.isReadOnly);
     $('#r05-batch-revoke').hidden = tab !== 'detail' || Boolean(model.gateStatus?.isReadOnly);
     $('#r05-edit-selected').hidden = isSummary || Boolean(model.gateStatus?.isReadOnly);
-    $('#r05-review-all').hidden = isSummary;
+    $('#r05-review-all').hidden = isSummary || Boolean(model.gateStatus?.isReadOnly);
+    $('#r05-toolbar').hidden = isSummary || Boolean(model.gateStatus?.isReadOnly);
 
     // 状态、核对、标注筛选条
     const statusCounts = Object.fromEntries(STATUSES.map(st => [st, products.filter(r => r.status === st).length]));
@@ -501,10 +519,10 @@ window.CANONICAL_UI_MODE = true;
     // 阶段标签、上游状态与底部进度
     const gate = model.gateStatus || {};
     const state = round?.state;
-    $('#r05-stage-label').textContent = !round ? '当前无盘点轮次'
-      : state === 'open' ? '当前阶段：扫码中（实时预览差异，可预核对；扫完后正式核对）'
-        : state === 'paused' ? '当前阶段：已扫完（扫码已锁定，可正式核对与修改实盘）'
-          : state === 'completed' ? '当前阶段：已结束（本轮已冻结，只读查看）' : `当前阶段：${roundStageText(state)}`;
+    $('#r05-stage-label').textContent = round ? `${round.name || round.roundName || '本轮盘点'} · ${roundStageText(state)}` : '当前没有盘点轮次';
+    const activeFilters = Number(statusFilter !== 'all') + Number(reviewFilter !== 'all') + Number(markFilter !== 'all') + Number(!onlyAbnormal);
+    const filterLabel = $('#r05-extra-filters summary');
+    if (filterLabel) filterLabel.textContent = activeFilters ? `更多筛选（${activeFilters}）` : '更多筛选';
     const progress = model.reviewProgress || { requiredReviewedCount: 0, requiredCount: 0, percent: 0 };
     $('#r05-progress-text').textContent = `${progress.requiredReviewedCount} / ${progress.requiredCount} 项`;
     $('#r05-progress-bar').style.width = `${progress.percent || 0}%`;
@@ -521,8 +539,9 @@ window.CANONICAL_UI_MODE = true;
 
       endBtn.hidden = state !== 'paused'; // 先点「扫完了」，才显示「结束盘点」
       endBtn.textContent = '结束盘点';
-      footerNote.textContent = state === 'completed' ? '本轮已归档冻结；前往「盘点记录」查看历史。' : '';
+      footerNote.textContent = state === 'completed' ? '本轮已归档' : '';
       footerNote.hidden = state !== 'completed';
+      $('#r05-open-records').hidden = state !== 'completed';
     }
     const captionText = round
       ? `${model.round.roundName || model.round.name || ''} · ${roundStageText(state)} · 显示 ${rows.length} / ${products.length} 款`
@@ -873,6 +892,7 @@ window.CANONICAL_UI_MODE = true;
       if (code) { navigator.clipboard?.writeText(code).catch(() => {}); feedback('条码号已复制。'); }
       return;
     }
+    if (button.id === 'r05-open-records') { navigate('records'); return; }
     if (button.dataset.tab) { tab = button.dataset.tab; render(); return; }
     if (button.dataset.scopeView) { onlyAbnormal = button.dataset.scopeView === 'abnormal'; render(); return; }
     if (button.dataset.status) { statusFilter = button.dataset.status; render(); return; }

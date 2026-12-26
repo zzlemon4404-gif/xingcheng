@@ -5,7 +5,6 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const os=require('node:os');
 const path=require('node:path');
-const {randomUUID}=require('node:crypto');
 const load=require('node:module').createRequire(path.resolve('package.json'));
 const { _electron }=load('playwright');
 const Excel=load('exceljs');
@@ -28,16 +27,17 @@ test('桌面正常入口，每条均用合成数据', {timeout:90000},async t=>{
     for(const code of ['6900000000017','ABC123','123','00400']) {
       sheet.addRow(['标品',code,'测试'+code,code==='00400'?12:5,100,60,'按件',code==='00400'?'球类':'配件']);
     }
-    const bytes=Array.from(await w.xlsx.writeBuffer());
-    const result=await page.evaluate(async({bytes,requestId})=>{
-      const api=window.shishu;
-      const p=await api.previewLedger({fileName:'jd.xlsx',fileData:new Uint8Array(bytes)});
-      if(!p.ok)return p;
-      const state=await api.readModel({view:'scan'});
-      return api.commitLedger({previewToken:p.data.previewToken,roundName:'回归',expectedRevision:state.revision,requestId});
-    },{bytes,requestId:randomUUID()});
-    assert.ok(result.ok,JSON.stringify(result.error));
-    await page.reload();
+    const ledgerFile=path.join(dir,'回归账面.xlsx');
+    await w.xlsx.writeFile(ledgerFile);
+    await t.test('无活动轮次时从账面导入开始，确认后进入扫码',async()=>{
+      await page.locator('#ledger [data-action=choose-ledger-file]').waitFor();
+      assert.equal(await page.locator('header nav [aria-current=page]').getAttribute('data-action'),'ledger');
+      assert.equal(await page.locator('#ledger .ledger-table').count(),0);
+      await page.locator('#ledger-file').setInputFiles(ledgerFile);
+      await page.locator('[data-action=commit-ledger]').click();
+      await page.locator('#barcode').waitFor();
+      assert.equal(await page.locator('header nav [aria-current=page]').getAttribute('data-action'),'scan');
+    });
     const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
     const nav=async name=>{
       await page.click('header nav [data-action="'+name+'"]');
@@ -53,7 +53,13 @@ test('桌面正常入口，每条均用合成数据', {timeout:90000},async t=>{
       await page.press('#barcode','Enter');
       await wait(500);
     };
-    await nav('scan');
+    await t.test('扫码相关的次要操作折叠后仍可打开',async()=>{
+      assert.equal(await page.locator('#scan [data-action=holds]').isVisible(),false);
+      const more=page.locator('#scan-other-actions > summary');
+      await more.click();
+      assert.equal(await page.locator('#scan [data-action=holds]').isVisible(),true);
+      await more.click();
+    });
     await t.test('03 非法数量不可计入',async()=>{
       const before=await read();
       for(const invalid of [0,2.9,-3,100000]){
@@ -120,6 +126,7 @@ test('桌面正常入口，每条均用合成数据', {timeout:90000},async t=>{
       await frame.locator('[data-tab=summary]').click();
       await frame.locator('[data-summary-missing]').waitFor();
       assert.match(await frame.locator('.r05-sum-alert').innerText(),/账面 12 件/);
+      assert.equal(await frame.locator('#r05-extra-filters').isVisible(),false);
       const missing=await page.evaluate(async()=> (await window.shishu.readModel({view:'reconcile'})).data.products.find(row=>row.barcode==='00400'));
       assert.ok(missing.categoryLevel1Id && missing.categoryLevel2Id);
       await frame.locator('[data-l1="'+missing.categoryLevel1Id+'"]').click();
@@ -130,25 +137,14 @@ test('桌面正常入口，每条均用合成数据', {timeout:90000},async t=>{
       assert.match(await frame.locator('#body').innerText(),/00400/);
     });
     await t.test('12 盘点记录详情的导出按钮可点击并生成 Excel',async()=>{
-      await page.evaluate(async()=>{
-        const api=window.shishu;
-        let state=await api.readModel({view:'reconcile'});
-        const roundId=state.data.round.roundId;
-        async function write(command,args) {
-          const response=await api[command]({roundId,requestId:crypto.randomUUID(),expectedRevision:state.revision,...args});
-          if(!response.ok)throw Error(response.error.message);
-          state=await api.readModel({view:'reconcile'});
-        }
-        await write('pauseRound',{});
-        const scopes=state.data.availableScopes.map(scope=>scope.scopeId);
-        const items=state.data.products.filter(row=>row.requiresReview&&!row.isReviewed)
-          .map(row=>({productId:row.productId,reviewFingerprint:row.reconcileFingerprint}));
-        if(items.length)await write('reviewItem',{source:'reconcile',mode:'review',status:'approved',items,confirmMissingZero:true});
-        await write('finishRound',{source:'reconcile',confirmed:true,confirmedScopeIds:scopes});
-      });
-      await nav('records');
+      await nav('scan');
+      await page.locator('#scan [data-action=scan-toggle-stage]').click();
+      const frame=page.frameLocator('#reconcile-frame');
+      await frame.locator('footer .end').click();
+      await frame.locator('#r05-review-all-finish').click();
+      await frame.locator('#r05-open-records').click();
       await page.locator('[data-action="open-archive"]').first().click();
-      await page.locator('[data-action="records-tab"][data-tab="summary"]').click();
+      await page.locator('[data-action="records-tab"][data-tab="summary"][aria-selected="true"]').waitFor();
       const exportButton=page.locator('.records-toolbar [data-action="records-export"]');
       await exportButton.click();
       await page.locator('#feedback:not([hidden])').filter({hasText:'已导出'}).waitFor();
