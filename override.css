@@ -208,3 +208,16 @@ body.tidy-workflow #ledger .ledger-tabs .ledger-view-tabs{display:flex!important
 #scanner .scan-table th:nth-child(13){width:132px!important}
 #scanner .scan-table td:nth-child(1) .table-barcode{max-width:146px!important;width:146px!important;margin:0 auto!important}
 #scanner .scan-table td:nth-child(1) .table-barcode svg{max-width:144px!important;width:144px!important;height:30px!important}
+
+/* 修正：03 实际是 15 列（序号/条码/款号/品名/品类/账面/本次/同码累计/当前差异/零售价/进货价/状态/备注/时间/操作） */
+#scanner .scan-table th:nth-child(1){width:46px!important;min-width:46px!important}
+#scanner .scan-table th:nth-child(2){width:152px!important;min-width:152px!important}
+#scanner .scan-table th:nth-child(3){width:96px!important}
+#scanner .scan-table th:nth-child(4){width:auto!important;min-width:170px!important}
+#scanner .scan-table th:nth-child(5){width:104px!important}
+#scanner .scan-table th:nth-child(6),#scanner .scan-table th:nth-child(7),#scanner .scan-table th:nth-child(8),#scanner .scan-table th:nth-child(9),#scanner .scan-table th:nth-child(10),#scanner .scan-table th:nth-child(11){width:78px!important}
+#scanner .scan-table th:nth-child(12){width:88px!important}
+#scanner .scan-table th:nth-child(13){width:auto!important;min-width:130px!important}
+#scanner .scan-table th:nth-child(14){width:108px!important}
+#scanner .scan-table th:nth-child(15){width:128px!important}
+#scanner .scan-table td:nth-child(2) .table-barcode,#scanner .scan-table td:nth-child(2) .table-barcode svg{width:146px!important;max-width:146px!important}
