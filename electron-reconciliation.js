@@ -367,11 +367,11 @@ const code128Patterns={"0":"BaBbBb","1":"BbBaBb","2":"BbBbBa","3":"AbAbBc","4":"
       </tr>`;
     }).join('') || '<tr><td colspan="17" style="text-align:center;height:100px;color:#666">没有符合当前筛选条件的商品。</td></tr>';
     // 表头与每一行使用同一顺序，移除两个显示列；底层记录继续保留。
-    const displayOrder = [0, 3, 2, 1, 4, 8, 10, 5, 6, 7, 9, 11, 12, 15, 16];
+    const displayOrder = [0, 3, 2, 1, 4, 8, 10, 5, 6, 7, 9, 11, 12, 16, 15];
     const header = $('#head');
     const heads = Array.from(header.children);
     const cols = Array.from($('#cols').children);
-    const widths = [4, 15, 7, 12, 7, 7, 7, 7, 7, 6, 7, 7, 7, 10, 9];
+    const widths = [4, 15, 7, 12, 7, 7, 7, 7, 7, 6, 7, 7, 7, 9, 10];
     header.replaceChildren(...displayOrder.map(i => heads[i]));
     $('#cols').replaceChildren(...displayOrder.map(i => cols[i]));
     Array.from($('#cols').children).forEach((col, i) => col.style.setProperty('width', widths[i] + '%', 'important'));
@@ -380,7 +380,7 @@ const code128Patterns={"0":"BaBbBb","1":"BbBaBb","2":"BbBbBa","3":"AbAbBc","4":"
       if (cells.length !== COLUMNS.length) { if (cells[0]) cells[0].colSpan = displayOrder.length; continue; }
       tr.replaceChildren(...displayOrder.map(i => cells[i]));
     }
-    header.lastElementChild.textContent = '已更正';
+    header.children[13].textContent = '已更正';
     const financeIndices = [6, 10, 11]; // 进货价、差异金额、差异成本
     for (const i of financeIndices) {
       for (const row of [header, ...$('#body').rows]) {
