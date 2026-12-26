@@ -88,3 +88,9 @@ details.workflow-more:not(#ledger-status-more)>summary{display:flex!important;al
 body.tidy-workflow #ledger > .ledger-tabs{display:flex!important;flex-wrap:nowrap!important;gap:6px!important;position:absolute!important;right:8px!important;top:0!important;width:max-content!important;background:transparent!important}
 body.tidy-workflow #ledger > .ledger-tabs button{background:#fff!important;color:#111!important;border:1px solid #e4e4e4!important;border-radius:6px!important;height:30px!important;min-height:30px!important;padding:0 12px!important;font-size:12.5px!important;white-space:nowrap!important}
 body.tidy-workflow #ledger > .ledger-tabs button[aria-pressed="true"]{background:#111!important;color:#fff!important;border-color:#111!important}
+
+/* 03 扫码表单回到单行（撤销之前的 flex-wrap / inline-flex 造成的换行错位） */
+#scan-form{display:flex!important;align-items:center!important;flex-wrap:nowrap!important;gap:10px!important;width:100%!important;max-width:none!important}
+#scan-form label{display:grid!important;place-items:center!important;white-space:nowrap!important;font-size:13px!important;font-weight:600!important;min-width:auto!important;width:auto!important;height:auto!important}
+#scan-form input{min-width:0!important}
+#scan-form input#barcode{flex:1 1 auto!important}
