@@ -17,3 +17,6 @@ body.tidy-workflow #records .cat-row .cat-btn[aria-pressed="true"]{background:#1
 #barcode-zoom .zoom-card{width:min(94vw,1500px)!important;max-width:none!important;max-height:92vh!important;padding:28px 36px!important;border-radius:14px!important;box-sizing:border-box!important}
 #barcode-zoom .zoom-card svg,#barcode-zoom .zoom-card .scan-barcode-svg{display:block!important;width:100%!important;max-width:none!important;height:min(56vh,460px)!important;min-height:200px!important;margin:0!important}
 #barcode-zoom .zoom-code{font-size:20px!important;letter-spacing:.08em!important;margin:14px 0 0!important;text-align:center!important;font-weight:400!important;color:#444!important}
+
+/* 放大弹层里的数字：放到条码下面一层，小一号、灰色，不抢条码 */
+#barcode-zoom .zoom-code{font-size:15px!important;letter-spacing:.04em!important;color:#777!important;margin:10px 0 0!important;font-weight:400!important;text-align:center!important}
