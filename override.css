@@ -11,3 +11,9 @@ body.tidy-workflow #ledger .cat-row .cat-btn[aria-pressed="true"],
 body.tidy-workflow #inventory .cat-row .cat-btn[aria-pressed="true"],
 body.tidy-workflow #scanner .cat-row .cat-btn[aria-pressed="true"],
 body.tidy-workflow #records .cat-row .cat-btn[aria-pressed="true"]{background:#111!important;color:#fff!important;border-color:#111!important}
+
+/* 条码放大弹层：改成「超大」，条码占满、数字相对变小 */
+#barcode-zoom{z-index:9999!important}
+#barcode-zoom .zoom-card{width:min(94vw,1500px)!important;max-width:none!important;max-height:92vh!important;padding:28px 36px!important;border-radius:14px!important;box-sizing:border-box!important}
+#barcode-zoom .zoom-card svg,#barcode-zoom .zoom-card .scan-barcode-svg{display:block!important;width:100%!important;max-width:none!important;height:min(56vh,460px)!important;min-height:200px!important;margin:0!important}
+#barcode-zoom .zoom-code{font-size:20px!important;letter-spacing:.08em!important;margin:14px 0 0!important;text-align:center!important;font-weight:400!important;color:#444!important}
