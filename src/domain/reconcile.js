@@ -72,10 +72,10 @@ function categoryMaps(database) {
   };
   return { list, byId, pathOf, pairOf, tree: list.map(item => ({ ...item, path: pathOf(item.categoryId), level: item.parentId ? 2 : 1 })) };
 }
-function loadFlowQuantities(database) {
+function loadFlowQuantities(database, roundId) {
   if (!hasTable(database, 'scan_flow')) return { present: false, byProduct: new Map() };
   const byProduct = new Map();
-  for (const row of database.prepare('SELECT product_id, quantity FROM scan_flow WHERE deleted_at IS NULL').all()) {
+  for (const row of database.prepare('SELECT product_id, quantity FROM scan_flow WHERE round_id = ? AND deleted_at IS NULL').all(roundId)) {
     if (row.product_id) byProduct.set(row.product_id, (byProduct.get(row.product_id) || 0) + row.quantity);
   }
   return { present: true, byProduct };
@@ -162,7 +162,7 @@ function buildRow(pid, seq, context) {
     knownCells.some(cell => cell.physicalQtyUnits === 0 && cell.verifiedComplete) ||
     Boolean(reconcileItem.physicalConfirmed);
 
-  const isStranger = !hasLedger || meta.newEntry === true;
+  const isStranger = !hasLedger;
   const unknownQty = (round.unknownScanEvents || [])
     .filter(event => event.productId === pid && !event.reversedByEventId)
     .reduce((sum, event) => sum + (event.physicalQtyUnits || 0), 0);
@@ -219,7 +219,9 @@ function buildRow(pid, seq, context) {
   const note = reconcileItem.note != null ? String(reconcileItem.note) : '';
   const strangerKind = !isStranger ? null : (meta.newEntry === true ? 'new-entry'
     : (identityStatus === 'verified' || (dbRow.product_kind && dbRow.product_kind !== 'unknown')) ? 'no-ledger-known' : 'unknown-barcode');
-  const flowMismatch = flow.present && cellSum !== null && flowQty !== null && flowQty !== cellSum;
+  const saleAdjustment = (round.businessEvents || []).reduce((sum, event) =>
+    sum + (event.productId === pid && event.isInCountProjection ? event.physicalDeltaUnits || 0 : 0), 0);
+  const flowMismatch = flow.present && cellSum !== null && flowQty !== null && flowQty + saleAdjustment !== cellSum;
   const missingRetailPrice = retailDecimal == null;
   const missingCostPrice = costDecimal == null;
   const requiresReview = ['漏扫', '盘盈', '盘亏', '陌生'].includes(status) ||
@@ -363,7 +365,7 @@ function allReconcileRows(database, round) {
     .map(row => [row.product_id, parseJson(row.metadata_json, {})]));
   const dbById = new Map(database.prepare('SELECT * FROM product').all().map(row => [row.product_id, row]));
   const catInfo = categoryMaps(database);
-  const flow = loadFlowQuantities(database);
+  const flow = loadFlowQuantities(database, round.roundId);
   const ids = [...new Set([...(round.productIds || []), ...Object.keys(round.products || {}), ...Object.keys(round.ledgerItems || {})])]
     .filter(id => round.products[id] || round.ledgerItems[id]);
   const context = { round, roundState: round.state, metaById, dbById, catInfo, flow };
@@ -372,7 +374,7 @@ function allReconcileRows(database, round) {
 }
 function decorateReconcileModel(result, { database, round, permission = { unlocked: true, hasPassword: false } }) {
   const products = allReconcileRows(database, round);
-  const flow = loadFlowQuantities(database);
+  const flow = loadFlowQuantities(database, round.roundId);
 
   const legacyById = new Map((result.products || []).map(row => [row.productId, row]));
   result.products = products.map(row => ({ ...(legacyById.get(row.productId) || {}), ...row }));
@@ -396,6 +398,8 @@ function decorateReconcileModel(result, { database, round, permission = { unlock
   }
   const roundState = round.state;
   const blockingReasons = [];
+  const pendingHoldCount = openHoldCount(round);
+  if (pendingHoldCount) blockingReasons.push(`还有 ${pendingHoldCount} 笔挂单，请返回扫码页确认成交或取消。`);
   if (roundState === 'open') blockingReasons.push('当前仍是「扫码中」，请先点击「扫完了」进入「已扫完」阶段。');
   if (unverifiedMissingCount > 0) blockingReasons.push(`还有 ${unverifiedMissingCount} 项漏扫未核实（确认无货后才能记 0，有货请补扫或授权修正）。`);
   if (unreviewedNonMissing.length > 0) {
@@ -572,7 +576,7 @@ function reviewHandler(command, database, round, payload, context) {
     .map(row => [row.product_id, parseJson(row.metadata_json, {})]));
   const dbById = new Map(database.prepare('SELECT * FROM product').all().map(row => [row.product_id, row]));
   const catInfo = categoryMaps(database);
-  const flow = loadFlowQuantities(database);
+  const flow = loadFlowQuantities(database, round.roundId);
   const buildCtx = { round, roundState: round.state, metaById, dbById, catInfo, flow };
   round.reconcileItems = round.reconcileItems || {};
 
@@ -687,7 +691,7 @@ function adjustHandler(database, round, payload, context) {
     round, roundState: round.state,
     metaById: new Map([[pid, parseJson(database.prepare('SELECT metadata_json FROM product WHERE product_id=?').get(pid)?.metadata_json, {})]]),
     dbById: new Map(database.prepare('SELECT * FROM product WHERE product_id=?').all(pid).map(r => [r.product_id, r])),
-    catInfo: categoryMaps(database), flow: loadFlowQuantities(database)
+    catInfo: categoryMaps(database), flow: loadFlowQuantities(database, round.roundId)
   });
   const result = applyPhysicalTarget(round, pid, target, {
     scopeId: payload.scopeId,
@@ -729,6 +733,9 @@ function executeReconcileCommand(command, before, payload, context) {
 
 // finishRound 需要复用 Inventory.executeRoundCommand 的原子归档、库存同步和 commandReceipts，
 // 因此在门控预检通过后由其执行；若 expectedRevision/幂等冲突由 Inventory 返回失败。
+function openHoldCount(round) {
+  return (round.businessEvents || []).filter(event => event.movementType === 'hold' && event.resolutionState === 'open').length;
+}
 function preflightFinishGate(database, round) {
   const rows = allReconcileRows(database, round);
   const missing = rows.filter(r => r.status === '漏扫').length;
@@ -736,6 +743,8 @@ function preflightFinishGate(database, round) {
   if (round.state !== 'paused') {
     return { code: 'ROUND_LOCKED', message: round.state === 'open' ? '当前仍是「扫码中」，请先点击「扫完了」再结束盘点；数据未作修改。' : '当前轮次状态不允许结束盘点。' };
   }
+  const holds = openHoldCount(round);
+  if (holds) return { code: 'CONFLICT', message: `还有 ${holds} 笔挂单，返回扫码页确认成交或取消后再结束盘点。` };
   if (missing || unreviewed) {
     return { code: 'CONFLICT', message: `不能结束盘点：未核实漏扫 ${missing} 项，未核对或核对失效异常 ${unreviewed} 项。请先处理并核对；数据未作修改。` };
   }

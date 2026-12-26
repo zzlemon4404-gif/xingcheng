@@ -151,6 +151,9 @@ function archiveEventsFor(db, round, productSnapshots) {
     originalEventId: row.related_event_id, reversesEventId: row.reverses_event_id,
     physicalAt: row.physical_at, ledgerAt: row.ledger_at, recordedAt: row.recorded_at,
     isInCountProjection: Boolean(row.is_in_count_projection), locationId: row.location_id,
+    resolutionState: parseJson(row.evidence_json, {}).resolutionState,
+    resolvedAt: parseJson(row.evidence_json, {}).resolvedAt,
+    linkedSaleEventId: parseJson(row.evidence_json, {}).linkedSaleEventId,
     pendingReason: row.pending_reason, evidence: parseJson(row.evidence_json, {}), requestId: row.request_id
   }));
   const reviewEvents = db.prepare('SELECT * FROM review_event WHERE round_id=? ORDER BY created_at,review_id').all(roundId).map(row => ({

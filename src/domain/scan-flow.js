@@ -71,6 +71,14 @@ function syncCountEvent(database, round, event, context, helpers) {
   if (helpers.persistCountEvent) helpers.persistCountEvent(database, round, event, context);
 }
 
+function recordManualAppend(database, round, event, context) {
+  database.prepare(`INSERT INTO scan_flow(entry_id,round_id,seq,event_id,barcode_raw,product_id,quantity,note,occurred_at,source,created_at)
+    VALUES(?,?,?,?,?,?,?,?,?,'manual-count',?)`).run(context.createId(), round.roundId, nextSeq(database, round.roundId),
+    event.eventId, event.barcodeRaw || round.products[event.productId]?.barcode || '', event.productId,
+    event.afterPhysicalQtyUnits - (event.beforePhysicalQtyUnits ?? 0),
+    event.reason ? `手动追加 · ${event.reason}` : '手动追加', event.occurredAt || context.now(), context.now());
+}
+
 function buildScanFlow(database, round, helpers) {
   const rows = database.prepare('SELECT * FROM scan_flow WHERE round_id=? ORDER BY seq ASC').all(round.roundId);
   const productRows = new Map(database.prepare('SELECT * FROM product').all().map(row => [row.product_id, row]));
@@ -111,10 +119,15 @@ function buildScanFlow(database, round, helpers) {
   // D-001: 未确认陌生商品不计入已扫 SKU 与实盘件数（仅账面商品与已确认新补录计入）
   const countable = effective.filter(entry => entry.hasLedger || entry.status === '新补录');
   const scannedSkus = new Set(countable.filter(entry => entry.quantity > 0 && entry.hasLedger).map(entry => entry.productId)).size;
+  const physicalUnits = Object.values(round.coverageCells || {}).reduce((sum, cell) => {
+    const product = round.products[cell.productId];
+    return product?.productKind === 'physical' && product.identityStatus === 'verified'
+      ? sum + (cell.physicalQtyUnits || 0) : sum;
+  }, 0);
   const ledgerSkus = Object.keys(round.ledgerItems || {}).length;
   const summary = {
     scannedSkus, ledgerSkus, remainingSkus: Math.max(0, ledgerSkus - scannedSkus),
-    scanCount: effective.length, physicalUnits: countable.reduce((sum, entry) => sum + entry.quantity, 0),
+    scanCount: effective.filter(entry => entry.source !== 'manual-count').length, physicalUnits,
     deletedCount: entries.length - effective.length
   };
   void helpers;
@@ -241,6 +254,7 @@ function applyDeleteScanEntry(database, round, payload, context, helpers, restor
   activeRound(round);
   const entry = database.prepare('SELECT * FROM scan_flow WHERE entry_id=? AND round_id=?').get(payload.entryId, round.roundId);
   if (!entry) throw new CommandError('NOT_FOUND', '扫码流水不存在。', { field: 'entryId', retryable: false });
+  if (entry.source === 'manual-count') throw new CommandError('CONFLICT', '手动追加记录请在差异页修正实盘。', { retryable: false });
   if (restore && !entry.deleted_at) throw new CommandError('CONFLICT', '该行未被删除，无需恢复。', { retryable: false });
   if (!restore && entry.deleted_at) throw new CommandError('CONFLICT', '该行已删除。', { retryable: false });
   const now = context.now();
@@ -254,7 +268,8 @@ function applyDeleteScanEntry(database, round, payload, context, helpers, restor
   if (countable) {
     const cell = getCell(round, entry.product_id, null, true);
     const before = cell.physicalQtyUnits ?? 0;
-    const after = Math.max(0, before + delta);
+    const after = before + delta;
+    if (after < 0) throw new CommandError('CONFLICT', '删除后实盘将为负数，请在差异页核对并修正。', { retryable: false });
     cell.physicalQtyUnits = after;
     cell.coverageState = after > 0 || cell.verifiedComplete ? 'partial' : 'unseen';
     cell.lastCountAt = now;
@@ -281,15 +296,14 @@ function applyEditScanEntry(database, round, payload, context, helpers) {
   const entry = database.prepare('SELECT * FROM scan_flow WHERE entry_id=? AND round_id=?').get(payload.entryId, round.roundId);
   if (!entry) throw new CommandError('NOT_FOUND', '扫码流水不存在。', { field: 'entryId', retryable: false });
   if (entry.deleted_at) throw new CommandError('CONFLICT', '已删除行禁止直接编辑，请先恢复。', { retryable: false });
+  if (entry.source === 'manual-count') throw new CommandError('CONFLICT', '手动追加记录请在差异页修正实盘。', { retryable: false });
   const patch = payload.patch || {};
   const now = context.now();
-  let delegatedPersist = false;
   const productFields = ['productName', 'skuCode', 'categoryId', 'retailPriceCents', 'costPriceCents', 'bookQtyMilli', 'attribute'];
   if (productFields.some(field => Object.hasOwn(patch, field))) {
     if (helpers.permissionService) helpers.permissionService.assert('editScanEntry');
     if (round.ledgerItems[entry.product_id]) {
-      helpers.editLedger({ ...payload, productId: entry.product_id, patch, reason: payload.reason || '03扫码页授权修改' }, context);
-      delegatedPersist = true;
+      helpers.editLedger({ ...payload, productId: entry.product_id, patch, reason: payload.reason || '03扫码页授权修改' }, context, round);
     } else {
       const row = database.prepare('SELECT * FROM product WHERE product_id=?').get(entry.product_id);
       if (!row) throw new CommandError('NOT_FOUND', '商品档案不存在。', { field: 'entryId', retryable: false });
@@ -347,7 +361,8 @@ function applyEditScanEntry(database, round, payload, context, helpers) {
     if (delta !== 0 && countable) {
       const cell = getCell(round, entry.product_id, null, true);
       const before = cell.physicalQtyUnits ?? 0;
-      const after = Math.max(0, before + delta);
+      const after = before + delta;
+      if (after < 0) throw new CommandError('CONFLICT', '修改后实盘将为负数，请在差异页核对并修正。', { retryable: false });
       cell.physicalQtyUnits = after;
       cell.coverageState = after > 0 || cell.verifiedComplete ? 'partial' : 'unseen';
       cell.lastCountAt = now;
@@ -367,11 +382,11 @@ function applyEditScanEntry(database, round, payload, context, helpers) {
     if (unknown) unknown.physicalQtyUnits = patch.quantity;
   }
   if (patch.note !== undefined) database.prepare('UPDATE scan_flow SET note=? WHERE entry_id=?').run(patch.note || null, entry.entry_id);
-  return { entryId: entry.entry_id, updated: Object.keys(patch), delegatedPersist };
+  return { entryId: entry.entry_id, updated: Object.keys(patch) };
 }
 function kindOf(meta) { return meta.identityStatus === 'verified' ? 'verified' : 'unknown'; }
 
 module.exports = {
-  buildScanFlow, decorateScanModel, decorateReconcileModel,
+  buildScanFlow, recordManualAppend, decorateScanModel, decorateReconcileModel,
   applyScanEntry, applyEditScanEntry, applyDeleteScanEntry
 };

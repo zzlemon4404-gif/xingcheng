@@ -276,9 +276,6 @@ html.embedded-reconciliation #desktop .category-filters,
 #desktop #r05-summary-panel p { color: #161616 !important; }
 .r05-sum-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
 .r05-sum-head h2 { margin: 0; font-size: 16px; }
-.r05-sum-scope { display: flex; gap: 6px; align-items: center; font-size: 12.5px; }
-.r05-sum-scope button { padding: 5px 12px; border: 1px solid #d8d8d8; border-radius: 6px; background: #fff; }
-.r05-sum-scope button.active { background: #111; color: #fff; border-color: #111; }
 .r05-sum-table { width: 100%; border-collapse: collapse; margin-bottom: 12px; table-layout: fixed; }
 .r05-sum-table th, .r05-sum-table td { border: 1px solid #e2e2e2; padding: 8px 10px; font-size: 13px; height: auto; background: #fff; color: #161616 !important; }
 .r05-sum-table th { background: #111 !important; color: #fff !important; font-weight: 600; text-align: center; }
@@ -376,3 +373,19 @@ table td{height:42px!important;padding:5px 8px!important;font-size:13px!importan
 td.num, th.num{text-align:right!important;font-variant-numeric:tabular-nums}
 button{min-height:0!important;height:32px!important;font-size:13px!important;border-radius:6px!important}
 input[type=search],input[type=text],select{height:32px!important;font-size:13px!important;border-radius:6px!important}
+
+.r05-sum-context { color: #555; font-size: 12.5px; }
+.r05-sum-alert { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; padding: 8px 10px; margin-bottom: 10px; border: 1px solid #e1cfad; border-radius: 6px; background: #fff8e8; color: #774713; }
+.r05-sum-alert button { padding: 4px 9px; border: 1px solid #cbb38a; border-radius: 5px; background: #fff; color: #774713; }
+.r05-sum-table-wrap { overflow-x: auto; }
+.r05-sum-table-wrap .r05-sum-table { min-width: 740px; margin-bottom: 4px; }
+.r05-sum-table th:first-child { width: 19%; text-align: left; }
+.r05-sum-table th:nth-child(2) { width: 8%; }
+.r05-sum-category small { display: block; margin-top: 2px; font-size: 11px; line-height: 1.25; color: #666; overflow-wrap: anywhere; }
+.r05-sum-category small.r05-sum-unscanned { color: #885217; }
+.r05-sum-movement { display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: 4px; white-space: nowrap; }
+.r05-sum-movement small { font-size: 11px; color: #555; text-align: right; }
+#r05-summary-panel .r05-sum-loss { color: #a13029 !important; }
+#r05-summary-panel .r05-sum-gain { color: #12664e !important; }
+.r05-sum-track { grid-column: 1 / -1; display: block; height: 4px; margin-top: 4px; border-radius: 2px; background: #ededed; }
+.r05-sum-track i { display: block; height: 100%; border-radius: inherit; background: currentColor; }

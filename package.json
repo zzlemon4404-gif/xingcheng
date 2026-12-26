@@ -11,7 +11,9 @@
   "scripts": {
     "start": "electron .",
     "dev": "electron .",
-    "test": "node --test tests/domain/stock-contract.test.cjs",
+    "test": "node --test \"tests/contracts/*.test.cjs\" tests/domain/inventory-v2.test.cjs tests/domain/scene-retention.test.cjs tests/regression/audit-business.test.cjs",
+    "test:desktop": "node --test tests/regression/audit-desktop.test.cjs",
+    "test:legacy": "node --test tests/domain/stock-contract.test.cjs",
     "test:vitest": "vitest run",
     "rebuild:native": "electron-rebuild -f -w better-sqlite3",
     "dist:win": "electron-builder --win nsis",

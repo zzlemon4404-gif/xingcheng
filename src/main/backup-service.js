@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const BetterSqlite3 = require('better-sqlite3');
-const { AFFECTED_VIEWS_BY_COMMAND } = require('../contracts/index.ts');
+const { AFFECTED_VIEWS_BY_COMMAND, MAX_BACKUP_BYTES } = require('../contracts/index.ts');
 const { openDatabase, getRevision, setRevision, APPLICATION_ID } = require('./database');
 const { CommandError } = require('./errors');
 
@@ -55,12 +55,20 @@ function createBackupService({ userDataPath, databaseManager }) {
   fs.mkdirSync(backupDirectory, { recursive: true });
   fs.mkdirSync(tempDirectory, { recursive: true });
 
+  async function writeRestorableBackup(destination) {
+    if (!fs.existsSync(destination)) await databaseManager.db.backup(destination);
+    if (fs.statSync(destination).size > MAX_BACKUP_BYTES) {
+      fs.rmSync(destination, { force: true });
+      throw new CommandError('STORAGE', '备份超出本版本可恢复的 128 MB 上限。未生成备份，当前数据库保持原样。', { retryable: false });
+    }
+    return verifyDatabase(destination);
+  }
+
   async function createBackup(payload, context) {
     const suffix = requestSuffix(payload.requestId);
     const fileName = `shishu-backup-${suffix}.sqlite`;
     const backupPath = path.join(backupDirectory, fileName);
-    if (!fs.existsSync(backupPath)) await databaseManager.db.backup(backupPath);
-    const info = verifyDatabase(backupPath);
+    const info = await writeRestorableBackup(backupPath);
     const digest = sha256File(backupPath);
     databaseManager.db.prepare(`INSERT OR IGNORE INTO backup_event(backup_id, request_id, file_name, file_sha256, revision, created_at)
       VALUES (?, ?, ?, ?, ?, ?)`)
@@ -71,7 +79,7 @@ function createBackupService({ userDataPath, databaseManager }) {
   async function restoreBackup(payload, context) {
     if (payload.confirmed !== true) throw new CommandError('VALIDATION', '恢复备份前需要确认。', { field: 'confirmed', retryable: false });
     const bytes = fileBytes(payload.fileData);
-    if (bytes.length === 0 || bytes.length > 50 * 1024 * 1024) throw new CommandError('VALIDATION', '备份文件大小超出允许范围。', { field: 'fileData', retryable: false });
+    if (bytes.length === 0 || bytes.length > MAX_BACKUP_BYTES) throw new CommandError('VALIDATION', '备份文件大小超出允许范围。', { field: 'fileData', retryable: false });
 
     const suffix = requestSuffix(payload.requestId);
     const sourceName = sanitizeFileName(payload.fileName);
@@ -88,8 +96,7 @@ function createBackupService({ userDataPath, databaseManager }) {
     let installed = false;
     try {
       const sourceInfo = verifyDatabase(sourcePath);
-      if (!fs.existsSync(rollbackPath)) await databaseManager.db.backup(rollbackPath);
-      verifyDatabase(rollbackPath);
+      await writeRestorableBackup(rollbackPath);
       fs.rmSync(stagingPath, { force: true });
       fs.copyFileSync(sourcePath, stagingPath);
 

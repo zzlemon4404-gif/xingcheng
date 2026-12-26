@@ -312,7 +312,7 @@ function createRecordsSixWorkbook(report, ExcelJS) {
   pushRow(headerRow); summarySheet.getRow(2).font = { bold: true };
   if (summary?.totals) {
     const totals = summary.totals;
-    pushRow(['合计', totals.skuCount, totals.bookUnits, totals.physicalUnits, '',
+    pushRow(['合计', totals.skuCount, totals.bookUnits, totals.physicalUnits, totals.differenceUnits ?? summary.totalRow?.differenceUnits ?? '',
       amountCell(totals.retailDifferenceCents, totals.retailPendingCount), amountCell(totals.costDifferenceCents, totals.costPendingCount)]);
     const gain = summary.gainLoss?.gain, loss = summary.gainLoss?.loss;
     if (gain) pushRow(['盘盈合计', gain.skuCount, gain.bookUnits, gain.physicalUnits, gain.differenceUnits ?? '',

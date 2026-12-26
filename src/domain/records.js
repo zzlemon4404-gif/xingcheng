@@ -14,9 +14,14 @@ function tableExists(db, name) {
   return Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name));
 }
 function pctSum(values) { return values.reduce((sum, value) => sum + (Number.isFinite(value) ? value : 0), 0); }
+const storeDay = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' });
+function businessDate(timestamp) {
+  const ms = Date.parse(timestamp);
+  return Number.isFinite(ms) ? storeDay.format(ms) : '';
+}
 function countScanActions(db, roundId) {
   if (tableExists(db, 'scan_flow')) {
-    const flow = db.prepare('SELECT COUNT(*) AS count FROM scan_flow WHERE round_id = ? AND deleted_at IS NULL').get(roundId);
+    const flow = db.prepare('SELECT COUNT(*) AS count FROM scan_flow WHERE round_id = ? AND deleted_at IS NULL AND source != ?').get(roundId, 'manual-count');
     if (flow && Number(flow.count) > 0) return Number(flow.count);
     const anyFlow = db.prepare('SELECT 1 AS hit FROM scan_flow WHERE round_id = ? LIMIT 1').get(roundId);
     if (anyFlow) return 0;
@@ -149,7 +154,7 @@ function buildRecordsList(db, { loadRound, filters = {} } = {}) {
     rounds.push({
       roundId: activeRow.roundId,
       name: activeRow.name,
-      date: (activeRow.startedAt || '').slice(0, 10),
+      date: businessDate(activeRow.startedAt),
       startedAt: activeRow.startedAt,
       finishedAt: null,
       frozenAt: null,
@@ -172,7 +177,7 @@ function buildRecordsList(db, { loadRound, filters = {} } = {}) {
     rounds.push({
       roundId: archive.roundId,
       name: archive.name,
-      date: (archive.startedAt || archive.frozenAt || archive.finishedAt || '').slice(0, 10),
+      date: businessDate(archive.startedAt || archive.frozenAt || archive.finishedAt),
       startedAt: archive.startedAt || null,
       finishedAt: archive.finishedAt || null,
       frozenAt: archive.frozenAt || null,

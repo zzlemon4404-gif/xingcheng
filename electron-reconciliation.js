@@ -4,7 +4,7 @@ window.CANONICAL_UI_MODE = true;
   const COLUMNS = ['序号', '条码', '款号', '品名', '品类', '账面数量', '实盘数量', '差异', '零售价', '差异金额', '进货价', '差异成本', '状态', '处理提示', '异常标注', '备注', '核对'];
   const COL_WIDTHS = [3, 8.5, 5, 9.5, 6.5, 5, 5, 4, 5, 5.5, 5, 5.5, 4.5, 9.3, 6.5, 9, 3.2];
   const NUMERIC_COLS = new Set([5, 6, 7, 8, 9, 10, 11]);
-  const SUMMARY_HEADERS = ['品类', 'SKU数', '账面件数', '实盘件数', '差异件数', '差异金额（零售）', '差异成本（进货）'];
+  const SUMMARY_HEADERS = ['品类', '已计款数', '可比账面数量', '实盘数量', '盘亏', '盘盈', '净差异', '差异金额', '差异成本'];
   const STATUSES = ['相符', '盘盈', '盘亏', '漏扫', '陌生', '未处理'];
   // 用户口径：盘点阶段叫「实盘未扫」，扫完第二遍才叫「漏扫」；这里仅改显示文案
   const statusLabel = value => (value === '漏扫' ? '实盘未扫' : value);
@@ -18,7 +18,7 @@ window.CANONICAL_UI_MODE = true;
   const api = !embedded ? window.shishu : null;
 
   let model = null, revision = 0, viewRoundId = null;
-  let tab = 'detail', summaryScope = 'filtered', summaryGroup = 'leaf';
+  let tab = 'detail';
   let detailPage = 1;
   const DETAIL_PAGE_SIZE = 50;
   let query = '', level1Id = '', level2Id = '', statusFilter = 'all', reviewFilter = 'all', markFilter = 'all', onlyAbnormal = true;
@@ -239,22 +239,15 @@ window.CANONICAL_UI_MODE = true;
 
   function rowL1Key(row) { return row.categoryLevel1Id || `name:${row.categoryLevel1 || '未分类'}`; }
   function rowL2Key(row) { return row.categoryLevel2Id || `name:${row.categoryLevel2 || ''}`; }
+  function matchesCategory(row) {
+    return (!level1Id || rowL1Key(row) === level1Id) && (!level2Id || rowL2Key(row) === level2Id);
+  }
   function visibleProducts() {
     // 最新扫/改的在上：按数据顺序倒序展示（与 03 扫码流水一致）
     const products = [...(model?.products || [])].reverse();
     const q = query.toLocaleLowerCase();
-    const catTree = model?.categoryTree || [];
-    const l1Name = catTree.find(c => c.categoryId === level1Id)?.name || '';
     return products.filter(row => {
-      if (level1Id) {
-        if (level1Id.startsWith('name:')) { if (`name:${row.categoryLevel1}` !== level1Id) return false; }
-        else if (row.categoryLevel1Id !== level1Id) return false;
-      }
-      if (level2Id) {
-        if (level2Id.startsWith('name:')) { if (`name:${row.categoryLevel2 || ''}` !== level2Id) return false; }
-        else if (row.categoryLevel2Id !== level2Id) return false;
-      }
-      void l1Name;
+      if (!matchesCategory(row)) return false;
       if (statusFilter !== 'all' && row.status !== statusFilter) return false;
       if (reviewFilter === 'pending' && !(row.requiresReview && !row.isReviewed)) return false;
       if (reviewFilter === 'reviewed' && !row.isReviewed) return false;
@@ -348,65 +341,96 @@ window.CANONICAL_UI_MODE = true;
     for (const value of values) { if (value == null) pending += 1; else sum += value; }
     return { cents: sum, pendingCount: pending };
   }
-  function aggregateGroup(groupRows, label) {
+  function aggregateGroup(groupRows) {
     const bookMilli = groupRows.reduce((s, r) => s + (r.bookQtyMilli || 0), 0);
     const physicalMilli = groupRows.reduce((s, r) => s + (r.physicalQtyMilli || 0), 0);
     const diffMilli = groupRows.reduce((s, r) => s + (r.differenceQtyMilli || 0), 0);
     const retail = sumMoney(groupRows.map(r => r.retailDifferenceCents));
     const cost = sumMoney(groupRows.map(r => r.costDifferenceCents));
-    return { label, skuCount: groupRows.length, bookMilli, physicalMilli, diffMilli, retail, cost };
+    return { skuCount: groupRows.length, bookMilli, physicalMilli, diffMilli, retail, cost };
   }
-  function clientSummary(rows, scopeLabel) {
-    const included = rows.filter(r => !r.isServiceExcluded && ['相符', '盘盈', '盘亏'].includes(r.status));
-    const total = aggregateGroup(included, '合计');
-    const gain = aggregateGroup(included.filter(r => r.differenceQtyMilli > 0), '盘盈合计');
-    const loss = aggregateGroup(included.filter(r => r.differenceQtyMilli < 0), '盘亏合计');
-    const groups = new Map();
-    for (const row of included) {
-      const label = summaryGroup === 'level1' ? (row.categoryLevel1 || '未分类') : (row.categoryLevel2 ? `${row.categoryLevel1} / ${row.categoryLevel2}` : row.categoryLevel1 || '未分类');
-      if (!groups.has(label)) groups.set(label, []);
-      groups.get(label).push(row);
-    }
-    const catRows = [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0], 'zh-CN')).map(([label, group]) => aggregateGroup(group, label));
+  function isComparable(row) {
+    return !row.isServiceExcluded && ['相符', '盘盈', '盘亏'].includes(row.status);
+  }
+
+  function summarizeGroup(rows) {
+    const included = rows.filter(isComparable);
+    const missing = rows.filter(row => !row.isServiceExcluded && row.status === '漏扫');
     return {
-      scopeLabel, total, gain, loss, catRows,
-      missing: rows.filter(r => !r.isServiceExcluded && r.status === '漏扫'),
-      strangers: rows.filter(r => !r.isServiceExcluded && r.status === '陌生'),
-      serviceExcluded: rows.filter(r => r.isServiceExcluded),
-      pendingAttribute: rows.filter(r => !r.isServiceExcluded && r.status === '未处理')
+      ...aggregateGroup(included),
+      gain: aggregateGroup(included.filter(row => row.differenceQtyMilli > 0)),
+      loss: aggregateGroup(included.filter(row => row.differenceQtyMilli < 0)),
+      missingCount: missing.length,
+      missingBookMilli: missing.reduce((sum, row) => sum + (row.bookQtyMilli || 0), 0)
     };
   }
+
   function renderSummary(rows) {
     const panel = $('#r05-summary-panel');
-    const scopeRows = summaryScope === 'all' ? (model?.products || []) : rows;
-    const scopeLabel = summaryScope === 'all' ? '整轮实物（不受筛选影响）' : `当前筛选实物（${scopeRows.length} 行参与筛选）`;
-    const s = clientSummary(scopeRows, scopeLabel);
-    const missingBookUnits = s.missing.reduce((sum, r) => sum + (r.bookQtyMilli || 0), 0) / 1000;
-    const strangerUnits = s.strangers.reduce((sum, r) => sum + (r.physicalQtyUnits || 0), 0);
-    const moneyCell = (cents, pendingCount) => pendingCount > 0 ? `${esc(fmtMoney(cents))}*` : esc(fmtMoney(cents));
-    const sumRow = g => `<tr><td>${esc(g.label)}</td><td class="r05-sum-num">${g.skuCount}</td><td class="r05-sum-num">${esc(fmtQtyMilli(g.bookMilli))}</td><td class="r05-sum-num">${esc(fmtQtyMilli(g.physicalMilli))}</td><td class="r05-sum-num">${esc(fmtQtyMilli(g.diffMilli))}</td><td class="r05-sum-num">${moneyCell(g.retail.cents, g.retail.pendingCount)}</td><td class="r05-sum-num">${moneyCell(g.cost.cents, g.cost.pendingCount)}</td></tr>`;
+    const tree = model.categoryTree || [];
+    const scope = [level1Id, level2Id].filter(Boolean).map(key =>
+      tree.find(item => item.categoryId === key)?.name || key.replace(/^name:/, '')).join(' / ') || '整轮';
+    const total = summarizeGroup(rows);
+    const groups = new Map();
+    for (const row of rows) {
+      if (row.isServiceExcluded || !['相符', '盘盈', '盘亏', '漏扫'].includes(row.status)) continue;
+      const key = JSON.stringify([rowL1Key(row), rowL2Key(row)]);
+      if (!groups.has(key)) groups.set(key, { first: row.categoryLevel1 || '未分类', second: row.categoryLevel2, rows: [] });
+      groups.get(key).rows.push(row);
+    }
 
-    panel.innerHTML = `<div class="r05-sum-head"><h2>差异汇总 · ${esc(scopeLabel)}</h2>
-      <div class="r05-sum-scope"><span>统计范围：</span><button type="button" data-sum-scope="filtered" class="${summaryScope === 'filtered' ? 'active' : ''}">当前筛选范围</button><button type="button" data-sum-scope="all" class="${summaryScope === 'all' ? 'active' : ''}">整轮实物</button></div>
-    </div>
-    <table class="r05-sum-table"><thead><tr><th>账面总件数</th><th>实盘总件数</th><th>差异总件数</th><th>差异金额（零售）</th><th>差异成本（进货）</th></tr></thead>
-      <tbody><tr><td class="r05-sum-num">${esc(fmtQtyMilli(s.total.bookMilli))}</td><td class="r05-sum-num">${esc(fmtQtyMilli(s.total.physicalMilli))}</td><td class="r05-sum-num">${esc(fmtQtyMilli(s.total.diffMilli))}</td><td class="r05-sum-num">${moneyCell(s.total.retail.cents, s.total.retail.pendingCount)}</td><td class="r05-sum-num">${moneyCell(s.total.cost.cents, s.total.cost.pendingCount)}</td></tr></tbody></table>
-    ${s.total.retail.pendingCount || s.total.cost.pendingCount ? `<p class="r05-sum-note">* 带星号金额为已计小计：缺价格未计入零售 ${s.total.retail.pendingCount} 项、进货 ${s.total.cost.pendingCount} 项，未当作 0。</p>` : ''}
-    <div class="r05-sum-subtitle">盘盈、盘亏与净差异（单位：件）</div>
-    <table class="r05-sum-table"><thead><tr><th>口径</th><th>SKU 数</th><th>差异件数</th><th>差异金额（零售）</th><th>差异成本（进货）</th></tr></thead><tbody>
-      <tr><td>盘盈合计（多货）</td><td class="r05-sum-num">${s.gain.skuCount}</td><td class="r05-sum-num">+${esc(fmtQtyMilli(s.gain.diffMilli))}</td><td class="r05-sum-num">${moneyCell(s.gain.retail.cents, s.gain.retail.pendingCount)}</td><td class="r05-sum-num">${moneyCell(s.gain.cost.cents, s.gain.cost.pendingCount)}</td></tr>
-      <tr><td>盘亏合计（已确认少货，含已确认无货实盘未扫）</td><td class="r05-sum-num">${s.loss.skuCount}</td><td class="r05-sum-num">${esc(fmtQtyMilli(s.loss.diffMilli))}</td><td class="r05-sum-num">${moneyCell(s.loss.retail.cents, s.loss.retail.pendingCount)}</td><td class="r05-sum-num">${moneyCell(s.loss.cost.cents, s.loss.cost.pendingCount)}</td></tr>
-      <tr class="r05-total-row"><td>净差异（盘盈 + 盘亏）</td><td class="r05-sum-num">${s.total.skuCount}</td><td class="r05-sum-num">${esc(fmtQtyMilli(s.total.diffMilli))}</td><td class="r05-sum-num">${moneyCell(s.total.retail.cents, s.total.retail.pendingCount)}</td><td class="r05-sum-num">${moneyCell(s.total.cost.cents, s.total.cost.pendingCount)}</td></tr>
-    </tbody></table>
-    <p class="r05-sum-note">未确认实盘未扫单列：${s.missing.length} 个 SKU，涉及账面 ${esc(fmtQtyMilli(missingBookUnits))} 件（未核实无货，未计入上方实盘与确认亏损）。<br>
-      陌生商品单列：${s.strangers.length} 个 SKU、实盘 ${esc(fmtQtyMilli(strangerUnits))} 件（不混入普通盘盈，不自动加账面）。<br>
-      服务/课程排除实物：${s.serviceExcluded.length} 项；属性待确认未计入实物汇总：${s.pendingAttribute.length} 项。</p>
-    <div class="r05-sum-head">
-      <div class="r05-sum-scope"><button type="button" data-sum-group="leaf" class="${summaryGroup === 'leaf' ? 'active' : ''}">一级 / 二级</button><button type="button" data-sum-group="level1" class="${summaryGroup === 'level1' ? 'active' : ''}">按一级品类</button></div>
-    </div>
-    <table class="r05-sum-table"><thead><tr>${SUMMARY_HEADERS.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead>
-      <tbody>${s.catRows.map(sumRow).join('') || '<tr><td colspan="7" style="text-align:center">当前统计范围内没有可计入的实物商品。</td></tr>'}
-      ${sumRow(s.total).replace('<tr>', '<tr class="r05-total-row">').replace('合计</td>', '合计（已纳入实物）</td>')}</tbody></table>`;
+    const categories = [...groups.values()].sort((a, b) =>
+      a.first.localeCompare(b.first, 'zh-CN') || (a.second || '').localeCompare(b.second || '', 'zh-CN'));
+    const categoryTotals = categories.map(group => summarizeGroup(group.rows));
+    const maxDifference = Math.max(1, ...categoryTotals.flatMap(group => [-group.loss.diffMilli, group.gain.diffMilli]));
+    const signQty = qty => esc((qty > 0 ? '+' : '') + fmtQtyMilli(qty));
+    const moneyCell = ({ cents, pendingCount }, skuCount) => {
+      if (!skuCount) return '—';
+      if (pendingCount === skuCount) return '待补';
+      return esc(fmtMoney(cents)) + (pendingCount ? '*' : '');
+    };
+    const signClass = qty => qty < 0 ? 'r05-sum-loss' : qty > 0 ? 'r05-sum-gain' : '';
+    function movementCell(group, showBar) {
+      const qty = group.diffMilli;
+      if (!qty) return '—';
+      return `<span class="r05-sum-movement ${signClass(qty)}">
+        <b>${signQty(qty)}</b><small>${group.skuCount} 款</small>
+        ${showBar ? `<span class="r05-sum-track" aria-hidden="true"><i style="width:${Math.abs(qty) / maxDifference * 100}%"></i></span>` : ''}
+      </span>`;
+    }
+    function sumRow(label, group, isTotal = false) {
+      const qty = value => group.skuCount ? esc(fmtQtyMilli(value)) : '—';
+      return `<tr${isTotal ? ' class="r05-total-row"' : ''}>
+        <td class="r05-sum-category">${label}${group.missingCount ? `<small class="r05-sum-unscanned">实盘未扫 ${group.missingCount} 款</small>` : ''}</td>
+        <td class="r05-sum-num">${group.skuCount}</td>
+        <td class="r05-sum-num">${qty(group.bookMilli)}</td><td class="r05-sum-num">${qty(group.physicalMilli)}</td>
+        <td>${movementCell(group.loss, !isTotal)}</td><td>${movementCell(group.gain, !isTotal)}</td>
+        <td class="r05-sum-num ${signClass(group.diffMilli)}">${group.skuCount ? signQty(group.diffMilli) : '—'}</td>
+        <td class="r05-sum-num">${moneyCell(group.retail, group.skuCount)}</td>
+        <td class="r05-sum-num">${moneyCell(group.cost, group.skuCount)}</td>
+      </tr>`;
+    }
+
+    const strangers = rows.filter(row => !row.isServiceExcluded && row.status === '陌生');
+    const excluded = [
+      strangers.length && `陌生商品 ${strangers.length} 款，实盘 ${fmtUnits(strangers.reduce((sum, row) => sum + (row.physicalQtyUnits || 0), 0))} 件`,
+      rows.some(row => row.isServiceExcluded) && `服务 / 课程 ${rows.filter(row => row.isServiceExcluded).length} 项`,
+      rows.some(row => !row.isServiceExcluded && row.status === '未处理') && `属性待确认 ${rows.filter(row => !row.isServiceExcluded && row.status === '未处理').length} 项`
+    ].filter(Boolean);
+    panel.innerHTML = `<div class="r05-sum-head"><h2>商品汇总</h2><span class="r05-sum-context">${esc(scope)} · 共 ${rows.length} 款 · 已计 ${total.skuCount} 款</span></div>
+      ${total.missingCount ? `<div class="r05-sum-alert">
+        <span><b>实盘未扫 ${total.missingCount} 款</b> · 涉及账面 ${esc(fmtQtyMilli(total.missingBookMilli))} 件，核实前不计入盘亏。</span>
+        <button type="button" data-summary-missing>查看未扫明细</button>
+      </div>` : ''}
+      <div class="r05-sum-table-wrap"><table class="r05-sum-table">
+        <thead><tr>${SUMMARY_HEADERS.map(heading => `<th scope="col">${heading}</th>`).join('')}</tr></thead>
+        <tbody>${sumRow(total.missingCount ? '暂计合计' : '合计', total, true)}
+        ${categories.map((group, index) => sumRow(`<span>${esc(group.first)}</span>${group.second ? `<small>${esc(group.second)}</small>` : ''}`, categoryTotals[index])).join('') ||
+          '<tr><td colspan="9">当前品类没有可汇总的实物。</td></tr>'}</tbody>
+      </table></div>
+      <p class="r05-sum-note">可比账面数量只统计已有实盘数的商品。差异金额按零售价计算，差异成本按进货价计算。</p>
+      ${total.retail.pendingCount || total.cost.pendingCount ? '<p class="r05-sum-note">* 为已计小计，缺价部分待补。</p>' : ''}
+      ${excluded.length ? `<p class="r05-sum-note">另列（未纳入实物合计）：${esc(excluded.join(' · '))}。</p>` : ''}`;
   }
 
   function render() {
@@ -416,7 +440,7 @@ window.CANONICAL_UI_MODE = true;
     }
     const round = model.round;
     const products = model.products || [];
-    const rows = visibleProducts();
+    const rows = tab === 'summary' ? products.filter(matchesCategory) : visibleProducts();
 
     // 顶部权限按钮已移除（密码解锁入口按整改清单废除）；编辑能力由本轮阶段只读状态控制
     if ($('#recon-search') && $('#recon-search').value !== query && document.activeElement !== $('#recon-search')) $('#recon-search').value = query;
@@ -429,11 +453,16 @@ window.CANONICAL_UI_MODE = true;
     // 明细 / 汇总与完整表 / 只看异常切换
     $$('#r05-view-tabs button').forEach(btn => btn.classList.toggle('active', btn.dataset.tab === tab));
     $$('#r05-scope-switch button').forEach(btn => btn.classList.toggle('active', (btn.dataset.scopeView === 'abnormal') === onlyAbnormal));
-    $('.wrap').hidden = tab !== 'detail';
+    const isSummary = tab === 'summary';
+    $('.filter-bar').hidden = isSummary;
+    $('.tab-row').hidden = isSummary;
+    $('#r05-scope-switch').hidden = isSummary;
+    $('.wrap').hidden = isSummary;
     $('#r05-summary-panel').hidden = tab !== 'summary';
     $('#r05-batch-review').hidden = tab !== 'detail' || Boolean(model.gateStatus?.isReadOnly);
     $('#r05-batch-revoke').hidden = tab !== 'detail' || Boolean(model.gateStatus?.isReadOnly);
-    $('#r05-edit-selected').hidden = Boolean(model.gateStatus?.isReadOnly);
+    $('#r05-edit-selected').hidden = isSummary || Boolean(model.gateStatus?.isReadOnly);
+    $('#r05-review-all').hidden = isSummary;
 
     // 状态、核对、标注筛选条
     const statusCounts = Object.fromEntries(STATUSES.map(st => [st, products.filter(r => r.status === st).length]));
@@ -459,6 +488,7 @@ window.CANONICAL_UI_MODE = true;
     if (l1Bar && l2Bar) {
       l1Bar.innerHTML = `<span class="cat-label">一级品类</span><button type="button" data-l1="" class="${level1Id === '' ? 'active' : ''}">全部</button>` +
         roots.map(item => `<button type="button" data-l1="${esc(item.categoryId)}" class="${level1Id === item.categoryId ? 'active' : ''}">${esc(item.name)}</button>`).join('');
+      l2Bar.hidden = !level1Id;
       if (!level1Id) {
         l2Bar.innerHTML = `<span class="cat-label">二级品类</span><span class="cat-label">选择上方一级品类后显示对应二级分类</span>`;
       } else {
@@ -848,8 +878,17 @@ window.CANONICAL_UI_MODE = true;
     if (button.dataset.status) { statusFilter = button.dataset.status; render(); return; }
     if (button.dataset.l1 !== undefined) { level1Id = button.dataset.l1; level2Id = ''; render(); return; }
     if (button.dataset.l2 !== undefined) { level2Id = button.dataset.l2; render(); return; }
-    if (button.dataset.sumScope) { summaryScope = button.dataset.sumScope; render(); return; }
-    if (button.dataset.sumGroup) { summaryGroup = button.dataset.sumGroup; render(); return; }
+    if (button.hasAttribute('data-summary-missing')) {
+      tab = 'detail';
+      onlyAbnormal = false;
+      statusFilter = '漏扫';
+      reviewFilter = 'all';
+      markFilter = 'all';
+      query = '';
+      detailPage = 1;
+      render();
+      return;
+    }
     if (button.dataset.gateFilter) {
       closeModal(); tab = 'detail'; onlyAbnormal = false;
       if (button.dataset.gateFilter === 'missing') { statusFilter = '漏扫'; reviewFilter = 'all'; }

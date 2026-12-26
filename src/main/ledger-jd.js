@@ -115,7 +115,7 @@ function buildImportItems(db, now, preview) {
     const retail = manual.retail ? old.retail_price_decimal : d.retailPriceDecimal;
     const cost = manual.cost ? old.cost_price_decimal : d.costPriceDecimal;
     const identityStatus = kind === 'unknown' ? 'unverified' : 'verified';
-    const nextMeta = JSON.stringify({ ...meta, barcode: d.barcode, goodsType: manual.goodsType ? meta.goodsType : d.goodsType, identityStatus, categoryPath: path,
+    const nextMeta = JSON.stringify({ ...meta, barcode: d.barcode, newEntry: false, hasLedger: true, goodsType: manual.goodsType ? meta.goodsType : d.goodsType, identityStatus, categoryPath: path,
       memberPriceDecimal: manual.member ? meta.memberPriceDecimal : d.memberPriceDecimal });
     const productId = old?.product_id ?? `P-${X.randomUUID()}`;
     if (!old) {
@@ -124,8 +124,8 @@ function buildImportItems(db, now, preview) {
       db.prepare("INSERT INTO barcode_alias(barcode,barcode_raw,namespace,product_id,status,source_type,created_at) VALUES (?,?,'store',?,'active','jd-ledger',?)")
         .run(d.barcode, d.barcode, productId, now);
     }
-    db.prepare('UPDATE product SET product_name=?,sku_code=?,category_id=?,retail_price_decimal=?,cost_price_decimal=?,retail_price_cents=?,cost_price_cents=?,metadata_json=?,updated_at=? WHERE product_id=?')
-      .run(name, sku, categoryId, retail, cost, cents(retail), cents(cost), nextMeta, now, productId);
+    db.prepare('UPDATE product SET product_name=?,sku_code=?,category_id=?,product_kind=?,is_service=?,retail_price_decimal=?,cost_price_decimal=?,retail_price_cents=?,cost_price_cents=?,metadata_json=?,updated_at=? WHERE product_id=?')
+      .run(name, sku, categoryId, kind, kind === 'service' ? 1 : 0, retail, cost, cents(retail), cents(cost), nextMeta, now, productId);
     const item = { productId, barcode: d.barcode, barcodeAliases: [], skuCode: sku, productName: name, categoryId, categoryPath: path, productKind: kind, identityStatus };
     products.push(item);
     ledgerItems.push({ ...item, bookQtyMilli: d.bookQtyMilli, retailPriceDecimal: retail, costPriceDecimal: cost, currencyCode: 'CNY', rawRow: row.rawRow });
@@ -140,7 +140,7 @@ function commitJd(database, entry, payload, context, persistRoundState) {
   const { createRound } = require('../domain/inventory');
   const { preview } = entry;
   if (!preview.acceptedRows) throw new CommandError('VALIDATION', '没有可导入的有效行。');
-  const now = new Date().toISOString();
+  const now = context.now();
   const items = buildImportItems(database, now, preview);
   const locations = database.prepare("SELECT location_id AS locationId, name, location_type AS locationType, scene_ref AS sceneRef FROM location WHERE is_active=1 AND location_type!='unassigned'").all();
   const [roundId, batchId, snapshotId, scopeId] = [1, 2, 3, 4].map(() => context.createId());

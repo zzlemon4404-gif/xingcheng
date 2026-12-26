@@ -138,6 +138,9 @@ function databaseRoundEventCollections(db, round) {
     originalEventId: row.related_event_id, reversesEventId: row.reverses_event_id,
     physicalAt: row.physical_at, ledgerAt: row.ledger_at, recordedAt: row.recorded_at,
     isInCountProjection: Boolean(row.is_in_count_projection), locationId: row.location_id,
+    resolutionState: parseJson(row.evidence_json, {}).resolutionState,
+    resolvedAt: parseJson(row.evidence_json, {}).resolvedAt,
+    linkedSaleEventId: parseJson(row.evidence_json, {}).linkedSaleEventId,
     pendingReason: row.pending_reason, evidence: parseJson(row.evidence_json, {}), requestId: row.request_id
   }));
   const reviewEvents = databaseReviewEvents(db, roundId);
@@ -390,7 +393,15 @@ function persistNewEvents(db, before, after, context) {
     persistCountEvent(db, after, { ...event, eventType: 'scan', reviewStatus: event.reviewStatus === 'unreviewed' ? 'pending' : event.reviewStatus }, context);
   }
   const oldBusiness = eventSet(before.businessEvents);
-  for (const event of after.businessEvents || []) if (!oldBusiness.has(event.eventId)) persistBusinessEvent(db, after, event, context);
+  for (const event of after.businessEvents || []) {
+    if (!oldBusiness.has(event.eventId)) persistBusinessEvent(db, after, event, context);
+    else if (event.movementType === 'hold') {
+      const old = before.businessEvents.find(item => item.eventId === event.eventId);
+      if (old.resolutionState !== event.resolutionState) {
+        db.prepare('UPDATE business_event SET evidence_json=? WHERE event_id=?').run(json(event), event.eventId);
+      }
+    }
+  }
   const oldService = eventSet(before.serviceEvents);
   for (const event of after.serviceEvents || []) if (!oldService.has(event.eventId)) {
     db.prepare(`INSERT OR IGNORE INTO service_count_event(event_id, round_id, product_id, barcode_raw, quantity_units, request_id, review_status, recorded_at, details_json)
@@ -941,8 +952,13 @@ function createDomainServices({ databaseManager, permissionService }) {
       const database = db();
       const before = activeRoundOrFail(database, payload.roundId);
       before.revision = context.revision;
-      const reconcileBranch = payload.source === Reconcile.SOURCE &&
-        (command === 'reviewItem' || command === 'adjustCount' || command === 'finishRound');
+      // 旧计数命令拥有自己的货位覆盖及审核契约。当前扫码流程始终经过 05 结盘门控。
+      const hasScanFlow = command === 'finishRound' &&
+        Boolean(database.prepare('SELECT 1 FROM scan_flow WHERE round_id=? LIMIT 1').get(before.roundId));
+      const currentFinish = command === 'finishRound' &&
+        (hasScanFlow || before.state === 'paused' || !before.countEvents.length);
+      const reconcileBranch = currentFinish || (payload.source === Reconcile.SOURCE &&
+        (command === 'reviewItem' || command === 'adjustCount' || command === 'finishRound'));
       const options = {
         now: context.now, createId: context.createId,
         ...(command === 'finishRound' ? { currentBalances: balancesForRound(database, before) } : {})
@@ -956,6 +972,11 @@ function createDomainServices({ databaseManager, permissionService }) {
         if (!before.products[productId] && after.products[productId]) ensureProduct(database, after.products[productId], after.ledgerItems[productId], context);
       }
       persistNewEvents(database, before, after, context);
+      if (command === 'adjustCount' && !reconcileBranch && payload.action === 'append') {
+        const previousEventIds = eventSet(before.countEvents);
+        const event = after.countEvents.find(item => !previousEventIds.has(item.eventId));
+        if (event) ScanFlow.recordManualAppend(database, after, event, context);
+      }
       persistRoundState(database, after, context);
       if (command === 'finishRound') {
         applyFinishBalances(database, after, result.response.data, context);
@@ -1054,12 +1075,12 @@ function createDomainServices({ databaseManager, permissionService }) {
       payload, context, now, round, persistRoundState, applyKeywordRules: applyCategoryKeywordRules
     });
   }
-  function editLedger(payload, context) {
+  function editLedger(payload, context, activeRound = null) {
     assertWrite('editLedger');
     const database = db();
     const current = database.prepare('SELECT * FROM product WHERE product_id=?').get(payload.productId);
     if (!current) throw new CommandError('NOT_FOUND', '商品档案不存在。', { field: 'productId', retryable: false });
-    const round = loadRound(database);
+    const round = activeRound || loadRound(database);
     if (!round || !['open', 'paused'].includes(round.state)) {
       throw new CommandError('CONFLICT', '当前没有可修改账面数量的活动盘点轮次。', { retryable: false });
     }
@@ -1142,7 +1163,7 @@ function createDomainServices({ databaseManager, permissionService }) {
     const assignments = Object.keys(productPatch).map(key => `${key}=?`).join(',');
     database.prepare(`UPDATE product SET ${assignments} WHERE product_id=?`).run(...Object.values(productPatch), payload.productId);
     round.revision = context.revision + 1;
-    persistRoundState(database, round, context);
+    if (!activeRound) persistRoundState(database, round, context);
     return { productId: payload.productId, updated: Object.keys(patch) };
   }
   function updateEditLogReason(payload, context) {
@@ -1169,6 +1190,9 @@ function createDomainServices({ databaseManager, permissionService }) {
     const round = loadRound(database);
     if (!round) throw new CommandError('NOT_FOUND', '当前没有可用的盘点轮次。', { retryable: false });
     const helpers = { Inventory, parseJson, isoNow, json, Decimal, centsToString, permissionService, editLedger, persistCountEvent };
+    if (payload.roundId && payload.roundId !== round.roundId) {
+      throw new CommandError('CONFLICT', '扫码所选轮次已变化，本笔未保存。', { retryable: false });
+    }
     const result = ScanFlow.applyScanEntry(database, round, payload, context, helpers);
     round.revision = context.revision + 1;
     persistRoundState(database, round, context);
@@ -1180,10 +1204,8 @@ function createDomainServices({ databaseManager, permissionService }) {
     if (!round) throw new CommandError('NOT_FOUND', '当前没有可用的盘点轮次。', { retryable: false });
     const helpers = { Inventory, parseJson, isoNow, json, Decimal, centsToString, permissionService, editLedger, persistCountEvent };
     const result = ScanFlow.applyEditScanEntry(database, round, payload, context, helpers);
-    if (!result.delegatedPersist) {
-      round.revision = context.revision + 1;
-      persistRoundState(database, round, context);
-    }
+    round.revision = context.revision + 1;
+    persistRoundState(database, round, context);
     return result;
   }
   function deleteScanEntry(payload, context) {

@@ -1233,7 +1233,9 @@ body{padding-bottom:28px!important}
 .row-stats{position:fixed!important;right:12px!important;bottom:4px!important;left:auto!important;top:auto!important;font-size:12px!important;color:#777!important;background:#fff!important;padding:0 6px!important;z-index:950!important;max-width:60vw!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;border:0!important}
 
 /* 各页统一顺序：搜索行 → 分类行 → 操作按钮行 → 表格（用 flex order 统一位置） */
-#ledger,#inventory,#records{display:flex!important;flex-direction:column!important}
+#ledger:not([hidden]),#inventory:not([hidden]),#records:not([hidden]){display:flex!important;flex-direction:column!important}
+body > .bar #archive-label { display: none !important; }
+.shell main > section[hidden] { display: none !important; }
 #ledger>*,#inventory>*,#records>*{order:6}
 #ledger>.filter-bar,#inventory>.filter-bar,#records>.filter-bar{order:1!important;margin:0 0 6px!important;padding:0!important}
 #ledger>.cat-row,#inventory>.cat-row,#records>.cat-row{order:2!important;margin:0 0 6px!important}

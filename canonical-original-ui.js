@@ -62,6 +62,10 @@
   let reconcileSuppressRefreshUntil = 0;
   let feedbackTimer = 0;
   let busy = false;
+  let drainingScans = false;
+  let scanQueueBlocked = false;
+  const scanQueue = [];
+  const scanFailures = [];
   let inventoryCategoryFilter = '';
   let inventoryCatL1 = '';
   const catUi = { open: false, activeL1Id: '', editId: '', deleteId: '', mergeSourceId: '', dragId: null, dragParent: '' }; /* CATEGORY_COMPONENT_V1 */
@@ -367,6 +371,7 @@ function barcodeFigure(code){
   function navTo(page) {
     if (!viewForPage[page] && page !== 'assistant' && page !== 'settings') return;
     if (currentPage === 'scan' && page !== 'scan') {
+      if (scanQueue.length || scanFailures.length) return feedback('请先处理待保存和未保存的扫码记录。', true);
       const unsent = byId('barcode')?.value.trim();
       if (unsent && !window.confirm('条码尚未提交。离开扫码页并放弃这段输入吗？')) return;
     }
@@ -619,13 +624,20 @@ function barcodeFigure(code){
     input.style.cssText = 'width:100%;font-size:13px;padding:2px 6px;box-sizing:border-box';
     span.textContent = ''; span.appendChild(input); input.focus(); input.select();
     let done = false;
-    const finish = async (save) => {
-      if (done) return; done = true;
+    const finish = async (save, keepInvalid = false) => {
+      if (done) return;
+      done = true;
+      if (!save) { renderScan(); return; }
       const nextRaw = String(input.value ?? '').trim();
       const patch = {};
       if (kind === 'int') {
-        const n = Math.floor(Number(nextRaw));
-        if (!Number.isSafeInteger(n) || n < 1 || n > 99999) { feedback('本次数量须为 1~99999 的整数。', true); renderScan(); return; }
+        const n = Number(nextRaw);
+        if (!Number.isSafeInteger(n) || n < 1 || n > 99999) {
+          feedback('本次数量须为 1~99999 的整数。', true);
+          if (keepInvalid) { done = false; input.select(); }
+          else renderScan();
+          return;
+        }
         if (String(n) !== String(oldValue)) patch.quantity = n;
       } else if (kind === 'price') {
         const cents = ledgerYuanToCents(nextRaw);
@@ -642,7 +654,7 @@ function barcodeFigure(code){
       const res = await mutate('editScanEntry', { entryId, patch, reason: '扫码页行内修改' }, '已保存。');
       renderScan();
     };
-    input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); void finish(true); } else if (e.key === 'Escape') { e.preventDefault(); void finish(false); } });
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); void finish(true, true); } else if (e.key === 'Escape') { e.preventDefault(); void finish(false); } });
     input.addEventListener('blur', () => { void finish(true); });
   }
   function openCatAddDialog(level) {
@@ -730,6 +742,9 @@ function barcodeFigure(code){
     const stockToolbar = `<div class="filter-bar stock-filter-bar">
       <form id="inventory-search" class="page-search" role="search"><input id="inventory-search-text" name="query" type="search" aria-label="搜索实际库存" value="${esc(filterQuery)}" placeholder="品名、款号或条码"><button type="submit">搜索</button></form>
       <label class="filter-select" for="stock-location">货位<select id="stock-location"><option value="__all__" ${inventoryLocationFilter === '__all__' ? 'selected' : ''}>全部货位</option><option value="__unassigned__" ${inventoryLocationFilter === '__unassigned__' ? 'selected' : ''}>未分配货位</option><option value="__assigned__" ${inventoryLocationFilter === '__assigned__' ? 'selected' : ''}>已分配货位</option>${locationOptions}</select></label>
+      <button type="button" data-action="db-backup">备份数据库</button>
+      <button type="button" data-action="db-restore">恢复备份…</button>
+      <input type="file" id="restore-backup-file" accept=".sqlite,.db,.sqlite3" hidden>
       <label class="filter-select" for="stock-sort">排序<select id="stock-sort"><option value="default" ${inventorySortMode === 'default' ? 'selected' : ''}>默认顺序</option><option value="category" ${inventorySortMode === 'category' ? 'selected' : ''}>按品类</option></select></label>
     </div>`;
     const stockRows = inventoryRowsForDisplay(model, allProducts);
@@ -783,6 +798,11 @@ function barcodeFigure(code){
     // 适配状态/开发说明已移除（用户要求删除无用的说明文字）
   }
   function renderScan() {
+    const oldBarcode = byId('barcode');
+    const oldQuantity = byId('scan-quantity');
+    const activeId = document.activeElement?.id;
+    const draftBarcode = oldBarcode?.value || '';
+    const draftQuantity = oldQuantity?.value;
     const model = models.scan;
     const round = model?.round;
     const flow = model?.scanFlow || [];
@@ -824,7 +844,7 @@ function barcodeFigure(code){
     const columns = ['序号', '条码', '款号', '品名', '品类', '账面数量', '本次数量', '同码累计', '当前差异', '零售价', '进货价', '状态', '备注', '时间', '操作'];
     const isScanned = round?.state === 'paused';
     const stageLabel = round ? (isScanned ? '已扫完' : round.state === 'open' ? '扫码中' : round.state) : '无活动轮次';
-    const rows = filtered.map(entry => `<tr data-scan-entry="${esc(entry.entryId)}" class="${entry.deletedAt ? 'scan-deleted' : ''} ${entry.seq === lastSeq && !entry.deletedAt ? 'scan-latest' : ''}" title="${entry.deletedAt ? '已删除，可恢复；禁止直接编辑' : '双击编辑'}"><td class="num col-center">${int(entry.seq)}</td><td class="code barcode-cell"><figure class="table-barcode">${barcodeFigure(entry.barcodeRaw)}</figure></td><td class="code"><span class="scan-edit-cell" data-scan-edit="${esc(entry.entryId)}" data-field="skuCode" data-kind="text" data-value="${esc(entry.skuCode || '')}" title="双击改款号">${esc(entry.skuCode || '—')}</span></td><td class="stock-name"><span class="scan-inline-name" data-scan-edit="${esc(entry.entryId)}" data-scan-inline-name="${esc(entry.productId || '')}" data-field="productName" data-kind="text" data-value="${esc(entry.productName || '')}" title="双击改品名">${esc(entry.productName || '陌生商品（待补录）')}</span></td><td title="${esc(entry.categoryPath || '')}">${esc(entry.categoryPath || '—')}</td><td class="num">${entry.hasLedger ? ledgerQtyText(entry.bookQtyMilli) : '无账面'}</td><td class="num"><span class="scan-edit-cell" data-scan-edit="${esc(entry.entryId)}" data-field="quantity" data-kind="int" data-value="${int(entry.quantity)}" title="双击改本次数量">${int(entry.quantity)}</span></td><td class="num">${int(entry.cumulativeQty)}</td><td class="num ${entry.differenceQtyMilli < 0 ? 'neg' : entry.differenceQtyMilli > 0 ? 'pos' : ''}">${entry.hasLedger ? milli(entry.differenceQtyMilli) : '—'}</td><td class="num"><span class="scan-edit-cell" data-scan-edit="${esc(entry.entryId)}" data-field="retailPrice" data-kind="price" data-value="${esc(scanPriceText(entry.retailPriceCents))}" title="双击改零售价">${ledgerMoneyText(entry.retailPriceCents)}</span></td><td class="num"><span class="scan-edit-cell" data-scan-edit="${esc(entry.entryId)}" data-field="costPrice" data-kind="price" data-value="${esc(scanPriceText(entry.costPriceCents))}" title="双击改进货价">${ledgerMoneyText(entry.costPriceCents)}</span></td><td class="col-center">${esc(entry.status)}</td><td><span class="scan-edit-cell" data-scan-edit="${esc(entry.entryId)}" data-field="note" data-kind="text" data-value="${esc(entry.note || '')}" title="双击改备注">${entry.note ? esc(entry.note) : '<em class="note-empty">双击加备注</em>'}</span></td><td class="scan-row-time" title="${esc(time(entry.occurredAt))}">${esc(shortTime(entry.occurredAt))}</td><td><button type="button" class="quiet" data-action="scan-product-detail" data-product-id="${esc(entry.productId || '')}" data-barcode="${esc(entry.barcodeRaw || '')}">详情</button> ${entry.deletedAt ? `<button type="button" data-action="scan-restore" data-entry-id="${esc(entry.entryId)}" ${busy || !canScanInput ? 'disabled' : ''} style="color:#111!important;border-color:#111!important;background:#fff!important;opacity:1!important;text-decoration:none!important">恢复</button>` : `<button type="button" data-action="scan-delete" data-entry-id="${esc(entry.entryId)}" ${busy || !scanAvailable ? 'disabled' : ''}>删除</button>`}</td></tr>`).join('');
+    const rows = filtered.map(entry => `<tr data-scan-entry="${esc(entry.entryId)}" data-scan-source="${esc(entry.source || 'scan')}" class="${entry.deletedAt ? 'scan-deleted' : ''} ${entry.seq === lastSeq && !entry.deletedAt ? 'scan-latest' : ''}" title="${entry.deletedAt ? '已删除，可恢复；禁止直接编辑' : '双击编辑'}"><td class="num col-center">${int(entry.seq)}</td><td class="code barcode-cell"><figure class="table-barcode">${barcodeFigure(entry.barcodeRaw)}</figure></td><td class="code"><span class="scan-edit-cell" data-scan-edit="${esc(entry.entryId)}" data-field="skuCode" data-kind="text" data-value="${esc(entry.skuCode || '')}" title="双击改款号">${esc(entry.skuCode || '—')}</span></td><td class="stock-name"><span class="scan-inline-name" data-scan-edit="${esc(entry.entryId)}" data-scan-inline-name="${esc(entry.productId || '')}" data-field="productName" data-kind="text" data-value="${esc(entry.productName || '')}" title="双击改品名">${esc(entry.productName || '陌生商品（待补录）')}</span></td><td title="${esc(entry.categoryPath || '')}">${esc(entry.categoryPath || '—')}</td><td class="num">${entry.hasLedger ? ledgerQtyText(entry.bookQtyMilli) : '无账面'}</td><td class="num"><span class="scan-edit-cell" data-scan-edit="${esc(entry.entryId)}" data-field="quantity" data-kind="int" data-value="${int(entry.quantity)}" title="双击改本次数量">${int(entry.quantity)}</span></td><td class="num">${int(entry.cumulativeQty)}</td><td class="num ${entry.differenceQtyMilli < 0 ? 'neg' : entry.differenceQtyMilli > 0 ? 'pos' : ''}">${entry.hasLedger ? milli(entry.differenceQtyMilli) : '—'}</td><td class="num"><span class="scan-edit-cell" data-scan-edit="${esc(entry.entryId)}" data-field="retailPrice" data-kind="price" data-value="${esc(scanPriceText(entry.retailPriceCents))}" title="双击改零售价">${ledgerMoneyText(entry.retailPriceCents)}</span></td><td class="num"><span class="scan-edit-cell" data-scan-edit="${esc(entry.entryId)}" data-field="costPrice" data-kind="price" data-value="${esc(scanPriceText(entry.costPriceCents))}" title="双击改进货价">${ledgerMoneyText(entry.costPriceCents)}</span></td><td class="col-center">${esc(entry.status)}</td><td><span class="scan-edit-cell" data-scan-edit="${esc(entry.entryId)}" data-field="note" data-kind="text" data-value="${esc(entry.note || '')}" title="双击改备注">${entry.note ? esc(entry.note) : '<em class="note-empty">双击加备注</em>'}</span></td><td class="scan-row-time" title="${esc(time(entry.occurredAt))}">${esc(shortTime(entry.occurredAt))}</td><td><button type="button" class="quiet" data-action="scan-product-detail" data-product-id="${esc(entry.productId || '')}" data-barcode="${esc(entry.barcodeRaw || '')}">详情</button> ${entry.source === 'manual-count' ? '' : entry.deletedAt ? `<button type="button" data-action="scan-restore" data-entry-id="${esc(entry.entryId)}" ${busy || !canScanInput ? 'disabled' : ''} style="color:#111!important;border-color:#111!important;background:#fff!important;opacity:1!important;text-decoration:none!important">恢复</button>` : `<button type="button" data-action="scan-delete" data-entry-id="${esc(entry.entryId)}" ${busy || !scanAvailable ? 'disabled' : ''}>删除</button>`}</td></tr>`).join('');
     const feedbackState = !round ? '请先在账面库存页导入并确认账簿，以创建盘点轮次。'
       : round.state === 'completed' ? '本轮已结束，扫码录入为只读。'
         : !scopes.length ? '当前 readModel 未提供可用盘点范围。' : '';
@@ -835,7 +855,13 @@ function barcodeFigure(code){
       const selected = String(editEntry.categoryId || '') === item.categoryId;
       return `<option value="${esc(item.categoryId)}" ${selected ? 'selected' : ''}>${esc(item.path || item.name)}</option>`;
     }).join('')}</select></label><label>零售价（元）<input name="retailPrice" type="number" min="0" step="0.01" value="${editEntry.retailPriceCents == null ? '' : (editEntry.retailPriceCents / 100).toFixed(2)}" ${canEdit ? '' : 'disabled'}></label><label>进货价（元）<input name="costPrice" type="number" min="0" step="0.01" value="${editEntry.costPriceCents == null ? '' : (editEntry.costPriceCents / 100).toFixed(2)}" ${canEdit ? '' : 'disabled'}></label><label>账面数量（件）<input name="bookQty" type="number" min="0" step="0.001" value="${esc(ledgerQtyText(editEntry.bookQtyMilli))}" ${canEdit ? '' : 'disabled'}></label></div><label class="ledger-edit-reason">修改原因<input name="reason" maxlength="2000" placeholder="修改商品信息、价格或账面数量时必填"></label><div class="actions"><button type="submit" class="primary" ${busy ? 'disabled' : ''}>保存</button><button type="button" data-action="scan-edit-close">取消</button></div></form></dialog>` : '';
-    byId('scanner').innerHTML = `<div class="scan-layout"><div class="scan-main-col"><section class="scan-hero"><div class="scan-work-row"><form class="scan-main-form" id="scan-form" novalidate><label class="scan-input-label" for="barcode">条码</label><input id="barcode" class="scan-main-input" name="barcodeRaw" inputmode="text" autocomplete="off" maxlength="500" required autofocus placeholder="${scanAvailable ? '扫码枪扫这里，或输入条码按回车' : (round && round.state === 'paused' ? '已扫完，直接扫或输入条码回车：会自动恢复扫码' : '请先在账面库存导入账簿')}" ${canScanInput ? '' : 'disabled'}><label class="scan-input-label" for="scan-quantity">数量</label><input id="scan-quantity" class="scan-qty-input" name="quantity" type="number" min="1" max="99999" step="1" value="1" inputmode="numeric" ${canScanInput ? '' : 'disabled'}><button type="submit" class="primary scan-main-btn" ${canScanInput ? '' : 'disabled'}>记一行</button></form><button type="button" class="hold-main-btn" data-action="holds" ${round?.state === 'open' ? '' : 'disabled'}>挂单未核实 / 新建挂单</button></div><div class="scan-progress-strip"><span>已扫 <b>${int(summary.scannedSkus)}</b> / 应盘 SKU <b>${int(summary.ledgerSkus)}</b></span><span>剩余未扫 SKU <b>${int(summary.remainingSkus)}</b></span><span>实盘件数 <b>${int(summary.physicalUnits)}</b></span><span>扫码次数 <b>${int(summary.scanCount)}</b></span>${summary.deletedCount ? `<span>已删除 <b>${int(summary.deletedCount)}</b> 行</span>` : ''}${round ? `<button type="button" data-action="scan-toggle-stage" class="primary" ${busy ? 'disabled' : ''}>${isScanned ? '还没扫完 · 返回扫码' : '扫完了 · 去差异对账'}</button>` : ''}${isScanned ? `<button type="button" data-action="scan-finish" ${busy ? 'disabled' : ''}>结束盘点</button>` : ''}</div><div class="scan-secondary-row"><details class="more-settings"><summary>手动追加已知商品计数（可选）</summary><section class="scan-compact-editor" aria-label="手动追加已知商品计数"><form class="entry scan-count-entry" id="scan-count-form"><input type="search" id="scan-count-filter" placeholder="输入品名/条码/款号筛选" aria-label="筛选商品" style="width:170px;height:28px;font-size:12px" ${countAvailable ? '' : 'disabled'}><label>商品<select name="productId" required ${countAvailable ? '' : 'disabled'}>${productOptions}</select></label><label>数量<input name="quantity" type="number" min="1" max="99999" step="1" value="1" required ${countAvailable ? '' : 'disabled'}></label><button type="submit" class="primary" ${countAvailable ? '' : 'disabled'}>追加已知商品计数</button></form></section></details></div>${feedbackState ? `<p class="callout" role="status">${esc(feedbackState)}</p>` : ''}</section><section class="scan-compact-log" aria-label="扫码录入流水"><form id="scan-search-form" class="page-search" role="search"><input id="scan-search-text" name="query" type="search" aria-label="搜索扫码流水" value="${esc(scanQuery)}" placeholder="条码、款号、品名或品类"><button type="submit">搜索</button>${scanQuery ? '<button type="button" class="quiet" data-action="scan-clear">清除</button>' : ''}<span class="scan-status-inline"><label>状态<select id=\"scan-status\"><option value=\"\">全部状态</option>${['相符','盘盈','盘亏','陌生商品','新补录','已删除'].map(item => `<option value=\"${item}\" ${scanStatus === item ? 'selected' : ''}>${item}</option>`).join('')}</select></label></span></form><div class="cat-row cat-buttons" role="group" aria-label="一级分类"><span class="cat-label">一级</span>${catButton('', '全部一级', 'l1', flow.length)}${l1.map(item => catButton(item.categoryId, item.name, 'l1', scanCatCount(item.categoryId))).join('')}${catInlineAddHtml('l1')}</div>${scanCatL1 ? `<div class="cat-row cat-buttons" role="group" aria-label="二级分类"><span class="cat-label">二级</span>${catButton('', '全部二级', 'l2', flow.length)}${l2.map(item => catButton(item.categoryId, item.name, 'l2', scanCatCount(item.categoryId))).join('')}${catInlineAddHtml('l2')}</div>` : ''}<div class="scan-table-wrap"><table class="scan-table scan-flow-table"><thead><tr>${columns.map(col => `<th${['账面数量','本次数量','同码累计','当前差异','零售价','进货价'].includes(col) ? ' class="num"' : ['序号','状态','商品类型','属性'].includes(col) ? ' class="col-center"' : ''}>${col}</th>`).join('')}</tr></thead><tbody>${rows || `<tr><td colspan="15" class="empty">${flow.length ? '当前筛选下没有流水' : '尚无扫码流水；扫码枪扫条码或手输条码按回车即可新增。'}</td></tr>`}</tbody></table></div></section></div></div>${editDialogHtml}${scanVoiceDialogHtml()}${scanImageDialogHtml()}`;
+    byId('scanner').innerHTML = `<div class="scan-layout"><div class="scan-main-col"><section class="scan-hero"><div class="scan-work-row"><form class="scan-main-form" id="scan-form" novalidate><label class="scan-input-label" for="barcode">条码</label><input id="barcode" class="scan-main-input" name="barcodeRaw" inputmode="text" autocomplete="off" maxlength="500" required autofocus placeholder="${scanAvailable ? '扫码枪扫这里，或输入条码按回车' : (round && round.state === 'paused' ? '已扫完，直接扫或输入条码回车：会自动恢复扫码' : '请先在账面库存导入账簿')}" ${canScanInput ? '' : 'disabled'}><label class="scan-input-label" for="scan-quantity">数量</label><input id="scan-quantity" class="scan-qty-input" name="quantity" type="number" min="1" max="99999" step="1" value="1" inputmode="numeric" ${canScanInput ? '' : 'disabled'}><button type="submit" class="primary scan-main-btn" ${canScanInput ? '' : 'disabled'}>记一行</button></form><button type="button" class="hold-main-btn" data-action="holds" ${round?.state === 'open' ? '' : 'disabled'}>挂单未核实 / 新建挂单</button></div><div id="scan-queue-status" class="callout" role="status" hidden></div><div class="scan-progress-strip"><span>已扫 <b>${int(summary.scannedSkus)}</b> / 应盘 SKU <b>${int(summary.ledgerSkus)}</b></span><span>剩余未扫 SKU <b>${int(summary.remainingSkus)}</b></span><span>实盘件数 <b>${int(summary.physicalUnits)}</b></span><span>扫码次数 <b>${int(summary.scanCount)}</b></span>${summary.deletedCount ? `<span>已删除 <b>${int(summary.deletedCount)}</b> 行</span>` : ''}${round ? `<button type="button" data-action="scan-toggle-stage" class="primary" ${busy ? 'disabled' : ''}>${isScanned ? '还没扫完 · 返回扫码' : '扫完了 · 去差异对账'}</button>` : ''}${isScanned ? `<button type="button" data-action="scan-finish" ${busy ? 'disabled' : ''}>结束盘点</button>` : ''}</div><div class="scan-secondary-row"><details class="more-settings"><summary>手动追加已知商品计数（可选）</summary><section class="scan-compact-editor" aria-label="手动追加已知商品计数"><form class="entry scan-count-entry" id="scan-count-form"><input type="search" id="scan-count-filter" placeholder="输入品名/条码/款号筛选" aria-label="筛选商品" style="width:170px;height:28px;font-size:12px" ${countAvailable ? '' : 'disabled'}><label>商品<select name="productId" required ${countAvailable ? '' : 'disabled'}>${productOptions}</select></label><label>数量<input name="quantity" type="number" min="1" max="99999" step="1" value="1" required ${countAvailable ? '' : 'disabled'}></label><button type="submit" class="primary" ${countAvailable ? '' : 'disabled'}>追加已知商品计数</button></form></section></details></div>${feedbackState ? `<p class="callout" role="status">${esc(feedbackState)}</p>` : ''}</section><section class="scan-compact-log" aria-label="扫码录入流水"><form id="scan-search-form" class="page-search" role="search"><input id="scan-search-text" name="query" type="search" aria-label="搜索扫码流水" value="${esc(scanQuery)}" placeholder="条码、款号、品名或品类"><button type="submit">搜索</button>${scanQuery ? '<button type="button" class="quiet" data-action="scan-clear">清除</button>' : ''}<span class="scan-status-inline"><label>状态<select id=\"scan-status\"><option value=\"\">全部状态</option>${['相符','盘盈','盘亏','陌生商品','新补录','已删除'].map(item => `<option value=\"${item}\" ${scanStatus === item ? 'selected' : ''}>${item}</option>`).join('')}</select></label></span></form><div class="cat-row cat-buttons" role="group" aria-label="一级分类"><span class="cat-label">一级</span>${catButton('', '全部一级', 'l1', flow.length)}${l1.map(item => catButton(item.categoryId, item.name, 'l1', scanCatCount(item.categoryId))).join('')}${catInlineAddHtml('l1')}</div>${scanCatL1 ? `<div class="cat-row cat-buttons" role="group" aria-label="二级分类"><span class="cat-label">二级</span>${catButton('', '全部二级', 'l2', flow.length)}${l2.map(item => catButton(item.categoryId, item.name, 'l2', scanCatCount(item.categoryId))).join('')}${catInlineAddHtml('l2')}</div>` : ''}<div class="scan-table-wrap"><table class="scan-table scan-flow-table"><thead><tr>${columns.map(col => `<th${['账面数量','本次数量','同码累计','当前差异','零售价','进货价'].includes(col) ? ' class="num"' : ['序号','状态','商品类型','属性'].includes(col) ? ' class="col-center"' : ''}>${col}</th>`).join('')}</tr></thead><tbody>${rows || `<tr><td colspan="15" class="empty">${flow.length ? '当前筛选下没有流水' : '尚无扫码流水；扫码枪扫条码或手输条码按回车即可新增。'}</td></tr>`}</tbody></table></div></section></div></div>${editDialogHtml}${scanVoiceDialogHtml()}${scanImageDialogHtml()}`;
+    if (canScanInput) {
+      byId('barcode').value = draftBarcode;
+      if (draftQuantity != null) byId('scan-quantity').value = draftQuantity;
+      if (activeId === 'barcode' || activeId === 'scan-quantity') byId(activeId)?.focus({ preventScroll: true });
+    }
+    paintScanQueue();
   }
 
   function getBusinessEvents(data) {
@@ -873,7 +899,10 @@ function barcodeFigure(code){
       const product = products.find(item => item.productId === event.productId);
       const isOpen = event.resolutionState === 'open';
       const label = isOpen ? '待核实' : event.resolutionState === 'sold' ? '已确认成交' : event.resolutionState || '已关闭';
-      const operations = isOpen ? `<button type="button" data-action="hold-confirm-sale" data-hold-id="${esc(event.eventId)}" ${event.scopeId ? '' : 'disabled title="原挂单 readModel 未提供 scopeId，不能安全按原范围确认成交"'}>确认成交</button><button type="button" data-action="hold-cancel" data-hold-id="${esc(event.eventId)}">取消挂单</button>` : '';
+      const operations = isOpen ? `<label>本笔已扫入实盘
+        <select data-hold-counted aria-label="本笔成交商品是否已扫入实盘">
+          <option value="">请选择</option><option value="yes">已扫</option><option value="no">未扫</option>
+        </select></label> <button type="button" data-action="hold-confirm-sale" data-hold-id="${esc(event.eventId)}" ${event.scopeId ? '' : 'disabled title="原挂单 readModel 未提供 scopeId，不能安全按原范围确认成交"'}>确认成交</button><button type="button" data-action="hold-cancel" data-hold-id="${esc(event.eventId)}">取消挂单</button>` : '';
       return `<li><div class="hold-info"><strong>${esc(product?.productName || event.productName || event.productId)} · ${int(event.physicalQtyUnits)} 件</strong><small class="meta">${esc(event.eventId)} · ${esc(label)}${event.scopeId ? ` · 范围 ${esc(event.scopeId)}` : ' · 范围字段未提供'}${event.locationId ? ` · 货位 ${esc(event.locationId)}` : ' · 未指定货位'}${event.note ? ` · ${esc(event.note)}` : ''}</small></div>${operations}</li>`;
     }).join('');
     const available = (model.availableScopes || []).filter(scope => ['open','queued','paused'].includes(scope.status));
@@ -1065,7 +1094,7 @@ function barcodeFigure(code){
       const occurred = event.occurredAt || event.physicalAt || event.recordedAt || event.createdAt || '';
       const type = event.decision || event.reviewStatus || event.movementType || event.eventType || label;
       const frozenProductName = event.productName || productNames.get(event.productId);
-      const content = [frozenProductName, event.productId && `商品 ${event.productId}`, event.barcodeRaw && `条码 ${event.barcodeRaw}`, event.physicalQtyUnits != null && `${event.physicalQtyUnits} 件`, event.previousQuantityUnits != null && `原数量 ${event.previousQuantityUnits}`, event.newQuantityUnits != null && `新数量 ${event.newQuantityUnits}`, event.mark && `标记 ${event.mark}`, Array.isArray(event.tags) && event.tags.length ? `标签 ${event.tags.join('、')}` : '', event.reason || event.reviewNote, event.pendingReason, event.scopeType && `范围 ${event.scopeType}:${event.scopeId || ''}`, event.sourceLocationId && `来源货位 ${event.sourceLocationId}`, event.targetLocationId && `目标货位 ${event.targetLocationId}`, event.noteText || event.note || event.evidenceNote].filter(Boolean).join(' · ');
+      const content = [frozenProductName, event.productId && `商品 ${event.productId}`, event.barcodeRaw && `条码 ${event.barcodeRaw}`, event.physicalQtyUnits != null && `${event.physicalQtyUnits} 件`, event.previousQuantityUnits != null && `原数量 ${event.previousQuantityUnits}`, event.newQuantityUnits != null && `新数量 ${event.newQuantityUnits}`, event.mark && `标记 ${event.mark}`, Array.isArray(event.tags) && event.tags.length ? `标签 ${event.tags.join('、')}` : '', event.reason || event.reviewNote, event.pendingReason, event.resolutionState && ({open:'待处理',sold:'已成交',cancelled:'已取消'})[event.resolutionState], event.scopeType && `范围 ${event.scopeType}:${event.scopeId || ''}`, event.sourceLocationId && `来源货位 ${event.sourceLocationId}`, event.targetLocationId && `目标货位 ${event.targetLocationId}`, event.noteText || event.note || event.evidenceNote].filter(Boolean).join(' · ');
       list.push({ occurred, label, type, content:content || '冻结事件未提供更多内容', id:event.eventId || event.reviewId || '' });
     }
     return list.sort((a,b)=>String(a.occurred).localeCompare(String(b.occurred)));
@@ -1306,6 +1335,7 @@ function barcodeFigure(code){
     if (!viewForPage[page]) return;
     if (page !== currentPage) { ledgerQuery = ''; filterQuery = ''; scanQuery = ''; scanStatus = ''; }
     if (currentPage === 'scan' && page !== 'scan') {
+      if (scanQueue.length || scanFailures.length) return feedback('请先处理待保存和未保存的扫码记录。', true);
       const unsent = byId('barcode')?.value.trim();
       if (unsent && !window.confirm('条码尚未提交。离开扫码页并放弃这段输入吗？')) return;
     }
@@ -1557,24 +1587,83 @@ function barcodeFigure(code){
     return Boolean(result);
   }
 
-  async function submitScan(event) {
+  function paintScanQueue() {
+    const node = byId('scan-queue-status');
+    if (!node) return;
+    node.hidden = !scanQueue.length && !scanFailures.length;
+    const pending = scanQueue.length ? `待保存 ${scanQueue.length} 笔` : '';
+    const retry = scanQueueBlocked
+      ? ' · 上一笔回执待确认 <button type="button" data-action="retry-scan-queue">确认原提交</button>'
+      : '';
+    const failed = scanFailures.map(({ barcodeRaw, quantity, message }, index) =>
+      `<li>${esc(barcodeRaw)} · ${quantity} 件未保存：${esc(message)} <button type="button" data-action="recover-scan" data-index="${index}">重新载入</button></li>`).join('');
+    node.innerHTML = `<span>${pending}</span>${retry}${failed ? `<ul>${failed}</ul>` : ''}`;
+  }
+
+  function submitScan(event) {
     event.preventDefault();
-    if (busy) return;
-    if (models.scan?.round?.state === 'paused') {
-      const resumed = await mutate('resumeRound', { roundId: models.scan.round.roundId }, '已恢复扫码。');
-      if (!resumed) return;
-    }
-    const barcodeRaw = String(byId('barcode')?.value || '').trim();
+    const input = byId('barcode');
+    const quantityInput = byId('scan-quantity');
+    const round = models.scan?.round;
+    const barcodeRaw = String(input?.value || '').trim();
+    const quantity = Number(quantityInput?.value);
     if (!barcodeRaw) return feedback('条码不能为空。', true);
-    if (!/^\d+$/.test(barcodeRaw)) return feedback('条码只能是数字，请删除非数字内容后重试。', true);
-    const qtyEl = byId('scan-quantity');
-    const qty = Math.max(1, Math.floor(Number(qtyEl?.value || 1)) || 1);
-    const result = await mutate('scanEntry', qty > 1 ? { barcodeRaw, quantity: qty } : { barcodeRaw }, '已记录。');
-    if (result) {
-      if (scanQuery || scanStatus) { scanQuery = ''; scanStatus = ''; renderScan(); }
-      const input = byId('barcode');
-      if (input) { input.value = ''; input.focus({ preventScroll: true }); }
-      const q2 = byId('scan-quantity'); if (q2) q2.value = '1';
+    if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 99999) {
+      return feedback('数量须为 1 到 99999 的整数，本笔未保存。', true);
+    }
+    if (!round || !['open', 'paused'].includes(round.state)) return feedback('当前没有可扫码的轮次，本笔未保存。', true);
+    if ((busy && !drainingScans) || unresolvedCountRequest) return feedback('上一项操作尚未完成，本笔未保存。', true);
+    scanQueue.push({ roundId: round.roundId, barcodeRaw, quantity, occurredAt: new Date().toISOString() });
+    input.value = '';
+    quantityInput.value = '1';
+    input.focus({ preventScroll: true });
+    paintScanQueue();
+    if (!scanQueueBlocked) void drainScanQueue();
+  }
+
+  async function drainScanQueue() {
+    if (busy || drainingScans || !scanQueue.length) return;
+    drainingScans = true;
+    scanQueueBlocked = false;
+    busy = true;
+    let saved = 0;
+    try {
+      while (scanQueue.length) {
+        const item = scanQueue[0];
+        if (models.scan?.round?.state === 'paused') {
+          item.resumePayload ??= request({ roundId: item.roundId });
+          const resumed = await window.shishu.resumeRound(item.resumePayload);
+          if (Number.isSafeInteger(resumed?.revision)) revision = Math.max(revision, resumed.revision);
+          if (resumed?.ok === false) {
+            scanQueue.shift();
+            scanFailures.push({ ...item, message: resumed.error?.message || '轮次未恢复' });
+            continue;
+          }
+          if (!resumed?.ok) throw new Error('未收到恢复轮次的明确回执。');
+          models.scan.round = { ...models.scan.round, state: 'open' };
+        }
+        item.payload ??= request({
+          roundId: item.roundId, barcodeRaw: item.barcodeRaw, quantity: item.quantity, occurredAt: item.occurredAt
+        });
+        const response = await window.shishu.scanEntry(item.payload);
+        if (Number.isSafeInteger(response?.revision)) revision = Math.max(revision, response.revision);
+        if (response?.ok !== true && response?.ok !== false) throw new Error('未收到扫码保存的明确回执。');
+        scanQueue.shift();
+        if (response.ok) saved += 1;
+        else scanFailures.push({ ...item, message: response.error?.message || '数据库拒绝了本笔' });
+        paintScanQueue();
+      }
+      if (saved) { scanQuery = ''; scanStatus = ''; }
+      models.scan = await read('scan');
+      if (saved) feedback(`本批已保存 ${saved} 笔。`);
+    } catch (error) {
+      scanQueueBlocked = scanQueue.length > 0;
+      feedback(scanQueueBlocked ? '扫码回执待确认，请点击「确认原提交」。' : `保存已确认，刷新失败：${error.message}`, true);
+    } finally {
+      busy = false;
+      drainingScans = false;
+      if (currentPage === 'scan') renderScan();
+      paintScanQueue();
     }
   }
   function scanOpenEdit(entryId) {
@@ -1620,6 +1709,8 @@ function barcodeFigure(code){
     if (result) { scanEditEntryId = ''; renderScan(); }
   }
   async function scanToggleStage() {
+    if (scanQueue.length) return feedback('还有扫码待确认，保存完成后再切换盘点阶段。', true);
+    if (scanFailures.length) return feedback('有未保存的扫码，请确认提示并补录后再结束扫码。', true);
     const round = models.scan?.round;
     if (!round) return;
     const action = round.state === 'paused' ? 'resumeRound' : 'pauseRound';
@@ -1629,9 +1720,9 @@ function barcodeFigure(code){
   async function scanFinishRound() {
     const round = models.scan?.round;
     if (!round || round.state !== 'paused') return;
-    if (!window.confirm('确认结束本轮盘点？结束后 03–05 将冻结为历史归档，且不可再扫码。')) return;
-    const confirmedScopeIds = (models.scan?.availableScopes || []).map(scope => scope.scopeId);
-    await mutate('finishRound', { roundId: round.roundId, confirmedScopeIds, confirmed: true }, '盘点已结束并归档。');
+    if (scanQueue.length || scanFailures.length) return feedback('请先处理待保存或未保存的扫码。', true);
+    await navigateAndRefresh('reconciliation');
+    feedback('请在差异对账核对后结束盘点。');
   }
   async function submitKnownCount(event) {
     event.preventDefault();
@@ -1696,7 +1787,7 @@ function barcodeFigure(code){
     const hex = [...new Uint8Array(digest)].map(value => value.toString(16).padStart(2,'0')).join('');
     return `SALE-${hex}`;
   }
-  async function resolveHold(holdEventId, resolution) {
+  async function resolveHold(holdEventId, resolution, countedInRound) {
     if (blockNewHoldOperation()) return;
     const model = models.scan, round = model?.round;
     if (!round || round.state !== 'open') return feedback('当前轮次不可处理挂单。', true);
@@ -1704,7 +1795,10 @@ function barcodeFigure(code){
     let pending = null;
     try {
       const payload = { holdEventId, resolution };
-      if (resolution === 'confirm-sale') payload.saleEventId = await stableSaleId(holdEventId);
+      if (resolution === 'confirm-sale') {
+        payload.saleEventId = await stableSaleId(holdEventId);
+        payload.countedInRound = countedInRound;
+      }
       const operationLabel = resolution === 'confirm-sale' ? '成交确认' : '取消挂单';
       const successText = resolution === 'confirm-sale'
         ? '成交已提交；挂单关联与库存投影已刷新。'
@@ -1814,6 +1908,20 @@ function barcodeFigure(code){
     else if (value !== '__all__') payload.locationId = value;
     const result = await mutate('exportReport', payload, '按所选货位导出请求已完成。');
     if (result?.fileName) feedback(`已导出：${result.fileName}`);
+  }
+  async function restoreSelectedBackup(file) {
+    if (!file) return;
+    if (file.size > 128 * 1024 * 1024) return feedback('备份大于 128 MB，超出本版本支持的范围。', true);
+    if (!window.confirm(`恢复「${file.name}」会替换当前盘点数据。软件会先保留一份用于撤回的备份。确认恢复？`)) return;
+    try {
+      const result = await mutate('restoreBackup', {
+        confirmed: true, fileName: file.name, fileData: await file.arrayBuffer()
+      }, '备份已恢复。');
+      if (result) {
+        window.alert(`恢复成功。如需撤回，请选择备份目录中的「${result.preRestoreBackupFileName}」。`);
+        window.location.reload();
+      }
+    } catch (error) { feedback(`无法读取备份：${error.message}`, true); }
   }
   async function resetOperationalData() {
     if (!window.confirm('将按专用测试清理范围清除归档及操作事件，并清空商品货位分配；实际库存、账簿/冻结账面、商品与货位身份和 2.5D 场景结构保留。此操作不可撤销，确定继续？')) return;
@@ -2367,12 +2475,32 @@ function barcodeFigure(code){
     if (action === 'zone') { event.preventDefault(); selectZone(button.dataset.id); return; }
     if (action === 'region-close') { selectedZone=''; scene?.reset(); renderFloor(); return; }
     if (action === 'close-detail') { byId('detail')?.close(); return; }
-    if (action === 'hold-confirm-sale') { void resolveHold(button.dataset.holdId, 'confirm-sale'); return; }
+    if (action === 'hold-confirm-sale') {
+      const counted = button.closest('li')?.querySelector('[data-hold-counted]')?.value;
+      if (!counted) return feedback('请选择这笔成交商品是否已扫入本轮实盘。', true);
+      void resolveHold(button.dataset.holdId, 'confirm-sale', counted === 'yes');
+      return;
+    }
     if (action === 'hold-cancel') { void resolveHold(button.dataset.holdId, 'cancel'); return; }
     if (action === 'retry-ledger-commit') { void retryPendingLedgerCommit(unresolvedLedgerCommit); return; }
     if (action === 'commit-ledger') { void commitLedger(); return; }
     if (action === 'scan-toggle-stage') { void scanToggleStage(); return; }
     if (action === 'scan-finish') { void scanFinishRound(); return; }
+    if (action === 'retry-scan-queue') { void drainScanQueue(); return; }
+    if (action === 'recover-scan') {
+      const index = Number(button.dataset.index);
+      const item = scanFailures[index];
+      const input = byId('barcode');
+      if (!item || !input || input.value.trim()) return feedback('请先处理当前条码输入。', true);
+      if (item.roundId !== models.scan?.round?.roundId) return feedback('该笔属于其他轮次，请核对后处理。', true);
+      input.value = item.barcodeRaw;
+      byId('scan-quantity').value = String(item.quantity);
+      input.focus({ preventScroll: true });
+      input.select();
+      scanFailures.splice(index, 1);
+      paintScanQueue();
+      return;
+    }
     if (action === 'scan-product-detail') {
       const pid = button.dataset.productId || '';
       const bc = button.dataset.barcode || '';
@@ -2480,6 +2608,13 @@ function barcodeFigure(code){
     }
     if (action === 'ledger-clear') { ledgerQuery=''; void readCurrentPage().then(renderCurrent).catch(error=>feedback(`搜索失败：${error.message}`,true)); return; }
     if (action === 'discard-ledger-preview') { if (blockNewLedgerImport()) return; ledgerPreviewSerial++; preview=null; lastLedgerFile=null; lastLedgerRoundName=''; renderLedger(); feedback('已放弃账簿预览；未写入。'); return; }
+    if (action === 'db-backup') {
+      void mutate('createBackup', { confirmed: true }, '备份已生成并通过校验。').then(result => {
+        if (result) window.alert(`备份位置：${result.filePath}`);
+      });
+      return;
+    }
+    if (action === 'db-restore') { byId('restore-backup-file')?.click(); return; }
     if (action === 'reset-operational') { void resetOperationalData(); return; }
     if (action === 'open-archive') { void openArchive(button.dataset.archiveId); return; }
     if (action === 'records-list') { selectedArchiveId=''; selectedArchiveModel=null; selectedArchiveRound=null; selectedArchiveReconcile=null; renderRecords(); return; }
@@ -2655,6 +2790,12 @@ function barcodeFigure(code){
   }
   function onChange(event) {
     const target = event.target;
+    if (target?.id === 'restore-backup-file') {
+      const file = target.files?.[0];
+      target.value = '';
+      void restoreSelectedBackup(file);
+      return;
+    }
     if (target.matches('input[data-cat-rename]')) {
       const renameId = target.dataset.catRename || '';
       const nextName = String(target.value || '').trim();
@@ -2749,20 +2890,16 @@ function barcodeFigure(code){
     document.addEventListener('dblclick', event => {
       if (event.target.closest('button,input,select')) return;
       const editSpan = event.target.closest('[data-scan-edit]');
-      if (editSpan && currentPage === 'scan') return scanInlineRename(editSpan);
+      if (editSpan && currentPage === 'scan') {
+        if (editSpan.closest('[data-scan-source="manual-count"]')) return feedback('手动追加记录可在差异页修正实盘。', true);
+        return scanInlineRename(editSpan);
+      }
     });
     document.addEventListener('cancel', event => {
       if (event.target.id === 'scan-edit-dialog') scanEditEntryId = '';
     });
     document.addEventListener('submit', onSubmit);
     document.addEventListener('change', onChange);
-    document.addEventListener('input', event => {
-      if (event.target && event.target.id === 'barcode') {
-        const v = String(event.target.value || '');
-        const digits = v.replace(/[^0-9]/g, '');
-        if (digits !== v) event.target.value = digits;
-      }
-    });
     document.addEventListener('input', event => {
       if (event.target.id !== 'scan-count-filter') return;
       const sel = byId('scan-count-form')?.querySelector('select[name="productId"]');
@@ -2866,8 +3003,10 @@ function barcodeFigure(code){
       renderCurrent();
       if (currentPage === 'reconciliation') loadReconciliationFrame();
     }).catch(error => feedback(`首次读取失败：${error.message}`, true));
-    if (typeof window.shishu.onDataChanged === 'function') window.shishu.onDataChanged(() => {
-      void readAll().then(async () => { await refreshSelectedArchiveIfNeeded(); await refreshInventoryBatchIfNeeded(); renderCurrent(); })
+    if (typeof window.shishu.onDataChanged === 'function') window.shishu.onDataChanged(event => {
+      if (drainingScans) return;
+      if (Number.isSafeInteger(event?.revision) && event.revision <= revision) return;
+      void readCurrentPage().then(async () => { await refreshSelectedArchiveIfNeeded(); await refreshInventoryBatchIfNeeded(); renderCurrent(); })
         .catch(error => feedback(`数据已变化，但重读失败：${error.message}`, true));
     });
     renderCurrent();
@@ -2885,7 +3024,7 @@ function barcodeFigure(code){
     return tag === 'input' || tag === 'textarea' || tag === 'select' || t.isContentEditable;
   };
   const grab = () => {
-    if (!isScan()) return;
+    if (!isScan() || editable(document.activeElement) || document.querySelector('dialog[open]')) return;
     const el = input();
     if (el && document.activeElement !== el) { try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); } }
   };

@@ -181,10 +181,13 @@ function liveInventoryReadModel({ db, round, Inventory, filters = {} }) {
       product.retail_price_cents AS retailPriceCents, product.cost_price_cents AS costPriceCents,
       product.retail_price_decimal AS retailPriceDecimal, product.cost_price_decimal AS costPriceDecimal,
       product.metadata_json AS metadataJson,
-      (SELECT MIN(alias.barcode) FROM barcode_alias AS alias WHERE alias.product_id=product.product_id AND alias.status='active') AS barcode,
+      barcodes.barcode,
       balance.quantity_units AS actualPhysicalUnits
     FROM product LEFT JOIN category ON category.category_id=product.category_id
-    LEFT JOIN inventory_balance AS balance ON balance.product_id=product.product_id`).all();
+    LEFT JOIN inventory_balance AS balance ON balance.product_id=product.product_id
+    LEFT JOIN (
+      SELECT product_id, MIN(barcode) AS barcode FROM barcode_alias WHERE status='active' GROUP BY product_id
+    ) AS barcodes ON barcodes.product_id=product.product_id`).all();
   const allocationRows = db.prepare(`SELECT balance.product_id AS productId, balance.location_id AS locationId,
       balance.quantity_units AS physicalUnits, location.name AS locationName, location.location_type AS locationType
     FROM product_location_balance AS balance LEFT JOIN location ON location.location_id=balance.location_id

@@ -1,7 +1,7 @@
 'use strict';
 
 const {
-  COMMAND_NAMES, COMMAND_MODES, VIEW_KEYS, PRODUCT_KINDS
+  COMMAND_NAMES, COMMAND_MODES, VIEW_KEYS, PRODUCT_KINDS, MAX_BACKUP_BYTES
 } = require('../contracts/index.ts');
 const { CommandError } = require('./errors');
 
@@ -29,14 +29,14 @@ const FIELDS = Object.freeze({
   updateEditLogReason: [...MUTATION_FIELDS, 'sequence', 'reason'],
   editPermission: [...MUTATION_FIELDS, 'action', 'password', 'newPassword'],
   skipLedgerIssue: [...MUTATION_FIELDS, 'batchId', 'rowNumber', 'reason'],
-  scanEntry: [...MUTATION_FIELDS, 'barcodeRaw', 'quantity', 'note', 'occurredAt'],
+  scanEntry: [...MUTATION_FIELDS, 'roundId', 'barcodeRaw', 'quantity', 'note', 'occurredAt'],
   editScanEntry: [...MUTATION_FIELDS, 'entryId', 'patch', 'reason'],
   deleteScanEntry: [...MUTATION_FIELDS, 'entryId'],
   restoreScanEntry: [...MUTATION_FIELDS, 'entryId'],
   updateNote: [...MUTATION_FIELDS, 'scopeType', 'scopeId', 'noteText', 'supersedesNoteId'],
   recordServiceCount: [...MUTATION_FIELDS, 'roundId', 'productId', 'barcodeRaw', 'quantity', 'note'],
   createHold: [...MUTATION_FIELDS, 'roundId', 'scopeId', 'productId', 'quantity', 'note', 'locationId'],
-  resolveHold: [...MUTATION_FIELDS, 'holdEventId', 'resolution', 'saleEventId', 'sourceDocumentKey', 'physicalAt', 'note'],
+  resolveHold: [...MUTATION_FIELDS, 'holdEventId', 'resolution', 'saleEventId', 'countedInRound', 'sourceDocumentKey', 'physicalAt', 'note'],
   reviewItem: [...MUTATION_FIELDS, 'roundId', 'productId', 'eventId', 'status', 'reviewFingerprint', 'mark', 'tags', 'reason', 'source', 'mode', 'items', 'note', 'confirmMissingZero', 'scopeId'],
   resolveUnmatched: [...MUTATION_FIELDS, 'eventId', 'productId', 'newProduct'],
   finishRound: [...MUTATION_FIELDS, 'roundId', 'confirmedScopeIds', 'confirmed', 'source'],
@@ -239,6 +239,7 @@ function validateCommandPayload(command, payload) {
       optionalString(payload.reason, 'reason', { max: 2000 });
       break;
     case 'scanEntry':
+      optionalString(payload.roundId, 'roundId', { max: 200 });
       requiredString(payload.barcodeRaw, 'barcodeRaw', { max: 500 });
       if (payload.quantity !== undefined) integer(payload.quantity, 'quantity', { min: 1, max: 99999 });
       optionalString(payload.note, 'note', { max: 2000 });
@@ -294,6 +295,10 @@ function validateCommandPayload(command, payload) {
       enumValue(payload.resolution, new Set(['confirm-sale', 'cancel']), 'resolution');
       if (payload.resolution === 'confirm-sale') requiredString(payload.saleEventId, 'saleEventId', { max: 200 });
       optionalString(payload.saleEventId, 'saleEventId', { max: 200 });
+      if (payload.countedInRound !== undefined &&
+        (payload.resolution !== 'confirm-sale' || typeof payload.countedInRound !== 'boolean')) {
+        fail('计入实盘状态仅用于成交确认，必须为布尔值。', 'countedInRound');
+      }
       optionalString(payload.sourceDocumentKey, 'sourceDocumentKey', { max: 300 });
       optionalString(payload.physicalAt, 'physicalAt', { max: 80 });
       optionalString(payload.note, 'note', { max: 2000 });
@@ -385,7 +390,7 @@ function validateCommandPayload(command, payload) {
       break;
     case 'restoreBackup':
       requiredString(payload.fileName, 'fileName', { max: 255 });
-      fileBytes(payload.fileData, 'fileData');
+      fileBytes(payload.fileData, 'fileData', MAX_BACKUP_BYTES);
       if (payload.confirmed !== true) fail('恢复备份前需要确认。', 'confirmed');
       break;
     default:

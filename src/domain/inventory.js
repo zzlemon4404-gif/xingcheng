@@ -264,7 +264,7 @@ function validateScopeLocation(round, scopeId, locationId, product) {
   return null;
 }
 
-function calculateRowModel(round, productId, { eventId } = {}) {
+function calculateRowModel(round, productId, { eventId, physicalTotals } = {}) {
   const product = round.products[productId];
   if (!product) return null;
   const ledger = currentLedger(round, productId);
@@ -274,7 +274,7 @@ function calculateRowModel(round, productId, { eventId } = {}) {
   let displayedCoverage = coverage.coverage;
   if (!identityKnown) displayedCoverage = 'needs_review';
   if (pending.length) displayedCoverage = 'needs_review';
-  const physicalQtyUnits = product.productKind === 'physical' && identityKnown ? totalPhysical(round, product) : null;
+  const physicalQtyUnits = product.productKind === 'physical' && identityKnown ? (physicalTotals ? physicalTotals.get(productId) ?? null : totalPhysical(round, product)) : null;
   const bookQtyMilli = ledger?.bookQtyMilli ?? null;
   const expectedQty = expectedQtyMilli(round, productId);
   const canCompare = product.productKind === 'physical' && identityKnown && coverage.complete && pending.length === 0 && physicalQtyUnits !== null && expectedQty !== null;
@@ -315,7 +315,13 @@ function calculateRowModel(round, productId, { eventId } = {}) {
 }
 
 function calculateRound(round) {
-  const rows = round.productIds.map(productId => calculateRowModel(round, productId)).filter(Boolean);
+  const physicalTotals = new Map();
+  for (const cell of Object.values(round.coverageCells || {})) {
+    if (Number.isSafeInteger(cell?.physicalQtyUnits)) {
+      physicalTotals.set(cell.productId, (physicalTotals.get(cell.productId) ?? 0) + cell.physicalQtyUnits);
+    }
+  }
+  const rows = round.productIds.map(productId => calculateRowModel(round, productId, { physicalTotals })).filter(Boolean);
   const physical = rows.filter(row => row.productKind === 'physical');
   const moneyRetail = sumCents(physical.map(row => row.retailDiffCents));
   const moneyCost = sumCents(physical.map(row => row.costDiffCents));
@@ -489,12 +495,19 @@ function mutateTransferLocation(round, payload, options) {
     coverage: coverageState(round, product).coverage } };
 }
 
-function applyMovementPhysicalProjection(round, product, quantity, occurredAt, locationId, direction) {
+function applyMovementPhysicalProjection(round, product, quantity, occurredAt, locationId, direction, countedHoldSale = false) {
   const locations = requiredLocations(round, product);
+  const countedAtExplicitLocation = countedHoldSale && Number.isSafeInteger(getCell(round, product.productId, locationId)?.physicalQtyUnits);
   const relevantCells = locations.map(location => getCell(round, product.productId, location)).filter(Boolean);
   const countedCells = relevantCells.filter(cell => cell.physicalQtyUnits !== null);
-  if (!countedCells.length) return { applied: false, pendingReason: null };
-  if (locationId === null) {
+  if (!countedCells.length && !countedAtExplicitLocation) return { applied: false, pendingReason: null };
+  if (countedHoldSale && locationId === null && !countedAtExplicitLocation) {
+    const saleTime = Date.parse(occurredAt);
+    if (countedCells.some(cell => Date.parse(cell.completedAt || cell.lastCountAt) <= saleTime)) {
+      return { applied: false, pendingReason: 'SALE_LOCATION_UNCONFIRMED' };
+    }
+  }
+  if (locationId === null && !countedAtExplicitLocation) {
     const time = Date.parse(occurredAt);
     const allCountsAfterMovement = Number.isFinite(time) && countedCells.every(cell => {
       const countTime = Date.parse(cell.completedAt || cell.lastCountAt);
@@ -516,8 +529,8 @@ function applyMovementPhysicalProjection(round, product, quantity, occurredAt, l
   const eventTime = Date.parse(occurredAt);
   const referenceTime = Date.parse(cell.completedAt || cell.lastCountAt);
   if (!Number.isFinite(referenceTime)) return { applied: false, pendingReason: 'COUNT_TIME_UNKNOWN' };
-  if (eventTime <= referenceTime) return { applied: false, pendingReason: null };
-  if (!cell.verifiedComplete) return { applied: false, pendingReason: 'MOVEMENT_DURING_PARTIAL_COVERAGE' };
+  if (eventTime < referenceTime || (eventTime === referenceTime && !countedHoldSale)) return { applied: false, pendingReason: null };
+  if (!cell.verifiedComplete && !countedHoldSale) return { applied: false, pendingReason: 'MOVEMENT_DURING_PARTIAL_COVERAGE' };
   if (direction < 0 && cell.physicalQtyUnits < quantity) return { applied: false, pendingReason: 'PHYSICAL_QTY_UNDERFLOW' };
   cell.physicalQtyUnits += direction * quantity;
   cell.lastCountAt = occurredAt;
@@ -610,8 +623,12 @@ function mutateRecordMovement(round, payload, options) {
   record.expectedDeltaMilli = record.ledgerDeltaMilli;
   if (payload.isInCountProjection === true) {
     record.isInCountProjection = true;
-  } else if (direction !== 0) {
-    const physical = applyMovementPhysicalProjection(round, product, quantity, occurredAt, locationId, direction);
+  } else if (direction !== 0 && payload.holdCountedInRound !== false) {
+    const physical = applyMovementPhysicalProjection(round, product, quantity, occurredAt, locationId, direction,
+      movementType === 'sale' && Boolean(originalEventId));
+    if (payload.holdCountedInRound === true && !physical.applied && !physical.pendingReason) {
+      return reject('CONFLICT', '未找到可扣减的本轮实盘，请核对成交商品是否已经扫码。', round.revision);
+    }
     record.pendingReason = physical.pendingReason;
     record.isInCountProjection = physical.applied;
     record.physicalDeltaUnits = physical.applied ? direction * quantity : 0;
@@ -775,10 +792,14 @@ function mutateResolveHold(round, payload, options = {}) {
       productId: hold.productId, movementType: 'sale', quantity: hold.physicalQtyUnits,
       scopeId: hold.scopeId, locationId: hold.locationId, originalEventId: hold.eventId,
       physicalAt: payload.physicalAt, ledgerAt: payload.physicalAt,
+      holdCountedInRound: payload.countedInRound,
       sourceDocumentKey: payload.sourceDocumentKey, evidenceNote: payload.note,
       eventId: payload.saleEventId, requestId: payload.requestId
     }, options);
     if (!sale.ok) return sale;
+    if (sale.data.pendingReason) {
+      return reject('CONFLICT', '成交数量超出可核实的账面或实盘数量，请先核对商品和数量。', round.revision);
+    }
     saleEventId = sale.data.eventId;
   }
   hold.resolutionState = 'sold';

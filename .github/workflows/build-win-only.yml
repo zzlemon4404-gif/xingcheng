@@ -1,6 +1,8 @@
 name: Windows x64 installer (build only)
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [shishu-inventory-v1]
   push:
     tags:
       - 'build-*'
@@ -10,8 +12,6 @@ jobs:
   build:
     runs-on: windows-latest
     timeout-minutes: 35
-    permissions:
-      contents: write
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -19,7 +19,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
       - name: Confirm source and platform
         shell: pwsh
         run: |
@@ -29,12 +29,18 @@ jobs:
           if ((node -p process.platform) -ne 'win32' -or (node -p process.arch) -ne 'x64') { throw 'Windows x64 required' }
       - name: Install dependencies
         shell: pwsh
-        run: npm install
+        run: npm ci
+      - name: Verify database, reconciliation and Excel
+        shell: pwsh
+        run: npm test
       - name: Build Windows installer
         shell: pwsh
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: npm run dist:win -- --publish never
+      - name: Verify Electron desktop workflow
+        shell: pwsh
+        run: npm run test:desktop
       - name: Check installer and deny any packaged data files
         shell: pwsh
         run: |
@@ -48,15 +54,20 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'ASAR data check failed' }
           $exe | Select-Object Name,Length
           Get-FileHash -LiteralPath $exe[0].FullName -Algorithm SHA256
-      - name: Publish only verified installer
+      - name: Stage installer and checksum
         shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
+          $ErrorActionPreference='Stop'
           $exe = @(Get-ChildItem -LiteralPath dist -File -Filter '*Setup*.exe')
           if ($exe.Count -ne 1) { throw 'Expected a unique installer' }
-          gh release delete yuluo-1.0.0 --repo zzlemon4404-gif/xingcheng --yes --cleanup-tag 2>$null
-          Write-Host 'cleaned previous release (if any)'
-          gh release create yuluo-1.0.0 --repo zzlemon4404-gif/xingcheng --target ${{ github.sha }} --title '羽落星城盘点 1.0.0 Windows x64' --notes '羽落星城盘点 v1.0.0，含小助手（休息提醒/天气/记事本）、设置页、品牌改名与 logo。' "$($exe[0].FullName)"
-          if ($LASTEXITCODE -ne 0) { throw 'Release publication failed' }
-          gh release view yuluo-1.0.0 --repo zzlemon4404-gif/xingcheng --json url,assets,tagName
+          $sha = (git rev-parse --short HEAD).Trim()
+          $name = "Yuluo-Setup-$sha-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT.exe"
+          New-Item -ItemType Directory -Path candidate | Out-Null
+          Copy-Item -LiteralPath $exe[0].FullName -Destination (Join-Path candidate $name)
+          $hash = (Get-FileHash -LiteralPath (Join-Path candidate $name) -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $name" | Set-Content -Encoding ascii candidate/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yuluo-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          path: candidate/
+          if-no-files-found: error

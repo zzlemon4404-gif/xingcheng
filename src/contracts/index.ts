@@ -38,6 +38,7 @@ const runtime_COMMAND_NAMES = [
   'deleteArchive', 'reopenRound', 'resetOperationalData', 'createBackup', 'restoreBackup', 'editLedger', 'editPermission', 'skipLedgerIssue',
   'scanEntry', 'editScanEntry', 'deleteScanEntry', 'restoreScanEntry'
 ] as const;
+const MAX_BACKUP_BYTES = 128 * 1024 * 1024;
 export declare const COMMAND_NAMES: typeof runtime_COMMAND_NAMES;
 export type CommandName = typeof COMMAND_NAMES[number];
 export type CommandMode = 'read' | 'mutation' | 'side-effect' | 'replacement';
@@ -527,7 +528,7 @@ export type ResolveHoldRequest = MutationRequest & {
   holdEventId: EntityId;
   sourceDocumentKey?: string; physicalAt?: string; note?: string;
 } & (
-  { resolution: 'confirm-sale'; saleEventId: EntityId } |
+  { resolution: 'confirm-sale'; saleEventId: EntityId; countedInRound?: boolean } |
   { resolution: 'cancel'; saleEventId?: EntityId }
 );
 export interface ReviewItemRequest extends MutationRequest {
@@ -637,6 +638,7 @@ export interface ShishuApi {
 }
 
 module.exports = {
+  MAX_BACKUP_BYTES,
   VIEW_KEYS: runtime_VIEW_KEYS,
   ROUND_STATES: runtime_ROUND_STATES,
   COVERAGE_STATES: runtime_COVERAGE_STATES,
