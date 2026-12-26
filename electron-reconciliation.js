@@ -116,6 +116,8 @@ const code128Patterns={"0":"BaBbBb","1":"BbBaBb","2":"BbBbBa","3":"AbAbBc","4":"
       extraFilters.innerHTML = `<summary>更多筛选</summary><div class="workflow-more-panel">
         <div id="r05-scope-switch"><button type="button" data-scope-view="abnormal" class="active">默认异常</button><button type="button" data-scope-view="all">包含未扫</button></div></div>`;
       extraFilters.querySelector('.workflow-more-panel').append(tabRow);
+      extraFilters.open = true;
+      extraFilters.classList.add('r05-flat');
       filterBar.append(extraFilters);
     }
 

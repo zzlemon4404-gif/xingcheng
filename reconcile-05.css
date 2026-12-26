@@ -394,3 +394,11 @@ input[type=search],input[type=text],select{height:32px!important;font-size:13px!
 .r05-code-btn.r05-barcode-btn{all:unset!important;display:block!important;width:100%!important;cursor:pointer!important;text-align:center!important}
 .r05-barcode-btn svg{display:block!important;width:100%!important;max-width:130px!important;height:28px!important;margin:0 auto!important}
 .r05-barcode-btn .r05-barcode-num{display:block!important;font:10px/1.2 Consolas,monospace!important;color:#444!important;margin-top:2px!important}
+
+/* 「更多筛选」改成常驻平铺工具条（去掉折叠按钮与外框，chips 一行排开） */
+details.r05-flat{border:0!important;background:transparent!important;margin:6px 0 4px!important;display:block!important}
+details.r05-flat>summary{display:none!important}
+details.r05-flat>.workflow-more-panel{position:static!important;display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:8px!important;padding:0!important;margin:0!important;border:0!important;background:transparent!important;box-shadow:none!important;max-width:none!important;width:auto!important}
+details.r05-flat .workflow-more-panel>div{display:inline-flex!important;flex-wrap:wrap!important;align-items:center!important;gap:6px!important;margin:0!important}
+details.r05-flat #r05-scope-switch{display:inline-flex!important;gap:6px!important;padding-right:8px!important;margin-right:4px!important;border-right:1px solid #e6e6e6!important}
+details.r05-flat button,details.r05-flat select{height:30px!important;min-height:30px!important;font-size:12.5px!important;border-radius:6px!important}
