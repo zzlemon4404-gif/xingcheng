@@ -51,3 +51,7 @@ body.tidy-workflow details.workflow-more:not(#ledger-status-more),details.workfl
 details#ledger-status-more{position:static!important;display:inline-flex!important;align-items:center!important;margin:0!important}
 details#ledger-status-more>summary{display:none!important}
 details#ledger-status-more>.workflow-more-panel{position:static!important;display:inline-flex!important;align-items:center!important;gap:6px!important;padding:0!important;margin:0!important;background:transparent!important;border:0!important;box-shadow:none!important;z-index:auto!important}
+
+/* 页签被压成 81px 宽、其余 3 个按钮溢出到屏幕外 → 强制 max-content + 不换行 */
+body.tidy-workflow #ledger > .ledger-tabs{width:max-content!important;max-width:none!important;display:flex!important;flex-wrap:nowrap!important;white-space:nowrap!important}
+body.tidy-workflow #ledger > .ledger-tabs > *{flex:0 0 auto!important;white-space:nowrap!important}
