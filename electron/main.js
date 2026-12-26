@@ -60,7 +60,9 @@ function createWindow() {
   return mainWindow;
 }
 
-app.whenReady().then(() => {
+const hasInstanceLock = app.requestSingleInstanceLock();
+if (!hasInstanceLock) app.quit();
+else app.whenReady().then(() => {
   const userDataPath = app.getPath('userData');
   const dataFile = path.join(userDataPath, 'shishu-inventory.sqlite');
   databaseManager = new DatabaseManager(dataFile);
@@ -100,6 +102,12 @@ app.whenReady().then(() => {
   app.quit();
 });
 
+app.on('second-instance', () => {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+});
 app.on('before-quit', () => {
   mobileSync?.stop();
   ipcMain.removeHandler('shishu:mobile-sync-control');

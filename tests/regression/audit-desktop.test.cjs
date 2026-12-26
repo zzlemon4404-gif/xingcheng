@@ -21,6 +21,17 @@ test('桌面正常入口，每条均用合成数据', {timeout:90000},async t=>{
     const page=await app.firstWindow();
     page.setDefaultTimeout(5000);
     await page.waitForSelector('header nav');
+    await t.test('同一隔离数据库重复启动只保留一个主窗口',async()=>{
+      const {spawn}=require('node:child_process');
+      const child=spawn(load('electron'),[process.cwd(),'--user-data-dir='+dir],{stdio:'ignore',windowsHide:true});
+      let timer;
+      const exited=await new Promise((resolve,reject)=>{
+        child.once('error',reject); child.once('exit',code=>{clearTimeout(timer);resolve(code);});
+        timer=setTimeout(()=>{child.kill();reject(new Error('第二实例未正常退出'));},8000);
+      });
+      assert.equal(exited,0);
+      assert.equal(app.windows().length,1);
+    });
     const w=new Excel.Workbook();
     const sheet=w.addWorksheet('导出商品详情');
     sheet.addRow(['商品类型','条码/简码','商品名称','库存','门店零售价(元)','平均进货价','售卖方式','店内末级品类']);
