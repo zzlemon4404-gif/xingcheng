@@ -135,6 +135,14 @@ test('桌面正常入口，每条均用合成数据', {timeout:90000},async t=>{
       const unknown=page.locator('#scanner tr[data-scan-entry]').filter({has:page.locator('td[data-scan-status="陌生商品"]')}).first();
       await unknown.waitFor();
       assert.equal(await color('陌生商品'),'rgb(161, 98, 7)');
+      await nav('reconciliation');
+      const frame=page.frameLocator('#reconcile-frame');
+      for(const [status,bg] of [['盘盈','rgb(220, 252, 231)'],['盘亏','rgb(254, 226, 226)'],['陌生','rgb(254, 243, 199)']]){
+        const flag=frame.locator('.flag[data-r05-status="'+status+'"]').first();
+        await flag.waitFor();
+        assert.equal(await flag.evaluate(el=>getComputedStyle(el).backgroundColor),bg);
+      }
+      await nav('scan');
       await unknown.locator('[data-action=scan-delete]').click();
       await page.waitForFunction(async expected=>(await window.shishu.readModel({view:'scan'})).data.scanSummary.physicalUnits===expected,before[1]);
     });
@@ -189,6 +197,26 @@ test('桌面正常入口，每条均用合成数据', {timeout:90000},async t=>{
       await finance.click();
       assert.equal(await details.getAttribute('open'),null);
       await finance.click();
+    });
+    await t.test('05 实盘未扫与默认异常互斥筛选自动联动',async()=>{
+      await nav('reconciliation');
+      const frame=page.frameLocator('#reconcile-frame');
+      const abnormal=frame.locator('[data-scope-view=abnormal]');
+      const include=frame.locator('[data-scope-view=all]');
+      const missing=frame.locator('[data-status="漏扫"]');
+      await abnormal.click();
+      assert.match(await abnormal.getAttribute('class'),/active/);
+      await missing.click();
+      assert.match(await include.getAttribute('class'),/active/);
+      assert.match(await missing.getAttribute('class'),/active/);
+      assert.match(await frame.locator('#body').innerText(),/00400/);
+      await abnormal.click();
+      assert.match(await abnormal.getAttribute('class'),/active/);
+      assert.match(await frame.locator('[data-status=all]').getAttribute('class'),/active/);
+      assert.doesNotMatch(await frame.locator('#body').innerText(),/00400/);
+      await include.click();
+      assert.match(await frame.locator('#body').innerText(),/00400/);
+      await abnormal.click();
     });
     await t.test('按共用品类筛选汇总，未扫账面 12 件正确显示',async()=>{
       await nav('reconciliation');

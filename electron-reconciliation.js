@@ -359,7 +359,7 @@ const code128Patterns={"0":"BaBbBb","1":"BbBaBb","2":"BbBbBa","3":"AbAbBc","4":"
         <td class="r05-num">${cellMoney(row.differenceQtyMilli, row.retailDifferenceCents)}</td>
         <td class="r05-num">${costText}</td>
         <td class="r05-num">${cellMoney(row.differenceQtyMilli, row.costDifferenceCents)}</td>
-        <td><span class="flag">${esc(statusLabel(row.status))}</span></td>
+        <td><span class="flag" data-r05-status="${esc(row.status)}">${esc(statusLabel(row.status))}</span></td>
         <td class="r05-hint" title="${esc(row.processingHint || '')}"><span>${esc(row.processingHint || '')}</span></td>
         <td>${markCell}</td>
         <td>${noteCell}</td>
@@ -945,8 +945,22 @@ const code128Patterns={"0":"BaBbBb","1":"BbBaBb","2":"BbBbBa","3":"AbAbBc","4":"
     }
     if (button.id === 'r05-open-records') { navigate('records'); return; }
     if (button.dataset.tab) { tab = button.dataset.tab; render(); return; }
-    if (button.dataset.scopeView) { onlyAbnormal = button.dataset.scopeView === 'abnormal'; render(); return; }
-    if (button.dataset.status) { statusFilter = button.dataset.status; render(); return; }
+    if (button.dataset.scopeView) {
+      onlyAbnormal = button.dataset.scopeView === 'abnormal';
+      // Explicitly returning to the default view clears the conflicting missing filter.
+      if (onlyAbnormal && statusFilter === '漏扫') statusFilter = 'all';
+      detailPage = 1;
+      render();
+      return;
+    }
+    if (button.dataset.status) {
+      statusFilter = button.dataset.status;
+      // Clicking the missing status explicitly expresses the intent to include it.
+      if (statusFilter === '漏扫') onlyAbnormal = false;
+      detailPage = 1;
+      render();
+      return;
+    }
     if (button.dataset.l1 !== undefined) { level1Id = button.dataset.l1; level2Id = ''; render(); return; }
     if (button.dataset.l2 !== undefined) { level2Id = button.dataset.l2; render(); return; }
     if (button.hasAttribute('data-summary-missing')) {
