@@ -56,7 +56,7 @@ function createMobileSync({ commandBus, clipboard }) {
         return { id:r.entryId, seq:r.seq, barcode:r.barcodeRaw, name:r.productName, sku:r.skuCode,
           category:r.categoryPath, quantity:r.quantity, cumulative:r.cumulativeQty, book:r.hasLedger?r.bookQtyMilli/1000:null,
           difference:current&&r.hasLedger?r.differenceQtyMilli/1000:null,
-          status:r.deletedAt?'已删除':current?r.status:'', time:r.occurredAt,
+          source:r.source,status:r.deletedAt?'已删除':current?r.status:'', time:r.occurredAt,
           editable:state==='open'&&!r.deletedAt&&r.source!=='manual-count'
         };
       })

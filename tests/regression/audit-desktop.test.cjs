@@ -233,12 +233,20 @@ test('桌面正常入口，每条均用合成数据', {timeout:90000},async t=>{
         assert.equal(await qty.innerText(),String(entry.quantity));
         await qty.click();await phone.locator('#quantity').fill('2');await phone.locator('#save').click();
         await phone.waitForFunction(id=>document.querySelector('[data-edit-quantity="'+id+'"]')?.textContent==='2',entry.entryId);
+        assert.match(await phone.locator('#saved-feedback').innerText(),/数量已保存.*2 件/);
         await page.waitForFunction(id=>document.querySelector('[data-scan-entry="'+id+'"] [data-field=quantity]')?.textContent.trim()==='2',entry.entryId);
         const stale=await fetch(link.origin+'/api/quantity',{method:'POST',headers:{Authorization:'Bearer '+secret,Origin:link.origin,'Content-Type':'application/json'},body:JSON.stringify({entryId:entry.entryId,roundId:before.round.id,revision:before.revision,quantity:9,requestId:'00112233445566778899aabbccddeeff'})});
         assert.equal(stale.status,409);
+        await nav('scan');
         const desktopQty=page.locator('[data-scan-entry="'+entry.entryId+'"] [data-field=quantity]');
         await desktopQty.click();await desktopQty.locator('input').fill(String(entry.quantity));await desktopQty.locator('input').press('Enter');
         await phone.waitForFunction(([id,n])=>document.querySelector('[data-edit-quantity="'+id+'"]')?.textContent===String(n),[entry.entryId,entry.quantity]);
+        await enter('6900000000017',1);
+        await phone.waitForFunction(()=>document.querySelector('#saved-feedback')?.textContent.includes('扫码成功'));
+        const newEntry=await page.evaluate(async()=> (await window.shishu.readModel({view:'scan'})).data.scanFlow.find(r=>r.barcodeRaw==='6900000000017'));
+        assert.match(await phone.locator('[data-entry-id="'+newEntry.entryId+'"]').getAttribute('class'),/fresh-scan/);
+        await page.locator('[data-scan-entry="'+newEntry.entryId+'"] [data-action=scan-delete]').click();
+        await phone.waitForFunction(id=>document.querySelector('[data-entry-id="'+id+'"]')?.textContent.includes('已删除'),newEntry.entryId);
       }finally{
         if(phone)await phone.close();
         await page.evaluate(()=>window.shishu.mobileSync({action:'stop'}));

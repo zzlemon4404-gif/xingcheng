@@ -3,7 +3,28 @@
  const $=id=>document.getElementById(id), node=(tag,cls,text)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n;};
  let token=location.hash.slice(1)||sessionStorage.getItem('shishu-mobile')||'';
  if(token){sessionStorage.setItem('shishu-mobile',token);history.replaceState(null,'',location.pathname);}
- let snapshot=null, signal=false, editing=null, count=100, stopped=false;
+ let snapshot=null, signal=false, editing=null, count=100, stopped=false, highlighted=new Set(), highlightTimer;
+ function savedFeedback(text,ids=[]){
+   const status=$('saved-feedback');status.hidden=false;status.textContent='✓ '+text;
+   highlighted=new Set(ids);clearTimeout(highlightTimer);
+   render();highlightTimer=setTimeout(()=>{highlighted.clear();document.querySelectorAll('.fresh-scan').forEach(el=>el.classList.remove('fresh-scan'));},2500);
+   try{navigator.vibrate?.(70);}catch{}
+ }
+ function acceptSnapshot(data){
+   const previous=snapshot;
+   snapshot=data;
+   if(previous?.round?.id && previous.round.id===data.round?.id){
+     const maxSeq=previous.rows.reduce((max,row)=>Math.max(max,row.seq||0),0);
+     const fresh=data.rows.filter(row=>row.seq>maxSeq&&row.status!=='已删除'&&row.source!=='manual-count');
+     if(fresh.length){
+       const newest=fresh.reduce((a,b)=>a.seq>b.seq?a:b);
+       const title=newest.name||newest.barcode;
+       savedFeedback(fresh.length===1?'扫码成功 · '+title+' × '+newest.quantity:'已同步 '+fresh.length+' 笔扫码 · 最近 '+title+' × '+newest.quantity,fresh.map(row=>row.id));
+       return;
+     }
+   }
+   render();
+ }
  function connection(text,on){$('connection').textContent=text;$('connection').className=on?'connected':'error';}
  async function call(url,options={}){
    const res=await fetch(url,{...options,cache:'no-store',headers:{Authorization:'Bearer '+token,...options.headers}});
@@ -28,7 +49,7 @@
    const filtered=rows.filter(r=>!q||[r.name,r.sku,r.barcode,r.category].some(v=>String(v||'').toLowerCase().includes(q)));
    $('rows').replaceChildren();$('empty').hidden=filtered.length>0;$('empty').textContent='没有符合条件的扫码记录';
    for(const row of filtered.slice(0,count)){
-     const article=node('article');article.dataset.entryId=row.id;
+     const article=node('article',highlighted.has(row.id)?'fresh-scan':'');article.dataset.entryId=row.id;
      const top=node('div','rowhead');top.append(node('small','','#'+row.seq),node('span','name',row.name||'未命名商品'));
      if(row.status){const badge=node('span','badge',row.status);badge.dataset.status=row.status;top.append(badge);}
      const sub=node('small','sub',[row.barcode,row.sku,row.category].filter(Boolean).join(' · '));
@@ -46,7 +67,7 @@
    try{
      const suffix=!force&&snapshot?'?since='+snapshot.revision:'';
      const data=await call('/api/state'+suffix);
-     if(data){snapshot=data;render();}
+     if(data)acceptSnapshot(data);
      connection('已连接 · 实时同步',true);
    }catch(e){
      connection(e.status===401?'配对已失效':'连接中断，正在重试',false);
@@ -65,7 +86,7 @@
    const edit=editing;
    try{
      await call('/api/quantity',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({entryId:edit.id,roundId:edit.roundId,revision:edit.revision,quantity,requestId})});
-     $('editor').close();await refresh(true);
+     $('editor').close();savedFeedback('数量已保存 · '+quantity+' 件',[edit.id]);await refresh(true);
    }catch(e){
      $('feedback').textContent=e.message;await refresh(true);
      const latest=snapshot?.rows.find(r=>r.id===edit.id);
