@@ -142,3 +142,7 @@ body.tidy-workflow #ledger .ledger-tabs .ledger-view-tabs{display:flex!important
 .scan-sound{display:inline-flex!important;align-items:center!important;gap:6px!important;margin-left:8px!important}
 .scan-sound>button{width:32px!important;height:30px!important;min-height:30px!important;border:1px solid #e4e4e4!important;border-radius:6px!important;background:#fff!important;font-size:14px!important;line-height:1!important;cursor:pointer!important;padding:0!important}
 .scan-sound>input[type="range"]{width:88px!important;height:16px!important;accent-color:#111!important;cursor:pointer!important}
+
+/* 音量控件更明显：滑块加长、显示百分比 */
+.scan-sound>input[type="range"]{width:140px!important;height:18px!important}
+.scan-sound-val{font-size:12px!important;color:#555!important;min-width:36px!important;text-align:right!important;font-variant-numeric:tabular-nums!important}

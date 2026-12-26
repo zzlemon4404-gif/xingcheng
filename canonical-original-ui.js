@@ -125,7 +125,7 @@ function barcodeFigure(code){
           o.frequency.setValueAtTime(1200, t + 0.05);
           o.frequency.setValueAtTime(2000, t + 0.1);
           o.frequency.setValueAtTime(1200, t + 0.15);
-          gain.gain.setValueAtTime(Math.max(0.05, base * 0.5), t);
+          gain.gain.setValueAtTime(Math.max(0.12, base * 1.0), t);
           gain.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
           o.connect(gain); o.start(t); o.stop(t + 0.34);
         } else {
@@ -133,7 +133,7 @@ function barcodeFigure(code){
           o.type = 'sine';
           o.frequency.setValueAtTime(920, t);
           o.frequency.setValueAtTime(1240, t + 0.07);
-          gain.gain.setValueAtTime(Math.max(0.03, base * 0.3), t);
+          gain.gain.setValueAtTime(Math.max(0.08, base * 0.7), t);
           gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
           o.connect(gain); o.start(t); o.stop(t + 0.2);
         }
@@ -142,7 +142,7 @@ function barcodeFigure(code){
   };
   function scanSoundControls() {
     const icon = scanSound.muted ? '🔇' : '🔊';
-    return `<span class="scan-sound"><button type="button" data-action="scan-sound-toggle" title="扫码声音开关">${icon}</button><input id="scan-sound-volume" type="range" min="0" max="100" value="${scanSound.volume}" aria-label="扫码声音音量"></span>`;
+    return `<span class="scan-sound"><button type="button" data-action="scan-sound-toggle" title="扫码声音开关">${icon}</button><input id="scan-sound-volume" type="range" min="0" max="100" value="${scanSound.volume}" aria-label="扫码声音音量"><span class="scan-sound-val">${scanSound.volume}%</span></span>`;
   }
   function feedback(message, error = false) {
     const node = byId('feedback');
@@ -2922,7 +2922,13 @@ function barcodeFigure(code){
     else if (target.id === 'image-target-entry') { collectImageDraftFromForm(); imageState.targetEntryId = target.value; }
     else if (target.id === 'scan-image-file') { const file = target.files?.[0]; target.value = ''; if (file) readImageFile(file); }
     else if (target.id === 'scan-status') { scanStatus = target.value || ''; renderScan(); }
-    else if (target.id === 'scan-sound-volume') { scanSound.volume = Number(target.value) || 0; localStorage.setItem('scanSoundVolume', String(scanSound.volume)); }
+    else if (target.id === 'scan-sound-volume') {
+      scanSound.volume = Number(target.value) || 0;
+      localStorage.setItem('scanSoundVolume', String(scanSound.volume));
+      const label = target.parentElement && target.parentElement.querySelector('.scan-sound-val');
+      if (label) label.textContent = `${scanSound.volume}%`;
+      scanSound.beep('ok');
+    }
     else if (target.id === 'ledger-stock-filter') { ledgerStockFilter = target.value || ''; ledgerPage = 1; renderLedger(); }
     else if (target.id === 'records-status') { recordsStatusFilter = target.value || ''; renderRecords(); }
     else if (target.id === 'records-date-from') { recordsDateFrom = target.value || ''; renderRecords(); }
