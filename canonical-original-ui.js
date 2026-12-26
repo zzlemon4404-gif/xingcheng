@@ -157,7 +157,7 @@ function barcodeFigure(code){
   };
   function scanSoundControls() {
     const icon = scanSound.muted ? '🔇' : '🔊';
-    return `<span class="scan-sound"><button type="button" data-action="scan-sound-toggle" title="扫码声音开关">${icon}</button><button type="button" data-action="scan-volume-down" title="音量 -10">−</button><span class="scan-sound-val">${scanSound.volume}%</span><button type="button" data-action="scan-volume-up" title="音量 +10">＋</button></span>`;
+    return `<span class="scan-sound"><button type="button" data-action="scan-sound-toggle" title="扫码声音开关">${icon}</button><input id="scan-sound-volume" type="range" min="0" max="100" step="5" value="${scanSound.volume}" aria-label="扫码声音音量"><span class="scan-sound-val">${scanSound.volume}%</span></span>`;
   }
   function feedback(message, error = false) {
     const node = byId('feedback');
