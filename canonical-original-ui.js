@@ -3124,3 +3124,18 @@ function barcodeFigure(code){
     if (st && !st.open) st.open = true;
   }, 500);
 })();
+
+
+/* ==== 04：把「更多视图」里的页签直接摊平成一排按钮（去掉 details 折叠与黑底块）==== */
+(function () {
+  function flattenLedgerTabs() {
+    var tabs = document.querySelector('#ledger .ledger-tabs');
+    if (!tabs) return;
+    var det = tabs.querySelector('details');
+    if (!det) return;
+    var btns = det.querySelectorAll('button');
+    for (var i = 0; i < btns.length; i++) { tabs.insertBefore(btns[i], det); }
+    det.remove();
+  }
+  setInterval(flattenLedgerTabs, 500);
+})();

@@ -83,3 +83,8 @@ details.workflow-more:not(#ledger-status-more)>summary{display:flex!important;al
 .table-barcode .scan-code-copy .barcode-num,.table-barcode .barcode-num{display:inline!important;width:auto!important;text-align:center!important}
 .table-barcode .scan-code-copy .barcode-copy-icon,.table-barcode .barcode-copy-icon{display:inline!important;position:static!important;margin-left:3px!important;top:auto!important;right:auto!important;font-size:10px!important;opacity:.5!important;vertical-align:baseline!important}
 .table-barcode .scan-code-copy:hover .barcode-copy-icon{opacity:1!important}
+
+/* 04 页签摊平后统一样式：一排白底浅灰边按钮，选中黑底白字 */
+body.tidy-workflow #ledger > .ledger-tabs{display:flex!important;flex-wrap:nowrap!important;gap:6px!important;position:absolute!important;right:8px!important;top:0!important;width:max-content!important;background:transparent!important}
+body.tidy-workflow #ledger > .ledger-tabs button{background:#fff!important;color:#111!important;border:1px solid #e4e4e4!important;border-radius:6px!important;height:30px!important;min-height:30px!important;padding:0 12px!important;font-size:12.5px!important;white-space:nowrap!important}
+body.tidy-workflow #ledger > .ledger-tabs button[aria-pressed="true"]{background:#111!important;color:#fff!important;border-color:#111!important}
