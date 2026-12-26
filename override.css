@@ -25,3 +25,11 @@ body.tidy-workflow #records .cat-row .cat-btn[aria-pressed="true"]{background:#1
 #barcode-zoom .zoom-card{width:min(80vw,1100px)!important;max-height:86vh!important;padding:22px 28px!important}
 #barcode-zoom .zoom-card svg,#barcode-zoom .zoom-card .scan-barcode-svg{height:min(40vh,330px)!important;min-height:160px!important}
 #barcode-zoom .zoom-code{font-size:14px!important;margin:8px 0 0!important}
+
+/* 04「状态筛选」错位：GPT 把它做成 details 浮层，面板绝对定位压到分类行上 → 改为行内平铺、不浮 */
+.workflow-more{position:static!important}
+.workflow-more>summary{display:none!important}
+.workflow-more>summary::-webkit-details-marker{display:none!important}
+.workflow-more[open]>.workflow-more-panel,.workflow-more>.workflow-more-panel{position:static!important;inset:auto!important;transform:none!important;display:inline-flex!important;align-items:center!important;gap:6px!important;padding:0!important;margin:0!important;background:transparent!important;border:0!important;box-shadow:none!important;z-index:auto!important;max-width:none!important}
+.workflow-more-panel label{display:inline-flex!important;align-items:center!important;gap:4px!important;font-size:12.5px!important;color:#555!important}
+.workflow-more-panel select{height:32px!important;font-size:12.5px!important;min-width:110px!important}
