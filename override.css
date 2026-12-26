@@ -146,3 +146,9 @@ body.tidy-workflow #ledger .ledger-tabs .ledger-view-tabs{display:flex!important
 /* 音量控件更明显：滑块加长、显示百分比 */
 .scan-sound>input[type="range"]{width:140px!important;height:18px!important}
 .scan-sound-val{font-size:12px!important;color:#555!important;min-width:36px!important;text-align:right!important;font-variant-numeric:tabular-nums!important}
+
+/* 声音控件放进右上角动作区：白色小胶囊，和「更多操作」同高 */
+.workflow-heading-actions .scan-sound{display:inline-flex!important;align-items:center!important;gap:6px!important;height:30px!important;padding:0 8px!important;border:1px solid #e4e4e4!important;border-radius:6px!important;background:#fff!important;margin:0 6px 0 0!important;vertical-align:middle!important}
+.workflow-heading-actions .scan-sound>button{width:24px!important;height:24px!important;min-height:24px!important;border:0!important;background:transparent!important;font-size:14px!important;padding:0!important;cursor:pointer!important}
+.workflow-heading-actions .scan-sound>input[type="range"]{width:96px!important;height:14px!important;accent-color:#111!important}
+.workflow-heading-actions .scan-sound-val{font-size:12px!important;color:#555!important;min-width:34px!important;text-align:right!important}
