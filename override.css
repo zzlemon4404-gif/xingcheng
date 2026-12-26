@@ -130,3 +130,6 @@ body.tidy-workflow #scanner details.workflow-more>.workflow-more-panel{width:340
 /* 页签最终位置：绝对定位在页面右上（不再靠 JS 搬来搬去，消除闪烁） */
 body.tidy-workflow #ledger > .ledger-tabs{position:absolute!important;top:0!important;right:8px!important;left:auto!important;width:max-content!important;max-width:none!important;display:flex!important;flex-wrap:nowrap!important;gap:6px!important;margin:0!important;background:transparent!important;z-index:6!important}
 body.tidy-workflow #ledger > .ledger-tabs > button{flex:0 0 auto!important;white-space:nowrap!important}
+
+/* 右上角原本有个黑色「去核对差异」按钮，页签贴着 top:0 正好压住它（露出的黑块就是它）→ 页签下移一行 */
+body.tidy-workflow #ledger > .ledger-tabs{top:42px!important;right:8px!important}
