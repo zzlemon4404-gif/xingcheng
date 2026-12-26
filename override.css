@@ -102,3 +102,9 @@ body.tidy-workflow #ledger > .ledger-tabs > button{flex:0 0 auto!important}
 /* 搜索行改为一行 flex，页签靠右；窄屏可换行 */
 #ledger .filter-bar{display:flex!important;align-items:center!important;gap:8px!important;flex-wrap:wrap!important}
 #ledger .filter-bar .ledger-tabs{margin-left:auto!important;position:static!important;width:auto!important;display:flex!important;gap:6px!important}
+
+/* 「更多操作」等面板恢复成 05/GPT 原样式：白底卡片、块级堆叠、最大 560px（之前被我们改成 inline-flex 拆散到整屏） */
+body.tidy-workflow details.workflow-more:not(#ledger-status-more)>.workflow-more-panel,
+details.workflow-more:not(#ledger-status-more)>.workflow-more-panel{display:block!important;position:static!important;inset:auto!important;width:auto!important;max-width:560px!important;padding:9px 10px!important;margin:5px 0 4px!important;background:#fff!important;border:1px solid #dde2e8!important;border-radius:8px!important;box-shadow:none!important;z-index:auto!important}
+body.tidy-workflow details.workflow-more:not(#ledger-status-more)>.workflow-more-panel>*,
+details.workflow-more:not(#ledger-status-more)>.workflow-more-panel>*{display:block!important;width:auto!important;max-width:100%!important;margin:0 0 6px!important}
