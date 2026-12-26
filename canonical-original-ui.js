@@ -1114,7 +1114,7 @@ function barcodeFigure(code){
     const ledgerViews = workflowMore('ledger-more-views','更多视图',
       viewTab('compare','账面与实盘比对')+viewTab('logs','改动记录')+viewTab('imports','导入记录'),ledgerView !== 'book');
     const searchLedger = `<div class="filter-bar ledger-toolbar workflow-query"><form id="ledger-search-form" class="page-search" role="search"><input id="ledger-search-text" name="query" type="search" aria-label="搜索账面库存" value="${esc(ledgerQuery)}" placeholder="品名、款号或条码"><button type="submit">搜索</button>${ledgerQuery ? '' : ''}</form>
-      <label class="ledger-status-filter">状态<select id="ledger-stock-filter"><option value=""${!ledgerStockFilter?' selected':''}>全部状态</option><option value="stock"${ledgerStockFilter==='stock'?' selected':''}>账面有货</option><option value="zero"${ledgerStockFilter==='zero'?' selected':''}>账面为 0</option><option value="member"${ledgerStockFilter==='member'?' selected':''}>会员价待补</option></select></label>
+      ${workflowMore('ledger-status-more','状态筛选',`<label class="ledger-status-filter">状态<select id="ledger-stock-filter"><option value=""${!ledgerStockFilter?' selected':''}>全部状态</option><option value="stock"${ledgerStockFilter==='stock'?' selected':''}>账面有货</option><option value="zero"${ledgerStockFilter==='zero'?' selected':''}>账面为 0</option><option value="member"${ledgerStockFilter==='member'?' selected':''}>会员价待补</option></select></label>`,Boolean(ledgerStockFilter))}
       <span class="workflow-context">${int(products.length)} 款</span></div>`;
     byId('ledger').innerHTML = `${ledgerHeading}
       ${activeRound ? workflowMore('ledger-import-more','导入新账面',importControls,Boolean(preview)) : importControls}${previewHtml}
@@ -3114,4 +3114,12 @@ function barcodeFigure(code){
     bar.appendChild(wrap);
   }
   setInterval(relocate, 600);
+})();
+
+
+/* ==== 04/06：强制展开 workflow-more 面板（取消浮层收纳，避免错位）==== */
+(function () {
+  setInterval(function () {
+    document.querySelectorAll('details.workflow-more').forEach(function (d) { if (!d.open) d.open = true; });
+  }, 500);
 })();

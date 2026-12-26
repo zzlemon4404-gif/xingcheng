@@ -35,8 +35,13 @@ body.tidy-workflow #records .cat-row .cat-btn[aria-pressed="true"]{background:#1
 .workflow-more-panel select{height:32px!important;font-size:12.5px!important;min-width:110px!important}
 
 /* 直接把 GPT 的 details 外壳隐藏，状态下拉由 JS 搬到搜索行里 */
-.workflow-more{display:none!important}
+
 
 /* 状态下拉就地显示在搜索行 */
 .ledger-status-filter{display:inline-flex!important;align-items:center!important;gap:5px!important;font-size:12.5px!important;color:#555!important;white-space:nowrap!important}
 .ledger-status-filter select{height:32px!important;min-width:112px!important;font-size:12.5px!important}
+
+/* 面板展开后行内显示，不浮层 */
+body.tidy-workflow .workflow-more,details.workflow-more{position:static!important;display:inline-flex!important;align-items:center!important;margin:0!important}
+details.workflow-more>summary{display:none!important}
+details.workflow-more>.workflow-more-panel{position:static!important;display:inline-flex!important;align-items:center!important;gap:6px!important;padding:0!important;margin:0!important;background:transparent!important;border:0!important;box-shadow:none!important;z-index:auto!important;max-width:none!important}
