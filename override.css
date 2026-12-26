@@ -168,3 +168,8 @@ body.tidy-workflow #ledger .ledger-tabs .ledger-view-tabs{display:flex!important
 #scanner .scan-hero .scan-progress-strip{margin-bottom:0!important}
 #scroll-top-btn{position:fixed!important;right:18px!important;bottom:64px!important;z-index:900!important;display:none;height:36px!important;padding:0 14px!important;border-radius:18px!important;border:1px solid #111!important;background:#111!important;color:#fff!important;font-size:13px!important;cursor:pointer!important;box-shadow:0 4px 12px rgba(0,0,0,.18)!important}
 #scroll-top-btn:hover{background:#000!important}
+
+/* sticky 失效原因：祖先 .scan-layout 与 .shell 都是 overflow:hidden/auto（会截断 sticky）→ 放开 */
+.shell{overflow:visible!important;overflow-y:visible!important}
+#scanner .scan-layout{overflow:visible!important}
+#scanner .scan-main-col{overflow:visible!important}
