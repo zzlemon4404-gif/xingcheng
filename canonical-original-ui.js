@@ -594,7 +594,7 @@ function barcodeFigure(code){
     const location = (model?.locations || []).find(item => item.sceneRef === selectedZone);
     const products = location ? (model?.products || []).filter(product => (product.locationBreakdown || []).some(row => row.locationId === location.locationId)) : [];
     const label = SCENE_ZONES.find(item => item.id === selectedZone)?.label || selectedZone;
-    panel.innerHTML = `<button type="button" class="side-close" data-action="region-close" aria-label="关闭区域概况">×</button><h2>${esc(location?.name || label)}</h2><p class="muted">${location ? `${products.length} 个商品有该货位明细` : '暂无与此场景区域关联的货位记录'}</p><small>${model?.round ? `本轮：${esc(model.round.name)} · 状态 ${esc(model.round.state)}` : '当前没有活动轮次'}</small><button type="button" data-action="inventory">在实际库存查看</button>`;
+    panel.innerHTML = `<button type="button" class="side-close" data-action="region-close" aria-label="关闭区域概况">×</button><h2>${esc(location?.name || label)}</h2><p class="muted">${location ? `${products.length} 个商品有该货位明细` : '暂无与此场景区域关联的货位记录'}</p><small>${model?.round ? `本轮：${esc(model.round.name)} · ${esc(({open:'扫码中',paused:'已扫完',completed:'已结束'})[model.round.state] || model.round.state)}` : '当前没有活动轮次'}</small><button type="button" data-action="inventory">在实际库存查看</button>`;
   }
   function productTable(model, options = {}) {
     const products = model?.products || [];
@@ -856,7 +856,15 @@ function barcodeFigure(code){
     }
     const commonWidths={'序号':46,'品名':176,'款号':78,'条码':136,'品类':96,'商品类型':70,'属性':60,'实际库存':70,'账面数量':64,'本次数量':64,'同码累计':64,'当前差异':70,'零售价':76,'会员价':76,'进货价':76,'状态':80,'货位':96,'时间':102,'操作':110,'备注':150};
     const orderedLabels=order.map(i=>labels[i]);
-    const sizes=orderedLabels.map(label=>commonWidths[label]??72);
+    // Keep the first five columns identical across the product grids.
+    const scanWidths = { '零售价':72, '进货价':72, '账面数量':58, '本次数量':58,
+      '同码累计':58, '当前差异':58, '状态':68, '备注':75, '时间':85, '操作':90 };
+    const compareWidths = { '商品类型':60, '属性':46, '账面数量':58, '零售价':70,
+      '会员价':70, '进货价':70, '备注':70, '本次数量':58, '当前差异':58, '状态':68, '操作':60 };
+    const widths = {...commonWidths};
+    if (table.closest('#scanner')) Object.assign(widths, scanWidths);
+    if (table.closest('#ledger') && labels.includes('当前差异')) Object.assign(widths, compareWidths);
+    const sizes=orderedLabels.map(label=>widths[label]??72);
     const group=document.createElement('colgroup');
     for(const size of sizes){const col=document.createElement('col');col.style.width=size?size+'px':'auto';group.append(col);}
     if(table.querySelector('colgroup'))table.querySelector('colgroup').replaceWith(group);else table.prepend(group);
@@ -967,11 +975,12 @@ function barcodeFigure(code){
     const stockTools = workflowMore('inventory-more','更多操作',`<button type="button" data-action="db-backup">备份数据库</button>
       <button type="button" data-action="db-restore">恢复备份…</button>
       <input type="file" id="restore-backup-file" accept=".sqlite,.db,.sqlite3" hidden><span class="meta">导入 Excel 请到「账面库存」页完成。</span><form id="inventory-export-form" class="entry"><label>导出货位<select name="locationId"><option value="__all__">全部货位</option><option value="__unassigned__">未分配货位</option>${locations.map(location => `<option value="${esc(location.locationId)}">${esc(location.name)}</option>`).join('')}</select></label><button type="submit">按货位导出 Excel (.xlsx)</button></form><button type="button" data-action="reset-operational">手动测试清理</button><small>测试清理调用专用命令；不调用全库清空。此操作需二次确认。</small>`);
-    const tools = workflowHeading('inventory-title','实际库存','',stockTools);
+    const maintenance = isHistory || viewMode === 'movements' ? '' :
+      workflowMore('inventory-maintenance','库存维护',adjustSection+inventoryTransferForm(productOptions, transferLocationOptions));
+    const tools = workflowHeading('inventory-title','实际库存','',maintenance + stockTools);
     const bodyHtml = viewMode === 'movements'
       ? `${viewTabs}${historyNotice}${historyErrorNotice}${movementToolbar}${movementTable}`
-      : `${viewTabs}${historyNotice}${historyErrorNotice}${stockToolbar}${inventoryCatRow1}${inventoryCatRow2}${stockTable}
-        ${isHistory ? '' : workflowMore('inventory-maintenance','库存维护',adjustSection+inventoryTransferForm(productOptions, transferLocationOptions))}`;
+      : `${viewTabs}${historyNotice}${historyErrorNotice}${stockToolbar}${inventoryCatRow1}${inventoryCatRow2}${stockTable}`;
     const emptyGuideHtml = (!isHistory && !allProducts.length) ? '<div class="empty-guide" role="status"><strong>还没有库存数据</strong><span>先到「账面库存」导入京东账簿并创建轮次；结束盘点后这里会显示实际库存。</span><button type="button" class="primary" data-action="ledger">去导入账簿</button></div>' : '';
     // 搜索框统一放在页面左上（标题行下方第一行）
     byId('inventory').innerHTML = `${tools}${emptyGuideHtml}${summaryHtml}<div class="inventory-dashboard"><div class="inventory-main">${bodyHtml}</div></div>`;
@@ -1268,7 +1277,9 @@ function barcodeFigure(code){
       return `<tr data-ledger-product="${esc(product.productId)}"><td class="stock-check">${int(first + index + 1)}</td><td class="code barcode-cell"><figure class="table-barcode">${barcodeFigure(product.barcode)}</figure></td><td class="code">${esc(product.skuCode || '—')}</td><td class="stock-name">${esc(product.productName || '未命名商品')}</td><td title="${esc(product.categoryPath || '')}">${workflowCategory(product.categoryPath || product.categoryName || '未填品类')}</td><td class="col-center">${esc(product.goodsType || '—')}</td><td class="col-center">${esc(product.attribute || '—')}</td><td class="num">${ledgerQtyText(product.ledgerQtyMilli)}</td><td class="num">${ledgerMoneyText(product.retailPriceCents)}</td><td class="num">${ledgerMoneyText(product.memberPriceCents)}</td><td class="num">${ledgerMoneyText(product.costPriceCents)}</td><td>${esc(product.note || '')}</td>${compareCells}<td><button type="button" class="quiet" data-action="ledger-open-edit" data-product-id="${esc(product.productId)}">修改</button></td></tr>`;
     }).join('');
     const compareExtra = ledgerView === 'compare' ? ['本次数量','当前差异','状态'] : [];
-    const colSpan = columns.length + compareExtra.length;
+    // The operation cell always follows the optional comparison cells.
+    const ledgerColumns = [...columns.slice(0, -1), ...compareExtra, columns.at(-1)];
+    const colSpan = ledgerColumns.length;
     const issueRows = issues?.map(issue => `<li>第 ${int(issue.rowNumber)} 行 · ${esc(issue.code)} · ${esc(issue.message)}</li>`).join('') || '';
     const pendingCommit = unresolvedLedgerCommit;
     const pendingCommitHtml = pendingCommit ? `<p class="callout" role="status">${esc(pendingCommit.message || '账簿提交状态待确认。')}${pendingCommit.status === 'submitting' ? '' : ` <button type="button" data-action="retry-ledger-commit" class="primary" ${busy ? 'disabled' : ''}>重放原提交请求</button>`}</p>` : '';
@@ -1292,21 +1303,21 @@ function barcodeFigure(code){
       const cmpHtml = cmp ? `<section class="ledger-review"><h2>批次对比 · ${esc(cmp.sourceName)}</h2><p class="muted">以该批次冻结快照为基准，与当前账面（含修改）逐商品对比；新增 ${int(cmp.summary.added)} · 移除 ${int(cmp.summary.removed)} · 数量变动 ${int(cmp.summary.quantityChanged)} · 价格变动 ${int(cmp.summary.priceChanged)} · 无变化 ${int(cmp.summary.unchanged)}。</p><div class="table-wrap"><table><thead><tr><th>条码</th><th>品名</th><th>变动类型</th><th>账面数量（原→现）</th><th>零售价（原→现）</th><th>进货价（原→现）</th></tr></thead><tbody>${cmp.rows.map(row => `<tr><td class="code">${esc(row.barcode || '—')}</td><td>${esc(row.productName || '—')}</td><td>${esc(cmpStatus[row.status] || row.status)}</td><td class="num">${ledgerQtyText(row.beforeQtyMilli)} → ${ledgerQtyText(row.afterQtyMilli)}</td><td class="num">${ledgerMoneyText(row.beforeRetailCents)} → ${ledgerMoneyText(row.afterRetailCents)}</td><td class="num">${ledgerMoneyText(row.beforeCostCents)} → ${ledgerMoneyText(row.afterCostCents)}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">该批次快照与当前账面完全一致。</td></tr>'}</tbody></table></div></section>` : '';
       bodyHtml = `<section class="ledger-review"><h2>导入批次记录</h2><p class="muted">来源文件、时间、行数与异常排除均取自导入批次；原始行留痕不随账面修正改变。</p><div class="table-wrap"><table><thead><tr><th>导入时间</th><th>来源文件</th><th>总行数</th><th>接收行数</th><th>待核 / 排除</th><th>异常行</th><th>已跳过 / 待确认</th><th>状态</th><th>操作</th></tr></thead><tbody>${batches.map(batch => `<tr><td>${esc(time(batch.importedAt))}</td><td>${esc(batch.sourceName)}</td><td class="num">${int(batch.rowCount)}</td><td class="num">${int(batch.acceptedRowCount)}</td><td class="num">${int(batch.pendingRowCount)} / ${int(batch.excludedRows)}</td><td class="num">${int(batch.issueRows)}</td><td class="num">${int(batch.skippedRows)} / ${int(batch.unskippedRows)}</td><td>${esc(({committed:'已提交',pending:'待提交',preview:'预览',failed:'失败'})[batch.status] || batch.status)}</td><td><button type="button" class="quiet" data-action="ledger-batch-compare" data-id="${esc(batch.batchId)}">查看明细</button></td></tr>`).join('') || '<tr><td colspan="9" class="empty">暂无导入批次。</td></tr>'}</tbody></table></div></section>${batches.length ? `<form id="ledger-compare-form" class="entry"><label>选择导入批次与当前账面对比<select id="ledger-compare-batch" name="batchId" required><option value="">请选择批次</option>${batchOptions}</select></label><button type="submit" ${busy ? 'disabled' : ''}>对比当前账面</button>${ledgerCompareBatchId ? '<button type="button" data-action="ledger-compare-clear" class="quiet">清除对比</button>' : ''}</form>${cmpHtml}` : ''}`;
     } else {
-      bodyHtml = `<div class="cat-row cat-buttons" role="group" aria-label="一级分类"><span class="cat-label">一级品类</span>${catButton('', '全部', allProducts.length, 'l1')}${l1.map(item => catButton(item.categoryId, item.name, catCount(item.categoryId), 'l1')).join('')}${catInlineAddHtml('l1')}</div>${ledgerCatL1 ? `<div class="cat-row cat-buttons" role="group" aria-label="二级分类"><span class="cat-label">二级品类</span>${catButton('', '全部二级', allProducts.length, 'l2')}${l2.map(item => catButton(item.categoryId, item.name, subCount(item.categoryId), 'l2')).join('')}${catInlineAddHtml('l2')}</div>` : ''}<div class="table-wrap stock-table ledger-table"><table><thead><tr>${columns.concat(compareExtra).map(col => `<th${['账面数量','零售价','会员价','进货价','本次数量','当前差异'].includes(col) ? ' class="num"' : ''}>${col}</th>`).join('')}</tr></thead><tbody>${rowHtml || `<tr><td colspan="${colSpan}" class="empty">${allProducts.length ? '当前筛选下没有商品' : '暂无账面商品行；可选择京东 SaaS .xlsx 文件生成预览。'}</td></tr>`}</tbody></table></div><div class="ledger-pager">${ledgerPagerHtml(products.length, products.length ? first + 1 : 0, Math.min(first + ledgerPageSize, products.length))}</div>`;
+      bodyHtml = `<div class="cat-row cat-buttons" role="group" aria-label="一级分类"><span class="cat-label">一级品类</span>${catButton('', '全部', allProducts.length, 'l1')}${l1.map(item => catButton(item.categoryId, item.name, catCount(item.categoryId), 'l1')).join('')}${catInlineAddHtml('l1')}</div>${ledgerCatL1 ? `<div class="cat-row cat-buttons" role="group" aria-label="二级分类"><span class="cat-label">二级品类</span>${catButton('', '全部二级', allProducts.length, 'l2')}${l2.map(item => catButton(item.categoryId, item.name, subCount(item.categoryId), 'l2')).join('')}${catInlineAddHtml('l2')}</div>` : ''}<div class="table-wrap stock-table ledger-table"><table><thead><tr>${ledgerColumns.map(col => `<th${['账面数量','零售价','会员价','进货价','本次数量','当前差异'].includes(col) ? ' class="num"' : ''}>${col}</th>`).join('')}</tr></thead><tbody>${rowHtml || `<tr><td colspan="${colSpan}" class="empty">${allProducts.length ? '当前筛选下没有商品' : '暂无账面商品行；可选择京东 SaaS .xlsx 文件生成预览。'}</td></tr>`}</tbody></table></div><div class="ledger-pager">${ledgerPagerHtml(products.length, products.length ? first + 1 : 0, Math.min(first + ledgerPageSize, products.length))}</div>`;
     }
-    const ledgerHeading = workflowHeading('ledger-title','账面库存',activeRound ? roundLabel : '选择京东导出的 Excel，预览并确认后开始扫码。',
-      activeRound ? (model.round.state === 'paused'
-        ? '<button type="button" class="primary" data-action="reconciliation">去核对差异</button>'
-        : '<button type="button" class="primary" data-action="scan">继续扫码</button>') : '');
     const importControls = `<div class="ledger-controls"><form id="ledger-form" class="entry"><button type="button" class="primary" data-action="choose-ledger-file" ${importLocked ? 'disabled' : ''}>选择京东 Excel</button>
       <input id="ledger-file" name="file" type="file" accept=".xlsx" data-import-file ${lastLedgerFile ? '' : 'required'} ${importLocked ? 'disabled' : ''} hidden>
       ${lastLedgerFile ? `<span class="workflow-context">${esc(lastLedgerFile.name)}</span>` : ''}<button type="submit" ${importLocked ? 'disabled' : ''} ${lastLedgerFile ? '' : 'hidden'}>重新预览</button></form></div>`;
+    const ledgerHeading = workflowHeading('ledger-title','账面库存',activeRound ? roundLabel : '选择京东导出的 Excel，预览并确认后开始扫码。',
+      activeRound ? workflowMore('ledger-import-more','导入新账面',importControls) + (model.round.state === 'paused'
+        ? '<button type="button" class="primary" data-action="reconciliation">去核对差异</button>'
+        : '<button type="button" class="primary" data-action="scan">继续扫码</button>') : '');
     const ledgerViews = '<span class="ledger-view-tabs">' + viewTab('compare','账面与实盘比对')+viewTab('logs','改动记录')+viewTab('imports','导入记录') + '</span>';
     const searchLedger = `<div class="filter-bar ledger-toolbar workflow-query"><form id="ledger-search-form" class="page-search" role="search"><input id="ledger-search-text" name="query" type="search" aria-label="搜索账面库存" value="${esc(ledgerQuery)}" placeholder="品名、款号或条码"><button type="submit">搜索</button>${ledgerQuery ? '' : ''}</form>
       <label class="ledger-status-filter">状态<select id="ledger-stock-filter"><option value=""${!ledgerStockFilter?' selected':''}>全部状态</option><optgroup label="库存状态"><option value="stock"${ledgerStockFilter==='stock'?' selected':''}>账面有货</option><option value="zero"${ledgerStockFilter==='zero'?' selected':''}>账面为 0</option><option value="member"${ledgerStockFilter==='member'?' selected':''}>会员价待补</option></optgroup><optgroup label="商品类型"><option value="type:标品"${ledgerStockFilter==='type:标品'?' selected':''}>标品</option><option value="type:非标品"${ledgerStockFilter==='type:非标品'?' selected':''}>非标品</option></optgroup><optgroup label="商品属性"><option value="attr:实物"${ledgerStockFilter==='attr:实物'?' selected':''}>实物</option><option value="attr:服务"${ledgerStockFilter==='attr:服务'?' selected':''}>服务</option><option value="attr:课程"${ledgerStockFilter==='attr:课程'?' selected':''}>课程</option><option value="attr:其他"${ledgerStockFilter==='attr:其他'?' selected':''}>其他</option></optgroup></select></label>
       <span class="workflow-context">${int(products.length)} 款</span></div>`;
     byId('ledger').innerHTML = `${ledgerHeading}
-      ${activeRound ? workflowMore('ledger-import-more','导入新账面',importControls,Boolean(preview)) : importControls}${previewHtml}
+      ${activeRound ? '' : importControls}${previewHtml}
       ${allProducts.length || ledgerView !== 'book' ? `<div class="ledger-tabs tab-row" role="group" aria-label="账面库存视图">${viewTab('book','商品账面')}${ledgerViews}</div>${['book','compare'].includes(ledgerView) ? searchLedger : ''}` : ''}
       ${allProducts.length || ledgerView !== 'book' ? bodyHtml : ''}${ledgerPermissionDialogHtml()}${ledgerEditDialogHtml()}${ledgerCategoryDialogHtml()}`;
     reorderProductColumns(byId('ledger').querySelector('.ledger-table table'));
@@ -3425,26 +3436,48 @@ function barcodeFigure(code){
 
 
 
-/* ==== 03：右下角「回顶部」按钮（页面往下滑时出现）==== */
+// Only one desktop flyout owns focus at a time. Never close a dialog behind it.
 (function () {
-  function ensureBtn() {
-    if (document.getElementById('scroll-top-btn')) return;
-    var b = document.createElement('button');
-    b.id = 'scroll-top-btn';
-    b.type = 'button';
-    b.textContent = '↑ 回顶部';
-    b.addEventListener('click', function () { window.scrollTo({ top: 0, behavior: 'smooth' }); });
-    document.body.appendChild(b);
-  }
+  const flyouts = '.shell details.workflow-more[open], #floor > details.more-settings[open]';
+  document.addEventListener('pointerdown', event => {
+    if (event.target.closest('dialog,.category-header-popover')) return;
+    for (const menu of document.querySelectorAll(flyouts)) {
+      if (!menu.contains(event.target)) menu.open = false;
+    }
+  }, true);
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || event.defaultPrevented ||
+        document.querySelector('dialog[open],.category-header-popover,#barcode-zoom:not([hidden])')) return;
+    const menu = [...document.querySelectorAll(flyouts)].find(item => item.getClientRects().length);
+    if (menu) {
+      menu.open = false;
+      menu.querySelector('summary')?.focus({preventScroll:true});
+    }
+  });
+})();
+
+// The scan history now scrolls independently. Keep the jump action beside the
+// filters so that it cannot cover the quantity, note or delete controls.
+(function () {
+  const scanner = document.getElementById('scanner');
+  if (!scanner) return;
+  const jump = document.createElement('button');
+  jump.id = 'scroll-top-btn';
+  jump.type = 'button';
+  jump.textContent = '↑ 回顶部';
+  jump.addEventListener('click', () => {
+    scanner.querySelector('.scan-table-wrap')?.scrollTo({top:0, behavior:'smooth'});
+    window.scrollTo({top:0, behavior:'smooth'});
+  });
   function sync() {
-    ensureBtn();
-    var b = document.getElementById('scroll-top-btn');
-    if (!b) return;
-    var show = window.scrollY > 240 && String(location.hash || '').includes('scan');
-    b.style.display = show ? 'block' : 'none';
+    const bar = scanner.querySelector('.scan-compact-log .workflow-query');
+    if (!bar) return;
+    if (jump.parentElement !== bar) bar.append(jump);
+    const offset = scanner.querySelector('.scan-table-wrap')?.scrollTop || 0;
+    jump.style.display = Math.max(offset,window.scrollY) > 240 ? 'block' : 'none';
   }
-  window.addEventListener('scroll', sync, { passive: true });
-  setInterval(sync, 800);
+  scanner.addEventListener('scroll', sync, {capture:true,passive:true});
+  window.addEventListener('scroll', sync, {passive:true});
 })();
 
 /* Desktop navigation: drag existing tabs to choose a personal order. Routes and data stay unchanged. */

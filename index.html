@@ -39,9 +39,11 @@
 </script>
 
 <link rel="stylesheet" href="app.css?v=bw7"><link rel="stylesheet" href="layout.css?v=bw7"><link rel="stylesheet" href="desktop-ui.css?v=8"><link rel="stylesheet" href="unify.css?v=28"><link rel="stylesheet" href="bw-compact.css?v=53"><link rel="stylesheet" href="workflow-ui.css?v=1">
-    <link rel="stylesheet" href="./override.css?v=43"></head>
+    <link rel="stylesheet" href="./override.css?v=43">
+    <link rel="stylesheet" href="desktop-layout.css"></head>
 <body>
 <header class="bar">
+  <span class="app-brand"><img src="icon-192.png" alt="">羽落星城盘点</span>
   <nav class="nav" aria-label="页面">
     <button data-action="floor" aria-current="page">卖场工作台</button>
     <button data-action="inventory">实际库存</button>
@@ -58,6 +60,7 @@
   <main>
     <section id="floor" aria-label="卖场工作台">
       <div id="floor-title" tabindex="-1" hidden></div>
+      <div class="floor-tools"><h1>卖场工作台</h1><span>选择货位查看商品</span><button data-action="inventory">查看实际库存</button><button class="primary" data-action="scan">扫码录入</button></div>
       <div class="stage" id="stage" tabindex="-1">
         <canvas id="scene" aria-label="可旋转的 2.5D 卖场模型"></canvas>
         <div class="map" id="map" aria-label="卖场货位"></div>

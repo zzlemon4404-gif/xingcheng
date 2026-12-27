@@ -137,7 +137,7 @@ const code128Patterns={"0":"BaBbBb","1":"BbBaBb","2":"BbBbBa","3":"AbAbBc","4":"
             <button type="button" id="r05-edit-selected">修改所选商品</button>
           </div></details>
         </div>`;
-      wrap.parentNode.insertBefore(toolbar, wrap);
+      $('#r05-view-bar .workflow-heading').insertBefore(toolbar, $('#r05-view-tabs'));
       const fb = document.createElement('p');
       fb.id = 'feedback';
       fb.setAttribute('role', 'status');
@@ -382,7 +382,7 @@ const code128Patterns={"0":"BaBbBb","1":"BbBaBb","2":"BbBbBa","3":"AbAbBc","4":"
     const header = $('#head');
     const heads = Array.from(header.children);
     const cols = Array.from($('#cols').children);
-    const widths = [46,176,78,136,96,76,76,64,64,70,82,82,80,140,155];
+    const widths = [46,176,78,136,96,70,70,58,58,44,82,82,68,98,66];
     header.replaceChildren(...displayOrder.map(i => heads[i]));
     $('#cols').replaceChildren(...displayOrder.map(i => cols[i]));
     Array.from($('#cols').children).forEach((col, i) => col.style.setProperty('width', widths[i] ? widths[i] + 'px' : 'auto', 'important'));
@@ -604,20 +604,18 @@ const code128Patterns={"0":"BaBbBb","1":"BbBaBb","2":"BbBbBa","3":"AbAbBc","4":"
     $('#caption').textContent = captionText;
     $('.caption').textContent = captionText;
 
-    if (tab === 'detail') {
-      renderDetail(rows);
-      const selected = headerCategoryMulti.length ? headerCategoryMulti : [level2Id || level1Id].filter(Boolean);
-      window.ShishuCategoryFilter?.mount($('.wrap table'), tree, selected, ids => {
-        const id = ids.length === 1 ? ids[0] : '';
-        const item = tree.find(item => item.categoryId === id);
-        headerCategoryMulti = ids.length > 1 ? ids : [];
-        level1Id = item?.parentId || id;
-        level2Id = item?.parentId ? id : '';
-        detailPage = 1;
-        render();
-      }, l1Bar);
-    }
+    if (tab === 'detail') renderDetail(rows);
     else renderSummary(rows);
+    const selected = headerCategoryMulti.length ? headerCategoryMulti : [level2Id || level1Id].filter(Boolean);
+    window.ShishuCategoryFilter?.mount($(isSummary ? '.r05-sum-table' : '.wrap table'), tree, selected, ids => {
+      const id = ids.length === 1 ? ids[0] : '';
+      const item = tree.find(item => item.categoryId === id);
+      headerCategoryMulti = ids.length > 1 ? ids : [];
+      level1Id = item?.parentId || id;
+      level2Id = item?.parentId ? id : '';
+      detailPage = 1;
+      render();
+    }, l1Bar);
   }
 
   function openModal(html) {
