@@ -298,7 +298,7 @@ const code128Patterns={"0":"BaBbBb","1":"BbBaBb","2":"BbBbBa","3":"AbAbBc","4":"
       if (reviewFilter === 'invalidated' && row.reviewState !== 'invalidated') return false;
       if (markFilter === 'marked' && !row.mark) return false;
       else if (!['all', 'marked'].includes(markFilter) && row.mark !== markFilter) return false;
-      if (!isAbnormalRow(row)) return false; // 两种视图都排除「相符」正常行
+      if (!isAbnormalRow(row) && statusFilter !== '相符') return false; // 默认异常视图仍排除相符；用户明确选择相符时允许显示
       if (onlyAbnormal && row.status === '漏扫' && model?.round?.state === 'open') return false; // 只看异常只在扫码中排除实盘未扫，扫完后自动算回异常
       if (q && !`${row.barcode || ''} ${row.skuCode || ''} ${row.productName || ''} ${row.categoryPath || ''} ${row.mark || ''} ${row.note || ''}`.toLocaleLowerCase().includes(q)) return false;
       return true;
@@ -354,7 +354,7 @@ const code128Patterns={"0":"BaBbBb","1":"BbBaBb","2":"BbBbBa","3":"AbAbBc","4":"
       const noteCell = row.isUnresolvedStranger
         ? '<span class="r05-muted">—</span>'
         : `<input type="text" class="r05-note-input" data-note-id="${esc(row.productId)}" value="${esc(row.note || '')}" data-original-note="${esc(row.note || '')}" maxlength="2000" placeholder="备注" aria-label="备注" ${readOnly ? 'disabled' : ''}>`;
-      const nameCell = row.isUnresolvedStranger
+      const nameCell = readOnly || row.isUnresolvedStranger
         ? `<span>${esc(row.productName)}</span>`
         : `<button type="button" class="r05-link" data-act="edit-row" data-id="${esc(row.productId)}" title="点击打开修改窗口">${esc(row.productName)}</button>`;
       return `<tr class="${row.isReviewed ? 'r05-row-done' : ''}" data-pid="${esc(row.productId)}">
@@ -1174,6 +1174,7 @@ const code128Patterns={"0":"BaBbBb","1":"BbBaBb","2":"BbBbBa","3":"AbAbBc","4":"
   document.addEventListener('keydown', event => { keyDownHandler(event); });
   window.addEventListener('message', receive);
   document.addEventListener('dblclick', event => {
+    if (model?.gateStatus?.isReadOnly) return;
     const tr = event.target.closest('tr[data-pid]');
     if (tr && !event.target.closest('input,select,button')) {
       const row = model?.products?.find(r => r.productId === tr.dataset.pid);
