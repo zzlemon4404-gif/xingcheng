@@ -471,3 +471,18 @@ details.r05-flat button,details.r05-flat select{height:30px!important;min-height
 #desktop details.r05-flat{width:100%!important;min-width:0!important}#desktop details.r05-flat>.workflow-more-panel{display:flex!important;flex-wrap:nowrap!important;align-items:center!important;gap:8px!important}#desktop details.r05-flat #r05-scope-switch{flex:0 0 auto!important}html #desktop details.r05-flat .tab-row{display:flex!important;flex:1 1 0!important;min-width:0!important;width:auto!important;max-width:100%!important;margin:0!important;padding:0!important}#desktop details.r05-flat .tab-row .filters{width:auto!important;min-width:0!important;flex-wrap:wrap!important}@media(max-width:780px){#desktop details.r05-flat>.workflow-more-panel{flex-wrap:wrap!important}html #desktop details.r05-flat .tab-row{flex:1 1 100%!important}}
 
 #r05-bottom-status{display:flex;flex:0 0 auto;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:2px 0 4px}#r05-bottom-status #caption{margin:0!important;min-width:0;flex:1 1 220px}#r05-bottom-status .progress{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:12px;flex:0 1 auto}#r05-bottom-status .track{width:130px;height:8px}#r05-bottom-status .progress b{font-size:13px}#r05-bottom-status #r05-scan-coverage{font-size:11.5px}html #desktop>footer{min-height:48px!important;height:auto!important;max-height:none!important;padding:6px 16px!important;flex:0 0 auto!important;margin-top:auto!important;position:static!important}#desktop>footer #r05-stage-toggle,#desktop>footer .end{height:34px!important;min-height:34px!important;padding:4px 14px!important}
+
+/* 结盘后的只读「已更正」标签与盘点中按钮保持同等尺寸，避免旧 26px 样式挤字。 */
+#desktop .wrap table td > span.r05-check.is-on {
+  box-sizing: border-box;
+  width: 92px !important;
+  min-width: 92px !important;
+  height: 30px !important;
+  min-height: 30px !important;
+  padding: 0 !important;
+  font-size: 12.5px !important;
+  line-height: 1.2 !important;
+  white-space: nowrap !important;
+  word-break: keep-all !important;
+  overflow-wrap: normal !important;
+}
