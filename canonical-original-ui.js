@@ -1259,6 +1259,8 @@ function barcodeFigure(code){
     const perm = model?.permission || { unlocked: false, hasPassword: false };
     const issues = Array.isArray(preview?.data?.rowIssues) ? preview.data.rowIssues : null;
     const activeRound = ['open','paused'].includes(model?.round?.state);
+    // A search or refresh can shrink the result set while a later page is selected.
+    ledgerPage = Math.min(ledgerPage, Math.max(1, Math.ceil(products.length / ledgerPageSize)));
     const first = (ledgerPage - 1) * ledgerPageSize;
     const visible = products.slice(first, first + ledgerPageSize);
     const l1 = ledgerLevel1();
@@ -2993,6 +2995,7 @@ function barcodeFigure(code){
     if (form.id === 'ledger-search-form') {
       event.preventDefault();
       ledgerQuery = String(new FormData(form).get('query') || '').trim();
+      ledgerPage = 1;
       void readCurrentPage().then(renderCurrent).catch(error=>feedback(`搜索失败：${error.message}`,true));
       return;
     }
