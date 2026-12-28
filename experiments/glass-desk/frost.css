@@ -20,7 +20,7 @@
  --cast:#37536c36; --rim:#fff9; --bottom:#2f4b651c; --reflection:#ffffff30;
  --logo:#466781; --logo-mark:#fff; --nav-focus:var(--text);
  --edit-surface:linear-gradient(128deg,#f5f5f3f0,#edf3f7cc);
- --vignette:#182c422e; --noise:.036;
+ --vignette:#182c422e; --noise:.006;
 }
 /* Evening · warm graphite. Champagne is reserved for selection and highlights. */
 #root main[data-dark=true] {
@@ -44,9 +44,9 @@
  --cast:#0006; --rim:#fff6e717; --bottom:#09080647; --reflection:#fff6e815;
  --logo:#292825; --logo-mark:var(--champagne); --nav-focus:#dfc9a6;
  --edit-surface:linear-gradient(125deg,#353431ea,#252422e6);
- --vignette:#08080660; --noise:.043;
+ --vignette:#08080660; --noise:.009;
 }
-/* Broad, defocused studio reflections sit behind both panes. */
+/* Quiet, theme-tinted environment: no directional metallic reflections. */
 #root main[data-dark] {
  --g:clamp(12px,1.05vw,21px);
  --bevel:inset 0 1px 1px var(--rim),inset 1px 0 1px var(--rim),inset 0 -1px 1px var(--bottom);
@@ -54,23 +54,18 @@
  --outset:inset 0 1px 1px var(--key-highlight),inset 0 -1px 1px var(--key-back),0 1px 2px var(--key-shadow),0 5px 10px -5px var(--key-shadow);
  --inset:inset 0 1px 3px var(--recess),0 1px 1px var(--rim);
  --floating:inset 0 1px 1px var(--key-highlight),inset 0 -1px 1px var(--key-back),0 2px 3px var(--key-shadow),0 8px 14px -5px var(--key-shadow);
- background:var(--back);
+ --canvas-base:color-mix(in srgb,var(--sw-base) 88%,var(--sw-pane));
+ background:var(--canvas-base);
 }
 #root main:before,#root main:after {content:"";position:absolute;pointer-events:none;z-index:-2;inset:-7%}
 #root main:before{
  background:
-   radial-gradient(ellipse 40% 78% at 84% -9%,var(--daylight),transparent 68%),
-   radial-gradient(ellipse 32% 55% at 38% 24%,var(--daylight),transparent 77%),
-   radial-gradient(ellipse 35% 42% at 95% 71%,var(--pool),transparent 85%),
-   linear-gradient(112deg,transparent 10%,var(--shade) 16%,transparent 18% 31%,var(--daylight) 32% 35%,transparent 35.5% 50%,var(--pool) 50% 58%,transparent 59% 68%,var(--daylight) 69% 76%,transparent 76%),
-   linear-gradient(175deg,transparent 55%,var(--shade) 64%,var(--pool) 69%,transparent 78%);
- filter:blur(30px);opacity:.86
+   radial-gradient(ellipse 74% 78% at 88% 0%,color-mix(in srgb,var(--sw-pane) 36%,transparent),transparent 77%),
+   radial-gradient(ellipse 58% 58% at 3% 100%,color-mix(in srgb,var(--sw-tint) 12%,transparent),transparent 78%);
+ filter:none;opacity:.68;
 }
-#root main[data-dark=true]:before{opacity:.46}
-#root main:after{
- background:linear-gradient(102deg,transparent 5%,var(--daylight) 6% 6.8%,transparent 8% 88%,var(--daylight) 89% 90%,transparent 91%);
- opacity:.21;filter:blur(11px);
-}
+#root main[data-dark=true]:before{opacity:.55}
+#root main:after{background:none;opacity:0}
 #root main .workspace,#root main .rail{
  border:1px solid var(--light);border-radius:26px;box-shadow:var(--shadow),0 20px 48px -22px var(--cast);
  backdrop-filter:blur(24px) saturate(108%);-webkit-backdrop-filter:blur(24px) saturate(108%);

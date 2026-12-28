@@ -1259,7 +1259,7 @@
   --panel-depth: var(--edge),0 2px 3px var(--edge-shadow),0 12px 30px -14px var(--cast);
   --window-depth: 0 24px 64px -15px #0c243e5c;
   --inner-surface: linear-gradient(122deg,var(--pane),var(--soft-strip) 75%,var(--light-strip));
-  --ambient: linear-gradient(118deg,var(--light-strip),transparent 35% 63%,var(--soft-strip) 63.6%,transparent 86%);
+  --ambient: linear-gradient(155deg,var(--light-strip),transparent 75%);
 }
 #root main:where(:not([data-glass="1"]))[data-dark=true] {
   --cast-color: color-mix(in srgb, var(--sw-pane) 78%, var(--sw-tint));
@@ -1271,17 +1271,16 @@
   --pane: color-mix(in srgb, var(--base) var(--density,63%), transparent);
   --window-depth: 0 32px 80px -16px #0009;
 }
-/* Indirect illumination behind the desktop. */
+/* Restrained diffuse color on the desktop, with no diagonal light bands.
+   Glass intensity still controls the foreground surfaces and dialog blur. */
 #root main:where(:not([data-glass="1"]))[data-dark]::before {
   background:
-    radial-gradient(ellipse 55% 86% at 72% -19%, var(--daylight) 3%, transparent 69%),
-    radial-gradient(ellipse 40% 65% at 92% 60%,var(--pool),transparent 74%),
-    radial-gradient(ellipse 34% 65% at 7% 84%,var(--shade),transparent 79%),
-    linear-gradient(119deg,transparent 9%,var(--cast-color) 16%,var(--daylight) 19%,transparent 39%,var(--cast-color) 44%,var(--daylight) 48%,transparent 56% 76%,var(--cast-color) 90%,var(--daylight) 91%);
-  filter: blur(var(--defocus,22px));
-  opacity:var(--light-power,.81);
+    radial-gradient(ellipse 68% 76% at 86% 0%,color-mix(in srgb,var(--sw-pane) 33%,transparent),transparent 82%),
+    radial-gradient(ellipse 58% 61% at 1% 100%,color-mix(in srgb,var(--sw-tint) 10%,transparent),transparent 78%);
+  filter:none;
+  opacity:0.72;
 }
-#root main:where(:not([data-glass="1"]))[data-dark=true]::before { opacity:var(--night-power,.5) }
+#root main:where(:not([data-glass="1"]))[data-dark=true]::before { opacity:0.56 }
 #root main:where(:not([data-glass="1"]))[data-dark] .workspace {
   background:linear-gradient(119deg,var(--light-strip),transparent 31%,var(--soft-strip));
   backdrop-filter:blur(15px) saturate(120%);
