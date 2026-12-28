@@ -92,7 +92,7 @@
  border:1px solid var(--light);
  box-shadow:inset 0 1px 1px #ffffff38,0 3px 9px var(--key-shadow);
 }
-#root .rail .fish-mark img{
+#root .rail .fish-mark svg{
  width:100%;height:100%;object-fit:contain;display:block;
  filter:drop-shadow(0 1px 1px #0005);pointer-events:none;
 }

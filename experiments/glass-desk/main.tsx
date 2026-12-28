@@ -1439,6 +1439,7 @@ function App() {
             collapsed={folded}
             toggle={toggle}
             dark={dark}
+            skinId={skin.id}
             theme={setTheme}
             skins={() => open("切换外观")}
             settings={() => open("偏好设置")}
