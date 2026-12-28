@@ -17,7 +17,7 @@ import {
   ClipboardCheck,
   Sun,
   Moon,
-  PanelLeft,
+  PanelLeft, PanelLeftClose,
   Settings2,
   ChevronDown,
 } from "lucide-react";
@@ -71,7 +71,7 @@ export function feather() {
   );
 }
 
-export function Rail({
+export function Rail({ hide, hidden,
   tab,
   go,
   collapsed,
@@ -81,7 +81,7 @@ export function Rail({
   settings,
   openCount,
 }: {
-  tab: number;
+  hide:()=>void; hidden:boolean; tab: number;
   go: (i: number) => void;
   collapsed: boolean;
   toggle: () => void;
@@ -134,7 +134,7 @@ export function Rail({
     );
   };
   return (
-    <motion.aside
+    <motion.aside inert={hidden}
       initial={false}
       animate={{ width: collapsed ? 68 : 186 }}
       transition={
@@ -158,6 +158,7 @@ export function Rail({
           <PanelLeft />
         </button>
         <span className="rail-copy">工作台</span>
+        {!collapsed && <button className="hide-rail rail-copy" title="隐藏工作台" aria-label="隐藏工作台" onClick={hide}><PanelLeftClose/></button>}
       </div>
       <nav className="rail-nav" aria-label="工作台">
         {[0, 1, 2, 3].map(button)}

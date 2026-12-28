@@ -35,6 +35,10 @@ try {
     ),
   );
   const old = await box(".sheet");
+  await click("隐藏工作台"); await p.waitForTimeout(580);
+  assert((await box(".sheet")).width > old.width+175);
+  await click("显示工作台"); await p.waitForTimeout(580);
+  assert(Math.abs((await box(".sheet")).width-old.width)<1);
   await click("收起侧栏");
   await p.waitForTimeout(580);
   assert((await box(".sheet")).width > old.width + 105);

@@ -5,7 +5,7 @@ import { Theme } from "@astryxdesign/core/theme";
 import { neutralTheme } from "@astryxdesign/theme-neutral/built";
 import { Button } from "@astryxdesign/core/Button";
 import { Rail, Overview, ScanCursor } from "./Crystal";
-import { Focus, Maximize2 } from "lucide-react";
+import { PanelLeftOpen, Focus, Maximize2 } from "lucide-react";
 import "@astryxdesign/core/reset.css";
 import "@astryxdesign/core/astryx.css";
 import "@astryxdesign/theme-neutral/theme.css";
@@ -59,6 +59,7 @@ import {
 } from "./model";
 import "./style.css";
 import "./prism.css";
+import "./silver.css";
 const spring = {
   type: "spring",
   stiffness: 490,
@@ -335,7 +336,11 @@ function App() {
       return false;
     }
   }
+  const anchor=useRef({x:0,y:0})
   function open(s: string, c = "", id = 0) {
+    const btn=document.activeElement?.closest("button")?.getBoundingClientRect()
+    anchor.current=btn?{x:btn.left+btn.width/2-innerWidth/2,y:btn.top+btn.height/2-innerHeight/2}:{x:0,y:12}
+
     prepare(s);
     error("");
     pick(c);
@@ -1193,6 +1198,7 @@ function App() {
     reader.readAsDataURL(f);
   }
 
+  const [railHidden,hideRail]=useState(false)
   const tab = page === 6 ? 3 : page;
   const currentStats = useMemo(
     () => (source === r ? st : stats(r)),
@@ -1208,8 +1214,18 @@ function App() {
           data-dark={dark}
           className={dense ? "dense" : ""}
           data-focus={immersive}
+          data-depth={!!dialog} data-hidden={railHidden}
+          onPointerMove={(e)=>{
+            if(window.matchMedia("(prefers-reduced-motion: reduce)").matches)return
+            const tile=(e.target as HTMLElement).closest<HTMLElement>(".overview,.intake,.breakdown,.rail")
+            if(!tile)return
+            const rect=tile.getBoundingClientRect()
+            tile.style.setProperty("--shine", e.clientX-rect.left+"px")
+            tile.style.setProperty("--beam", e.clientY-rect.top+"px")
+          }}
         >
           <Rail
+            hide={()=>hideRail(true)} hidden={railHidden}
             tab={tab}
             collapsed={folded}
             toggle={toggle}
@@ -1221,6 +1237,7 @@ function App() {
           />
           <section className="workspace" data-page={page} data-folded={folded}>
             <div className="heading">
+              {railHidden&&<button className="restore-rail" aria-label="显示工作台" title="显示工作台" onClick={()=>hideRail(false)}><PanelLeftOpen/></button>}
               <motion.h1
                 key={page}
                 transition={{ duration: 0.31, ease: [0.2, 0.86, 0.3, 1] }}
@@ -1708,17 +1725,18 @@ function App() {
                   }
                   initial={
                     dialog === "商品详情" || dialog === "核对商品"
-                      ? { x: "108%" }
-                      : { scale: 0.96, y: 14 }
+                      ? { x: 92, y: 0, scale:.96, opacity:0 }
+                      : {scale:.72,opacity:0,x:anchor.current.x*.45,y:anchor.current.y*.45}
                   }
-                  animate={{ scale: 1, y: 0, x: 0 }}
+                  animate={{ scale: 1, y: 0, x: 0,opacity:1 }}
+                  transition={{type:"spring",stiffness:395,damping:34,mass:.91,opacity:{duration:.16}}}
                   exit={
                     dialog === "商品详情" || dialog === "核对商品"
                       ? {
-                          x: "105%",
+                          x: 95,opacity:0,scale:.96,
                           transition: { duration: 0.21, ease: "easeIn" },
                         }
-                      : { opacity: 0, scale: 0.94, y: 9 }
+                      : {opacity:0,scale:.82,x:anchor.current.x*.36,y:anchor.current.y*.36,transition:{duration:.19}}
                   }
                 >
                   <div className="paneltitle">
