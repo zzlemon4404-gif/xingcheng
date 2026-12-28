@@ -21,7 +21,9 @@ export const skins = [
   make("rose","夜蔷薇",true,"#1a0f15","#422433","#ffd4e1","#fbedf1"),
 ];
 export function saved(dark:boolean){
-  return skins.find(s=>s.dark===dark && s.id===localStorage.getItem("skin-"+dark)) || skins[dark?4:0];
+  const chosen = localStorage.getItem("skin-"+dark);
+  const fallback = dark ? "carbon" : "silver";
+  return skins.find(s=>s.dark===dark && s.id===chosen) ?? skins.find(s=>s.id===fallback)!;
 }
 export function swatch(s:Skin){
   return {"--sw-base":s.base,"--sw-pane":s.pane,"--sw-tint":s.tint,"--sw-ink":s.ink} as React.CSSProperties;
