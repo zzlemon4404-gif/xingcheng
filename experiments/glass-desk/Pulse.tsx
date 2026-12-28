@@ -15,36 +15,6 @@ type Stats = ReturnType<typeof stats>;
 export type Jump = (filter: string, category?: string) => void;
 const ease = [0.2, 0.8, 0.2, 1] as const;
 
-// Fine, curved glass etching follows the parallax of the surrounding pane.
-export const Etching = React.memo(function Etching() {
-  return (
-    <svg
-      className="etch"
-      viewBox="0 0 640 180"
-      preserveAspectRatio="none"
-      aria-hidden
-    >
-      <defs>
-        <linearGradient id="strand" x1="0" x2="1">
-          <stop offset="0" stopColor="currentColor" stopOpacity="0" />
-          <stop offset=".45" stopColor="currentColor" stopOpacity=".22" />
-          <stop offset=".75" stopColor="currentColor" stopOpacity=".56" />
-          <stop offset="1" stopColor="currentColor" stopOpacity=".06" />
-        </linearGradient>
-      </defs>
-      <g stroke="url(#strand)" fill="none">
-        {Array.from({ length: 23 }, (_, i) => (
-          <path
-            key={i}
-            strokeWidth={i % 11 === 0 ? 1.5 : 0.68}
-            d={`M${160 - i * 3} ${226 - i * 1.7} C${365 + i * 2} ${212 - i * 2.3} ${452 - i * 4} ${145 - i * 7.2} ${493 + i * 8} -35`}
-          />
-        ))}
-      </g>
-    </svg>
-  );
-});
-
 export const DialMarks = React.memo(function DialMarks() {
   return (
     <g

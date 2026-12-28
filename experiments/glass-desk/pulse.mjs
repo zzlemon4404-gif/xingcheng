@@ -37,6 +37,7 @@ try {
   const state = () => p.evaluate(() => localStorage.getItem("yl-prism-1"));
   await p.goto("http://localhost/");
   await count(19);
+  assert.equal(await p.locator(".overview .prism, .overview .etch").count(), 0);
   const initial = await state();
   await shot("现场");
   await el(".orbit").click();

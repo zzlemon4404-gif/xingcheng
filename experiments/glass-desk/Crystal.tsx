@@ -5,7 +5,6 @@ import {
   motion,
   useMotionValue,
   useReducedMotion,
-  useSpring,
   useTransform,
 } from "motion/react";
 import {
@@ -26,7 +25,7 @@ import {
 } from "lucide-react";
 import { pages, stats, type Round } from "./model";
 
-import { DialMarks, Etching, type Jump } from "./Pulse";
+import { DialMarks, type Jump } from "./Pulse";
 const icons = [ScanBarcode, Layers, BookOpen, Box, History, ClipboardCheck];
 const glide = {
   type: "spring",
@@ -372,30 +371,13 @@ export function Overview({
   jump: Jump;
   show: () => void;
 }) {
-  const reduce = useReducedMotion();
-  const dx = useSpring(0, { stiffness: 130, damping: 19 }),
-    dy = useSpring(0, { stiffness: 130, damping: 19 });
-  function parallax(e: React.PointerEvent<HTMLDivElement>) {
-    if (reduce) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    dx.set(17 * ((e.clientX - rect.left) / rect.width - 0.5));
-    dy.set(12 * ((e.clientY - rect.top) / rect.height - 0.5));
-  }
   return (
     <motion.div
       className="overview"
       initial={{ opacity: 0, y: 15 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.46, ease: timing }}
-      onPointerMove={parallax}
-      onPointerLeave={() => {
-        dx.set(0);
-        dy.set(0);
-      }}
     >
-      <motion.div aria-hidden className="prism" style={{ x: dx, y: dy }}>
-        <Etching />
-      </motion.div>
       <div className="ov-left">
         <button className="roundname" title="盘点批次" onClick={select}>
           <span>{round.title}</span>
