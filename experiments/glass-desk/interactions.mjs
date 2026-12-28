@@ -56,7 +56,7 @@ try {
   assert.equal((await db()).round.entries.length, 21);
   assert.equal(await el(".orbit").getAttribute("aria-label"), "盘点进度 74%");
   assert.equal(
-    await el(".counters>div:nth-child(2) strong").getAttribute("aria-label"),
+    await el(".counters>button:nth-child(2) strong").getAttribute("aria-label"),
     "199",
   );
   await click("专注扫码");

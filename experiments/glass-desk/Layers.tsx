@@ -40,6 +40,7 @@ import { type skins, swatch } from "./Skins";
 
 const icons: Record<string, typeof Package> = {
   商品详情: Package,
+  品类进度: ChartPie,
   差异汇总: ChartPie,
   切换外观: Palette,
   偏好设置: Settings2,
@@ -56,7 +57,14 @@ const icons: Record<string, typeof Package> = {
   恢复演示数据: Database,
 };
 export const anchored = (s: string) =>
-  ["更多操作", "修改本次数量", "筛选商品", "删除扫码", "导出表格"].includes(s);
+  [
+    "品类进度",
+    "更多操作",
+    "修改本次数量",
+    "筛选商品",
+    "删除扫码",
+    "导出表格",
+  ].includes(s);
 export type Origin = { trigger: HTMLElement | null; thumb: HTMLElement | null };
 const spring = {
   type: "spring",

@@ -23,6 +23,8 @@ import "@astryxdesign/theme-neutral/theme.css";
 import { motion, AnimatePresence, MotionConfig } from "motion/react";
 import {
   ScanBarcode,
+  CheckCircle2,
+  ArrowUpRight,
   ChevronDown,
   Search,
   SlidersHorizontal,
@@ -84,6 +86,16 @@ import {
   type Origin,
 } from "./Layers";
 import "./layers.css";
+import {
+  CategoryProgress,
+  Comparison,
+  PairBars,
+  Distribution,
+  Location,
+  Status,
+  Tally,
+} from "./Pulse";
+import "./pulse.css";
 const spring = {
   type: "spring",
   stiffness: 490,
@@ -282,6 +294,38 @@ function App() {
     });
     previous.clear();
   }, [serial]);
+  React.useLayoutEffect(() => {
+    if (
+      !serial ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      return;
+    const rows =
+      grid.current?.querySelectorAll<HTMLTableRowElement>("tbody tr");
+    if (!rows?.length) return;
+    const code = rows[0].dataset.code;
+    for (const row of rows) {
+      if (row.dataset.code !== code) continue;
+      const cell = row.querySelector<HTMLElement>('[data-col="同码累计"] .val');
+      if (!cell) continue;
+      cell
+        .getAnimations()
+        .filter((a) => a.id === "scan-sum")
+        .forEach((a) => a.cancel());
+      cell.animate(
+        [
+          { transform: "translateY(3px)", opacity: 0.75 },
+          {
+            transform: "translateY(-1px)",
+            color: "var(--accent)",
+            offset: 0.35,
+          },
+          { transform: "translateY(0)", opacity: 1 },
+        ],
+        { duration: 420, id: "scan-sum", easing: "ease-out" },
+      );
+    }
+  }, [serial]);
   const origin = useRef({ x: 0, y: 0, scale: 0.08 });
   function toggle() {
     localStorage.rail = folded ? "0" : "1";
@@ -383,6 +427,8 @@ function App() {
   const deferred = useRef<(() => void) | null>(null);
   const [copied, copyStatus] = useState("");
   const [pane, selectPane] = useState(0);
+  const [summaryView, setSummaryView] = useState(0);
+  const [paneDirection, setPaneDirection] = useState(1);
   const [qtyDraft, setDraftQty] = useState("");
   function tryLeave(action: () => void) {
     if (dialog === "商品详情" && (dirty || image)) {
@@ -422,6 +468,7 @@ function App() {
         ?.querySelector<HTMLElement>(".step input");
       if (qty) anchor.current = { ...anchor.current, trigger: qty };
     }
+    if (s === "差异汇总") setSummaryView(0);
     if (s === "商品详情") {
       selectPane(page === 3 || page === 2 ? 1 : 0);
       setDraftQty(String(db.stock.find((a) => a.code === c)?.book ?? 0));
@@ -480,6 +527,13 @@ function App() {
     show("");
     say("");
     if (i === 1 && !h) filterBy("待核对");
+  }
+  // All drill-downs are scoped to this round, including historical views.
+  function jump(filter: string, category = "") {
+    go(1, archive);
+    filterBy(filter);
+    cat(category);
+    grid.current?.scrollTo(0, 0);
   }
   function focus() {
     input.current?.focus();
@@ -648,10 +702,10 @@ function App() {
       "盘亏合计",
       groups.filter((x) => x.diff! < 0),
     ),
-    ...uniq(groups.map((x) => x.p.cat)).map((c) =>
+    ...uniq(groups.map((x) => x.p.cat || "未分类")).map((c) =>
       subtotal(
         c,
-        groups.filter((x) => x.p.cat === c),
+        groups.filter((x) => (x.p.cat || "未分类") === c),
       ),
     ),
   ];
@@ -699,8 +753,12 @@ function App() {
   }
   if (page === 6)
     items = db.moves.map((m, i) => ({ ...item(m.p, db.moves.length - i), m }));
-  const cats = uniq(items.map((x) => x.p.cat)),
-    subs = uniq(items.filter((x) => x.p.cat === category).map((x) => x.p.sub));
+  const cats = uniq(items.map((x) => x.p.cat || "未分类")),
+    subs = uniq(
+      items
+        .filter((x) => (x.p.cat || "未分类") === category)
+        .map((x) => x.p.sub),
+    );
   const options =
     page === 4
       ? ["全部"]
@@ -719,6 +777,10 @@ function App() {
                 "相符",
                 "已更正",
                 "已核对",
+                "差异商品",
+                "账内实物",
+                "有实盘",
+                "已盘商品",
               ]
             : [
                 "全部",
@@ -817,16 +879,24 @@ function App() {
           .join(" ")
           .toLowerCase()
           .includes(q.toLowerCase().trim())) &&
-      (!category || p.cat === category) &&
+      (!category || (p.cat || "未分类") === category) &&
       (!sub || p.sub === sub) &&
       (!e || !!e.del === (filter === "已删除")) &&
       (filter === "全部" ||
         filter === "已删除" ||
         (page === 5
           ? result(x) === filter
-          : filter === "待核对"
-            ? !x.mark && !x.ignored && x.state !== "相符"
-            : [x.state, x.mark, p.type, p.attr].includes(filter)))
+          : filter === "差异商品"
+            ? !x.ignored && x.state !== "相符" && x.state !== "未扫"
+            : filter === "账内实物"
+              ? !x.ignored && x.book !== null
+              : filter === "有实盘"
+                ? !x.ignored && x.actual !== null
+                : filter === "已盘商品"
+                  ? x.diff !== null
+                  : filter === "待核对"
+                    ? !x.mark && !x.ignored && x.state !== "相符"
+                    : [x.state, x.mark, p.type, p.attr].includes(filter)))
     );
   };
   const list = items.filter((x) => matches(x, category, sub, filter));
@@ -883,6 +953,7 @@ function App() {
           </button>
           <button className="product" title={p.name} onClick={detail}>
             <span>{p.name}</span>
+            {p.loc && !cols.includes("货位") && <Location value={p.loc} />}
           </button>
         </>
       );
@@ -900,7 +971,7 @@ function App() {
         </div>
       );
     if (c === "状态" || c === "复核结果")
-      return <span className={"badge " + (tones[v] || "equal")}>{v}</span>;
+      return <Status state={v} tone={tones[v] || "equal"} />;
     if (c === "本次数量" && e && !locked && !e.del)
       return (
         <div className="step">
@@ -990,7 +1061,12 @@ function App() {
       );
     if (c.includes("价") || c.includes("金额") || c.includes("成本"))
       return money(v);
-    if (c === "同码累计") return <NumberText n={v ?? "—"} />;
+    if (c === "同码累计" || c === "实盘数量")
+      return (
+        <Tally item={x}>
+          <NumberText n={v ?? "—"} />
+        </Tally>
+      );
     return <span title={String(v ?? "")}>{v || v === 0 ? v : "—"}</span>;
   }
   const [upload, preview] = useState<Product[]>([]),
@@ -1523,6 +1599,14 @@ function App() {
                         </button>
                       </div>
                       <div className="scanner">
+                        <i
+                          className="read-head"
+                          key={serial}
+                          data-hit={serial > 0}
+                          aria-hidden
+                        >
+                          <ScanBarcode />
+                        </i>
                         <input
                           aria-label="扫描条码"
                           autoComplete="off"
@@ -1548,7 +1632,11 @@ function App() {
                               const x = e && bookMap.get(e.code);
                               return x && e ? (
                                 <>
-                                  <span>最近录入</span>
+                                  {serial > 0 && (
+                                    <CheckCircle2 className="scan-ok" />
+                                  )}
+                                  <span className="last-label">最近录入</span>
+                                  <Pic p={x.p} />
                                   <button
                                     type="button"
                                     onClick={() =>
@@ -1558,6 +1646,11 @@ function App() {
                                     {x.p.name}
                                   </button>
                                   <b>× {e.qty}</b>
+                                  {x.actual !== e.qty && (
+                                    <small className="repeat">
+                                      同码累计 {x.actual}
+                                    </small>
+                                  )}
                                 </>
                               ) : (
                                 "等待首次扫码"
@@ -1585,7 +1678,8 @@ function App() {
                       round={source}
                       progress={progress}
                       select={() => open("盘点批次")}
-                      review={() => go(1, archive)}
+                      jump={jump}
+                      show={() => open("品类进度")}
                     />
                   )}
                   {(page !== 0 || locked) && (
@@ -1603,19 +1697,24 @@ function App() {
                         </button>
                       </div>
                       <div className="audit-numbers">
-                        <span>
+                        <button onClick={() => open("差异汇总")}>
                           差异金额
                           <NumberText n={"¥ " + money(st.money)} />
-                        </span>
-                        <span>
+                        </button>
+                        <button onClick={() => open("差异汇总")}>
                           差异成本
                           <NumberText n={"¥ " + money(st.cost)} />
-                        </span>
-                        <span>
+                        </button>
+                        <button onClick={() => jump("待核对")}>
                           待核对
                           <NumberText n={st.open.length} />
-                        </span>
+                        </button>
                       </div>
+                      <Distribution
+                        info={st}
+                        jump={jump}
+                        active={page === 1 && !q && !category ? filter : ""}
+                      />
                     </div>
                   )}
                 </motion.div>
@@ -1723,10 +1822,14 @@ function App() {
                       onClick={() => open("筛选商品")}
                     >
                       <SlidersHorizontal />
-                      {category ||
-                        (!options.slice(0, 5).includes(filter)
-                          ? filter
-                          : "筛选")}
+                      <span className="filter-caption">
+                        {category ||
+                          (!options
+                            .slice(0, page === 1 ? 6 : 5)
+                            .includes(filter)
+                            ? filter
+                            : "筛选")}
+                      </span>
                       <ChevronDown />
                     </button>
                   )}
@@ -1781,6 +1884,7 @@ function App() {
                       const v = values(x);
                       return (
                         <tr
+                          data-code={x.p.code}
                           data-row={x.idx}
                           key={x.idx + "-" + x.p.code}
                           className={
@@ -1821,6 +1925,9 @@ function App() {
                     已盘 {st.done} / {st.total} 款<i />
                     未扫 {st.total - st.done} 款
                   </>
+                )}
+                {page === 1 && !options.slice(0, 6).includes(filter) && (
+                  <b className="scope">{filter}</b>
                 )}
                 {(q || category || filter !== "全部" || sort) && (
                   <button className="link" onClick={reset}>
@@ -2004,6 +2111,8 @@ function App() {
       </div>
     );
     switch (dialog) {
+      case "品类进度":
+        return <CategoryProgress info={st} jump={jump} />;
       case "切换外观":
         return (
           <SkinPicker
@@ -2195,7 +2304,9 @@ function App() {
               >
                 <span>二级品类</span>
                 {uniq(
-                  items.filter((x) => x.p.cat === draft).map((x) => x.p.sub),
+                  items
+                    .filter((x) => (x.p.cat || "未分类") === draft)
+                    .map((x) => x.p.sub),
                 ).map((v) => (
                   <button
                     aria-pressed={v === leaf}
@@ -2380,43 +2491,78 @@ function App() {
         return (
           <>
             <Recap st={st} source={source} />
-            <div className="sum">
-              <table>
-                <thead>
-                  <tr>
-                    {summaryHeads.map((c) => (
-                      <th key={c}>{c}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody key={filter + category + sub}>
-                  {totals.map((r, i) => (
-                    <tr key={i}>
-                      {r.map((c, j) => (
-                        <td
-                          key={j}
-                          className={
-                            j >= 4
-                              ? Number(c) < 0
-                                ? "bad"
-                                : Number(c) > 0
-                                  ? "good"
-                                  : ""
-                              : ""
-                          }
-                        >
-                          {j >= 5
-                            ? money(Number(c))
-                            : j === 4
-                              ? signed(Number(c))
-                              : c}
-                        </td>
+            <div className="report-switch">
+              <Segments
+                id="汇总视图"
+                tabs={["明细表", "品类对比"]}
+                index={summaryView}
+                select={setSummaryView}
+              />
+              <span>
+                已盘 {st.done} 款 · {totals.length - 3} 个品类
+              </span>
+            </div>
+            {summaryView === 1 ? (
+              <Comparison totals={totals} jump={jump} />
+            ) : (
+              <div className="sum">
+                <table>
+                  <thead>
+                    <tr>
+                      {summaryHeads.map((c) => (
+                        <th key={c}>{c}</th>
                       ))}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody key={filter + category + sub}>
+                    {totals.map((r, i) => (
+                      <tr key={i}>
+                        {r.map((c, j) => (
+                          <td
+                            key={j}
+                            className={
+                              j >= 4
+                                ? Number(c) < 0
+                                  ? "bad"
+                                  : Number(c) > 0
+                                    ? "good"
+                                    : ""
+                                : ""
+                            }
+                          >
+                            {j === 0 ? (
+                              <button
+                                className="report-link"
+                                title={"查看" + c + "对应商品"}
+                                onClick={() =>
+                                  jump(
+                                    i === 1
+                                      ? "盘盈"
+                                      : i === 2
+                                        ? "盘亏"
+                                        : "已盘商品",
+                                    i >= 3 ? String(c) : "",
+                                  )
+                                }
+                              >
+                                {c}
+                                <ArrowUpRight />
+                              </button>
+                            ) : j >= 5 ? (
+                              money(Number(c))
+                            ) : j === 4 ? (
+                              signed(Number(c))
+                            ) : (
+                              c
+                            )}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
             <div className="summary-tail">
               <p>未扫、陌生商品和非实物不计入差额，缺价项不计入对应金额。</p>
               <button className="soft" onClick={() => exportData("本轮")}>
@@ -2552,6 +2698,18 @@ function App() {
         const receipt = checks?.find((x) => x.code === code);
         const valid =
           qtyDraft !== "" && Number.isSafeInteger(+qtyDraft) && +qtyDraft >= 0;
+        const leftCount = stockMode
+          ? p.book
+          : recheck
+            ? selected?.actual
+            : selected?.book;
+        const rightCount = stockMode
+          ? valid
+            ? +qtyDraft
+            : null
+          : recheck
+            ? receipt?.book
+            : selected?.actual;
         const delta = stockMode
           ? valid
             ? +qtyDraft - (p.book || 0)
@@ -2610,13 +2768,7 @@ function App() {
                             ? "冻结实盘"
                             : "账面数量"}
                       </span>
-                      <b>
-                        {(stockMode
-                          ? p.book
-                          : recheck
-                            ? selected?.actual
-                            : selected?.book) ?? "—"}
-                      </b>
+                      <b>{leftCount ?? "—"}</b>
                     </div>
                     <div>
                       <span>
@@ -2626,17 +2778,7 @@ function App() {
                             ? "收银库存"
                             : "实盘数量"}
                       </span>
-                      <NumberText
-                        n={
-                          (stockMode
-                            ? valid
-                              ? +qtyDraft
-                              : null
-                            : recheck
-                              ? receipt?.book
-                              : selected?.actual) ?? "—"
-                        }
-                      />
+                      <NumberText n={rightCount ?? "—"} />
                     </div>
                     <div>
                       <span>
@@ -2655,6 +2797,9 @@ function App() {
                         </small>
                       )}
                     </div>
+                    {leftCount != null && rightCount != null && (
+                      <PairBars before={leftCount} after={rightCount} />
+                    )}
                   </div>
                 )}
                 <Segments
@@ -2665,9 +2810,12 @@ function App() {
                     "备注与标注",
                   ]}
                   index={pane}
-                  select={selectPane}
+                  select={(i) => {
+                    setPaneDirection(i > pane ? 1 : -1);
+                    selectPane(i);
+                  }}
                 />
-                <div className="form-panes">
+                <div className="form-panes" data-dir={paneDirection}>
                   {[0, 1, 2].map((i) => (
                     <section
                       className="editor"

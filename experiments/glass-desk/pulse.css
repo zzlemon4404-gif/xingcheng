@@ -1,0 +1,1014 @@
+/* Measurements and light are shared by all of the swatches. */
+#root main[data-dark] {
+  --tint: color-mix(in srgb, var(--accent) 9%, var(--base));
+  --etched: color-mix(in srgb, var(--accent) 72%, var(--sw-pane));
+  --body-paper: color-mix(in srgb, var(--base) 78%, var(--paper));
+  --quiet: color-mix(in srgb, var(--dim) 78%, var(--text));
+  --rise: cubic-bezier(0.22, 0.8, 0.23, 1);
+}
+#root main[data-skin="silver"] {
+  --body-paper: #f8fafced;
+  --green: #00785c;
+  --red: #c03948;
+}
+#root main[data-dark="true"] {
+  --body-paper: color-mix(in srgb, var(--base) 67%, var(--paper));
+}
+#root main .grid {
+  background: var(--body-paper);
+}
+#root .grid table :is(td, th) {
+  font-variant-numeric: tabular-nums;
+}
+#root .grid th {
+  background: color-mix(in srgb, var(--base) 45%, var(--surface)) !important;
+}
+#root .grid table tr td {
+  transition:
+    background-color 0.17s,
+    box-shadow 0.17s;
+}
+#root main .grid tbody tr:is(:hover, :focus-within) td {
+  background: var(--tint);
+  box-shadow:
+    inset 0 1px var(--rim),
+    inset 0 -1px var(--line);
+}
+#root main .grid tbody tr:is(:hover, :focus-within) td:first-child {
+  color: var(--accent);
+  box-shadow: inset 3px 0 var(--accent);
+}
+#root .grid .val button.product {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+  line-height: 1.25;
+  font-weight: 590;
+  min-width: 0;
+}
+#root .grid .product > span,
+#root .grid .bin {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+#root .grid .bin {
+  color: var(--dim);
+  font-size: 11.5px;
+  font-weight: 430;
+  letter-spacing: 0.025em;
+}
+#root .grid .bin svg {
+  display: inline-block;
+  vertical-align: -2px;
+  width: 12px;
+  height: 12px;
+  margin-right: 3px;
+}
+#root .grid .thumbnail .pic {
+  width: clamp(38px, 4.7vh, 48px);
+  height: clamp(38px, 4.7vh, 48px);
+  border-radius: 11px;
+  box-shadow:
+    inset 0 1px 1px #fffb,
+    0 2px 4px -2px var(--cast);
+}
+#root main.dense .grid .thumbnail .pic {
+  width: 34px;
+  height: 34px;
+}
+#root main.dense .grid .product {
+  gap: 1px;
+}
+#root .grid td:is([data-col="款号"], [data-col="时间"], [data-col="备注"]) {
+  color: var(--dim);
+  font-size: 13px;
+}
+#root .grid .cat {
+  font-size: 13.5px;
+}
+#root .grid .barcode {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--quiet);
+}
+#root .grid .barcode svg {
+  height: 15px;
+  border-radius: 2px;
+}
+#root .grid .actions button {
+  transition:
+    opacity 0.2s,
+    background 0.2s,
+    transform 0.2s;
+}
+#root .grid tr:is(:hover, :focus-within) .thumbnail .pic {
+  transform: scale(1.055);
+}
+#root .grid tr .actions button[title="删除该笔"]:hover {
+  color: var(--red);
+  background: var(--danger-bg);
+}
+@media (hover: hover) and (pointer: fine) {
+  #root .grid tr:not(:hover, :focus-within) .actions button[title="删除该笔"] {
+    opacity: 0.45;
+    transform: translateX(-2px);
+  }
+}
+#root .grid .val .result-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-size: 12.5px;
+  font-weight: 550;
+  line-height: 19px;
+  padding: 2px 8px;
+  border-radius: 15px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 8%, transparent);
+}
+#root .grid .result-tag svg {
+  height: 13px;
+  width: 13px;
+  stroke-width: 2.3;
+}
+#root .grid .val .result-tag.warn {
+  font-size: 12px;
+  padding: 2px 5px;
+}
+#root .grid .val .result-tag.warn:has(span) svg {
+  display: none;
+}
+#root .grid .val .result-tag.equal {
+  color: var(--dim);
+  background: color-mix(in srgb, var(--dim) 7%, transparent);
+  box-shadow: none;
+}
+#root .grid .tally {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  align-items: center;
+  line-height: 1.05;
+  padding-top: 5px;
+}
+#root .tally > i {
+  display: flex;
+  width: 35px;
+  height: 3px;
+  background: var(--line);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.tally > i > i {
+  background: var(--etched);
+  transition: width 0.36s var(--rise);
+}
+.tally > i > i + i {
+  background: var(--kind);
+}
+.tally > i[data-kind="相符"] i {
+  opacity: 0.44;
+}
+[data-kind="相符"] {
+  --kind: var(--etched);
+}
+[data-kind="盘盈"] {
+  --kind: var(--green);
+}
+[data-kind="盘亏"] {
+  --kind: var(--red);
+}
+[data-kind="陌生商品"] {
+  --kind: var(--amber);
+}
+[data-kind="未扫"] {
+  --kind: color-mix(in srgb, var(--dim) 46%, var(--well));
+}
+
+/* Batch dial and scan receipt */
+#root .overview {
+  container-type: inline-size;
+}
+#root .overview .prism {
+  color: var(--hero-mark);
+  opacity: 0.74;
+  mask-image: none;
+}
+#root .overview .etch {
+  width: 100%;
+  height: 100%;
+  display: block;
+  opacity: 0.85;
+}
+#root .overview .ov-left {
+  justify-content: flex-start;
+  padding-block: clamp(16px, 2.3vh, 27px);
+}
+#root .overview .round-detail {
+  color: var(--hero-dim);
+  font-size: 13px;
+  gap: 8px;
+  margin-top: 4px;
+  line-height: 1.65;
+}
+#root .round-detail i {
+  background: currentColor;
+  opacity: 0.56;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+}
+#root .round-detail svg {
+  width: 14px;
+  height: 14px;
+  transition: translate 0.23s;
+}
+#root .round-detail:hover svg {
+  translate: 3px 0;
+}
+#root .overview .counters {
+  margin-top: auto;
+  gap: clamp(19px, 7.2cqw, 72px);
+  max-width: 100%;
+}
+#root .overview .counters button {
+  transition: transform 0.23s var(--rise);
+  gap: 4px;
+  position: relative;
+  justify-content: flex-start;
+}
+#root .overview .counters .digits {
+  font-size: clamp(25px, 5.25cqw, 40px);
+}
+#root .overview .counters button:hover {
+  transform: translateY(-2px);
+}
+#root .overview .counters button + button:before {
+  content: "";
+  position: absolute;
+  left: clamp(-36px, -3.55cqw, -9px);
+  width: 1px;
+  inset-block: 9%;
+  background: linear-gradient(
+    transparent,
+    var(--hero-track) 25% 75%,
+    transparent
+  );
+}
+#root .overview button:focus-visible {
+  outline: 1px solid var(--hero-mark);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+#root .overview .orbit {
+  width: min(26%, calc(var(--dash) * 0.82));
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  gap: 1px;
+  transition: transform 0.33s var(--rise);
+}
+#root .overview .orbit:hover {
+  transform: scale(1.045);
+}
+#root .orbit .ticks {
+  color: var(--hero-mark);
+}
+#root .orbit:before {
+  background:
+    linear-gradient(145deg, var(--hero-track), transparent 50%), var(--orb);
+}
+#root .overview .orbit .digits {
+  font-size: clamp(22px, 5.1cqw, 38px);
+}
+#root .overview .orbit small {
+  color: var(--hero-dim);
+}
+#root .overview .orbit svg {
+  height: 100%;
+  width: 100%;
+  max-width: none;
+}
+#root .intake {
+  container-type: inline-size;
+}
+#root .scan-tail > span {
+  gap: 8px;
+}
+#root .scan-tail > button {
+  flex: none;
+}
+#root .scan-tail .pic {
+  height: 27px;
+  width: 27px;
+  border-radius: 8px;
+}
+#root .scan-tail .last-label {
+  margin-right: 1px;
+}
+#root .scan-tail .scan-ok {
+  color: var(--green);
+  flex: none;
+}
+#root .scan-tail .repeat {
+  font-size: 13px;
+  border-left: 1px solid var(--wire);
+  padding-left: 10px;
+}
+#root .scanner {
+  gap: 10px;
+  padding-left: 14px;
+}
+#root .scanner .read-head {
+  display: grid;
+  place-items: center;
+  position: relative;
+  color: var(--dim);
+}
+#root .scanner .read-head svg {
+  width: 21px;
+  height: 21px;
+  stroke-width: 1.55;
+}
+#root .scanner:focus-within .read-head {
+  color: var(--accent);
+}
+#root main .sweep {
+  left: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--accent) 15%, transparent)
+  );
+  border-color: var(--accent);
+}
+#root .intake .scan-head > strong > svg {
+  display: none;
+}
+@container (max-width:470px) {
+  #root .scan-tail .last-label {
+    display: none;
+  }
+  #root .scan-tail span button {
+    max-width: 28cqw;
+  }
+  #root .scan-tail .repeat {
+    padding-left: 5px;
+    font-size: 12px;
+  }
+  #root .scan-tail > span {
+    gap: 5px;
+  }
+  #root .overview .counters {
+    gap: 4.5cqw;
+  }
+  #root .overview .counters button + button:before {
+    left: -2.25cqw;
+  }
+  #root .overview .counters button > span {
+    font-size: 13px;
+  }
+  #root .overview .orbit small {
+    font-size: 11px;
+  }
+}
+@container (max-width:350px) {
+  #root .scan-tail .scan-ok {
+    display: none;
+  }
+}
+@media (max-height: 780px) {
+  #root .overview .ov-left {
+    padding-block: 12px;
+  }
+  #root .overview .round-detail {
+    margin-top: 0;
+    font-size: 12px;
+  }
+  #root .overview .counters .digits {
+    font-size: 27px;
+  }
+  #root .overview .counters button {
+    gap: 2px;
+  }
+  #root .intake {
+    padding-block: 10px;
+  }
+  #root .scan-tail .pic {
+    width: 23px;
+    height: 23px;
+  }
+}
+/* Stable areas for pointer and keyboard drill-down */
+#root main .breakdown {
+  padding-block: clamp(12px, 1.9vh, 22px);
+  justify-content: space-between;
+  container-type: inline-size;
+}
+#root .breakdown .audit-numbers {
+  justify-content: flex-start;
+  gap: 8cqw;
+}
+#root .audit-numbers button {
+  display: grid;
+  gap: 3px;
+  justify-items: start;
+  color: var(--quiet);
+  font-size: 13px;
+}
+#root .audit-numbers button:hover strong {
+  color: var(--accent);
+}
+#root .audit-numbers strong {
+  font-size: clamp(18px, 4.65cqw, 28px);
+  font-weight: 590;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+}
+.mix-track {
+  height: 8px;
+  display: flex;
+  gap: 3px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--line);
+}
+#root .mix-track button {
+  flex-basis: 0;
+  background: var(--kind);
+  border-radius: 2px;
+  transition:
+    opacity 0.17s,
+    flex-grow 0.33s;
+}
+#root .mix-track button[data-kind="未扫"] {
+  background: repeating-linear-gradient(
+    115deg,
+    var(--kind) 0 4px,
+    transparent 4px 6px
+  );
+}
+#root .mix-track button[data-dim="true"] {
+  opacity: 0.58;
+}
+.mix-labels {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
+}
+#root .mix-labels button {
+  font-size: 13px;
+  gap: 5px;
+  color: var(--quiet);
+  line-height: 1.6;
+  position: relative;
+  border-radius: 6px;
+}
+#root .mix-labels b {
+  font-weight: 600;
+  color: var(--text);
+}
+.mix-labels i {
+  width: 7px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--kind);
+}
+#root .mix-labels button[data-lit="true"] {
+  background: var(--glass);
+  box-shadow: 0 0 0 3px var(--glass);
+  color: var(--text);
+}
+#root .mix-labels button[data-lit="true"] i {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--kind) 22%, transparent);
+}
+@container (max-width:455px) {
+  #root .mix-labels button {
+    font-size: 12px;
+    gap: 3px;
+  }
+  #root .breakdown .audit-numbers {
+    gap: 5cqw;
+  }
+  #root .mix-labels i {
+    width: 5px;
+  }
+}
+@media (max-height: 780px) {
+  #root main .breakdown {
+    padding-block: 10px;
+  }
+  #root .audit-numbers strong {
+    font-size: 20px;
+  }
+  #root .mix-track {
+    height: 6px;
+  }
+  #root .mix-labels {
+    margin-top: 4px;
+  }
+}
+#root .panel[data-window="品类进度"] {
+  width: 408px;
+  max-height: min(510px, calc(100dvh - 26px));
+}
+#root .pace-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--dim);
+  font-size: 14px;
+  margin-bottom: 10px;
+}
+#root .pace-head button {
+  color: var(--accent);
+  padding: 6px 9px;
+  background: var(--key-fill);
+  box-shadow: var(--outset);
+  border-radius: 11px;
+}
+#root .pace svg {
+  height: 15px;
+  width: 15px;
+}
+.pace-head b {
+  color: var(--text);
+  font-size: 24px;
+  font-weight: 600;
+}
+#root .pace-row {
+  display: grid;
+  grid-template-columns: 25% 1fr 26%;
+  width: 100%;
+  padding: 10px 8px;
+  color: var(--dim);
+  font-size: 13px;
+  text-align: left;
+  line-height: 1.25;
+  gap: 8px;
+  border-radius: 12px;
+}
+#root .pace-row:hover {
+  background: var(--glass);
+  box-shadow: var(--bevel);
+}
+.pace-name {
+  color: var(--text);
+  font-weight: 550;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 14px;
+}
+.pace-row small {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  font-size: 12px;
+}
+.pace-row b {
+  color: var(--text);
+}
+.pace-track {
+  height: 5px;
+  margin-top: 5px;
+  background: var(--tray);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.pace-track i {
+  display: block;
+  transform-origin: left;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+#root .grid .val button.product {
+  font-weight: 550;
+}
+#root .grid .product .bin {
+  font-weight: 450;
+  line-height: 1.3;
+}
+#root .grid.pin tbody tr:not(:hover, :focus-within) > :nth-child(2),
+#root .grid table tr:not(:hover, :focus-within) td:last-child {
+  background: color-mix(in srgb, var(--body-paper) 48%, var(--base));
+}
+#root main .grid .val button.product:hover {
+  color: var(--accent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .orbit svg g circle:first-child {
+    animation: cadence 3.8s ease-in-out infinite;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  @keyframes cadence {
+    0%,
+    100% {
+      scale: 0.94;
+      opacity: 0.25;
+    }
+    50% {
+      scale: 1.45;
+      opacity: 0.11;
+    }
+  }
+  .fresh:first-child .thumbnail {
+    animation: arrival 0.44s var(--rise);
+  }
+  @keyframes arrival {
+    0% {
+      transform: scale(0.74) translateY(-4px);
+    }
+    60% {
+      transform: scale(1.085);
+    }
+  }
+  .read-head[data-hit="true"] svg,
+  .scan-ok {
+    animation: confirmScan 0.48s var(--rise);
+  }
+  @keyframes confirmScan {
+    0% {
+      color: var(--green);
+      transform: scale(0.8);
+    }
+    45% {
+      color: var(--green);
+      transform: scale(1.16);
+    }
+  }
+  .mix-track {
+    animation: balanceIn 0.48s var(--rise) both;
+    transform-origin: left;
+  }
+  @keyframes balanceIn {
+    from {
+      transform: scaleX(0.65);
+      opacity: 0;
+    }
+  }
+  .intake:focus-within .read-head:after {
+    content: "";
+    position: absolute;
+    top: 45%;
+    left: 2px;
+    right: 2px;
+    height: 1px;
+    background: currentColor;
+    animation: read 3.4s ease-in-out infinite;
+  }
+  @keyframes read {
+    0%,
+    62%,
+    100% {
+      opacity: 0;
+      translate: 0 -6px;
+    }
+    18% {
+      opacity: 0.85;
+    }
+    37% {
+      opacity: 0;
+      translate: 0 7px;
+    }
+  }
+  .rail-item:hover .lucide-layers path {
+    transform-origin: center;
+    animation: unfold 0.48s var(--rise);
+  }
+  .rail-item:hover .lucide-layers path:last-child {
+    animation-delay: 0.07s;
+  }
+  @keyframes unfold {
+    45% {
+      transform: translateY(-2px);
+    }
+  }
+  .rail-item:hover .lucide-history {
+    animation: history 0.48s var(--rise);
+  }
+  @keyframes history {
+    55% {
+      transform: rotate(-30deg);
+    }
+  }
+}
+
+/* Report views use the same category aggregates and click targets. */
+#root .report-switch {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  justify-content: space-between;
+  margin: 0 2px -5px;
+}
+#root .report-switch .segments {
+  width: 218px;
+  flex: none;
+}
+#root .report-switch .segments button {
+  height: 28px;
+  font-size: 13px;
+}
+.report-switch > span {
+  font-size: 13px;
+  color: var(--dim);
+}
+#root .layer .report-link {
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.25;
+}
+#root .report-link svg {
+  width: 13px;
+  height: 13px;
+  opacity: 0.5;
+  transition: translate 0.22s;
+}
+#root .report-link:hover {
+  color: var(--accent);
+}
+#root .report-link:hover svg {
+  translate: 2px -2px;
+  opacity: 1;
+}
+#root .layer .sum tr:not(:first-child):hover td {
+  background: var(--glass);
+}
+#root .layer .sum th {
+  z-index: 1;
+}
+.compare {
+  background: var(--inner-surface);
+  border: 1px solid var(--light);
+  border-radius: 17px;
+  box-shadow: var(--bevel);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  max-height: 45vh;
+  min-height: 154px;
+}
+#root .plot-columns {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 105px minmax(115px, 1fr) 70px 70px 78px 125px;
+  text-align: right;
+  gap: 10px;
+  padding: 11px 21px;
+  align-items: center;
+  font-size: 14px;
+  min-height: 52px;
+}
+#root .compare > div.plot-columns {
+  color: var(--dim);
+  background: var(--glass);
+  font-size: 13px;
+  min-height: 42px;
+}
+#root .plot-key,
+#root .plot-columns > span:first-child {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#root .plot-key i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--etched);
+  opacity: 0.45;
+}
+#root .plot-key i + i {
+  opacity: 1;
+  margin-left: 12px;
+  background: var(--accent);
+}
+#root .plot-columns > span:first-child svg {
+  height: 14px;
+  width: 14px;
+  opacity: 0.5;
+  flex: none;
+  transition: translate 0.22s;
+}
+#root .plot-scroll {
+  overflow: auto;
+  scrollbar-width: thin;
+}
+#root .plot-scroll > p {
+  text-align: center;
+  margin: 40px 0;
+}
+#root .plot-scroll button {
+  border-top: 1px solid var(--line);
+}
+#root .plot-scroll button:is(:hover, :focus-visible) {
+  background: var(--glass);
+  outline-offset: -2px;
+}
+#root .plot-scroll button:hover svg {
+  translate: 3px;
+  opacity: 1;
+}
+.bars,
+.pair-bars {
+  display: grid;
+  gap: 3px;
+}
+.bars {
+  margin-right: 6px;
+  background: repeating-linear-gradient(
+    to right,
+    var(--line) 0 1px,
+    transparent 1px 25%
+  );
+}
+.bars i,
+.pair-bars i {
+  height: 7px;
+  background: var(--etched);
+  position: relative;
+  opacity: 0.42;
+  border-radius: 0 6px 6px 0;
+}
+.bars.diverge i {
+  width: 50%;
+}
+.bars i + i,
+.pair-bars i + i {
+  opacity: 1;
+  background: var(--accent);
+}
+#root .detail-form .stat-ribbon {
+  position: relative;
+  isolation: isolate;
+}
+#root .detail-form .stat-ribbon:has(.pair-bars) {
+  padding-bottom: 30px;
+}
+#root .pair-bars {
+  position: absolute;
+  width: auto;
+  left: clamp(14px, 1.32vw, 22px);
+  right: clamp(14px, 1.32vw, 22px);
+  bottom: 11px;
+  gap: 3px;
+}
+#root .pair-bars i {
+  height: 3px;
+  transform-origin: left;
+  border-radius: 5px;
+}
+#root .detail-form .stat-ribbon > div:first-child > span:before,
+#root .detail-form .stat-ribbon > div:nth-child(2) > span:before {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  content: "";
+  background: var(--etched);
+  margin: 0 6px 1px 0;
+  opacity: 0.48;
+}
+#root .detail-form .stat-ribbon > div:nth-child(2) > span:before {
+  opacity: 1;
+  background: var(--accent);
+}
+#root .studio {
+  background:
+    radial-gradient(ellipse 52% 57% at 65% 28%, #fff, transparent),
+    radial-gradient(
+      ellipse 70% 22% at 49% 90%,
+      #ffffffad 33%,
+      #ffffff50 67%,
+      transparent 68%
+    ),
+    linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--sw-tint) 15%, white),
+      #f5f8fb 49%,
+      color-mix(in srgb, var(--sw-tint) 25%, #fff)
+    );
+}
+#root .studio:after {
+  bottom: 8%;
+  width: 72%;
+  left: 14%;
+  height: 8%;
+  background: radial-gradient(ellipse, #142d4d40, transparent 69%);
+}
+#root .studio .hero-photo .pic {
+  filter: drop-shadow(0 10px 10px #122b4120);
+}
+#root .studio .hero-photo:not([aria-pressed="true"]):hover .pic {
+  transform: translateY(-3px) scale(1.047);
+}
+#root .studio .hero-photo[aria-pressed="true"] .pic {
+  filter: none;
+}
+#root .identity {
+  box-shadow: inset 0 1px 0 var(--light);
+}
+#root .filter-caption {
+  max-width: 100px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 1220px) {
+  #root .filter-caption {
+    max-width: 72px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #root .form-panes section:not([hidden]) {
+    animation: swap 0.26s var(--rise);
+  }
+  #root .form-panes[data-dir="-1"] {
+    --slide: -16px;
+  }
+  @keyframes swap {
+    from {
+      opacity: 0;
+      translate: var(--slide, 16px) 0;
+    }
+  }
+  .compare,
+  .report-switch + .sum {
+    animation: riseLayer 0.24s var(--rise);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #root .overview .orbit,
+  #root .grid .thumbnail .pic,
+  #root .tally i,
+  #root .mix-track button {
+    transition: none;
+  }
+  #root .overview .orbit:hover,
+  #root .grid tr:hover .thumbnail .pic {
+    transform: none;
+  }
+}
+
+#root main .sheet footer .scope {
+  color: var(--accent);
+  font-weight: 550;
+}
+#root main .grid .val .badge.equal {
+  color: var(--quiet);
+}
+#root .grid tbody tr button.product {
+  white-space: normal;
+}
+#root .grid button.product .bin {
+  display: block;
+  white-space: nowrap;
+}
+#root .grid table .val .product .bin svg {
+  display: inline-block;
+}
+#root main[data-focus="true"] .scan-tail > span {
+  max-width: 33vw;
+}
+#root main[data-focus="true"] .scanner {
+  min-width: 245px;
+}
+@media (max-width: 1200px) {
+  #root main[data-focus="true"] .scan-tail .last-label {
+    display: none;
+  }
+  #root main[data-focus="true"] .intake {
+    gap: 10px;
+  }
+}
+#root .compare button > span:first-child {
+  min-width: 0;
+  white-space: nowrap;
+}
+#root .plot-columns span > i,
+#root .plot-columns svg {
+  flex-shrink: 0;
+}
+#root .plot-columns .cat-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (prefers-reduced-motion: reduce) {
+  #root .scan-tail .pic,
+  #root .intake,
+  #root .overview,
+  #root .grid .val {
+    animation: none !important;
+  }
+}

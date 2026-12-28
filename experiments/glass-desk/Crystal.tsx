@@ -22,9 +22,11 @@ import {
   Settings2,
   Palette,
   ChevronDown,
+  ChevronRight,
 } from "lucide-react";
 import { pages, stats, type Round } from "./model";
 
+import { DialMarks, Etching, type Jump } from "./Pulse";
 const icons = [ScanBarcode, Layers, BookOpen, Box, History, ClipboardCheck];
 const glide = {
   type: "spring",
@@ -289,7 +291,7 @@ export function Digits({ n }: { n: number }) {
   );
 }
 
-function Orbit({ progress }: { progress: number }) {
+function Orbit({ progress, show }: { progress: number; show: () => void }) {
   const reduce = useReducedMotion();
   const amount = useMotionValue(reduce ? progress : 0);
   const length = useTransform(amount, (p) => p / 100);
@@ -305,7 +307,13 @@ function Orbit({ progress }: { progress: number }) {
     return () => a.stop();
   }, [progress, reduce]);
   return (
-    <div className="orbit" aria-label={"盘点进度 " + progress + "%"}>
+    <button
+      type="button"
+      onClick={show}
+      title="按品类查看盘点进度"
+      className="orbit"
+      aria-label={"盘点进度 " + progress + "%"}
+    >
       <svg viewBox="0 0 128 128" aria-hidden>
         <circle
           cx="64"
@@ -326,6 +334,7 @@ function Orbit({ progress }: { progress: number }) {
           transform="rotate(-90 64 64)"
           style={{ pathLength: length }}
         />
+        <DialMarks />
         {progress > 0 && (
           <motion.g
             style={{
@@ -344,7 +353,7 @@ function Orbit({ progress }: { progress: number }) {
         <b>%</b>
       </span>
       <small>盘点进度</small>
-    </div>
+    </button>
   );
 }
 
@@ -353,13 +362,15 @@ export function Overview({
   round,
   progress,
   select,
-  review,
+  jump,
+  show,
 }: {
   info: ReturnType<typeof stats>;
   round: Round;
   progress: number;
   select: () => void;
-  review: () => void;
+  jump: Jump;
+  show: () => void;
 }) {
   const reduce = useReducedMotion();
   const dx = useSpring(0, { stiffness: 130, damping: 19 }),
@@ -382,40 +393,54 @@ export function Overview({
         dy.set(0);
       }}
     >
-      <motion.div aria-hidden className="prism" style={{ x: dx, y: dy }} />
+      <motion.div aria-hidden className="prism" style={{ x: dx, y: dy }}>
+        <Etching />
+      </motion.div>
       <div className="ov-left">
         <button className="roundname" title="盘点批次" onClick={select}>
           <span>{round.title}</span>
           <ChevronDown />
         </button>
+        <button
+          className="round-detail"
+          onClick={show}
+          aria-label="查看品类进度"
+        >
+          已盘 {info.done} / {info.total} 款 <i /> 未扫 {info.total - info.done}{" "}
+          款 <ChevronRight />
+        </button>
         <div className="counters">
-          <div>
+          <button title="查看本轮账内实物" onClick={() => jump("账内实物")}>
             <span>账面件数</span>
             <Digits n={info.book} />
-          </div>
-          <div>
+          </button>
+          <button title="查看有实盘数量的商品" onClick={() => jump("有实盘")}>
             <span>实盘件数</span>
             <Digits n={info.qty} />
-          </div>
-          <button title="查看差异" onClick={review}>
+          </button>
+          <button
+            title="查看盘盈、盘亏和陌生商品"
+            onClick={() => jump("差异商品")}
+          >
             <span>差异商品</span>
             <Digits n={info.issues} />
           </button>
         </div>
       </div>
-      <Orbit progress={progress} />
+      <Orbit progress={progress} show={show} />
     </motion.div>
   );
 }
 export function ScanCursor({ serial }: { serial: number }) {
+  const reduce = useReducedMotion();
   return (
     <AnimatePresence>
-      {serial > 0 && (
+      {serial > 0 && !reduce && (
         <motion.i
           key={serial}
           className="sweep"
-          initial={{ left: "0%", opacity: 0 }}
-          animate={{ left: "100%", opacity: [0, 1, 0.3, 0] }}
+          initial={{ x: "-100%", opacity: 0 }}
+          animate={{ x: "465%", opacity: [0, 1, 0.55, 0] }}
           transition={{ duration: 0.46, ease: "easeOut" }}
         />
       )}
