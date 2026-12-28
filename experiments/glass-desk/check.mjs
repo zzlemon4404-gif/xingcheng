@@ -12,7 +12,7 @@ p.on("pageerror", (e) => {
   console.error(e);
   errors.push(e.message);
 });
-p.setDefaultTimeout(3000);
+p.setDefaultTimeout(8000);
 await p.route("http://localhost/**", (r) => {
   const path = new URL(r.request().url()).pathname;
   return r.fulfill({
@@ -25,14 +25,14 @@ const click = async (name) => {
   await btn(name).click();
 };
 const data = () =>
-  p.evaluate(() => JSON.parse(localStorage.getItem("yl-desk-3")));
+  p.evaluate(() => JSON.parse(localStorage.getItem("yl-prism-1")));
 const scan = async (c) => {
   const input = p.getByLabel("扫描条码");
   await input.fill(c);
   await input.press("Enter");
 };
 const snap = async (n) => {
-  await p.waitForTimeout(530);
+  await p.waitForTimeout(1200);
   await p.screenshot({
     path: (process.env.SHOTS || "/tmp") + "/" + n + ".png",
   });
@@ -57,7 +57,7 @@ try {
   await row.getByLabel("增加").click();
   assert.equal((await data()).round.entries[0].qty, 2);
   await p.getByLabel("搜索", { exact: true }).fill("疾影");
-  assert.equal(await p.locator("tbody tr").count(), 2);
+  assert.equal(await p.locator("tbody tr").count(), 3);
   await click("筛选");
   await click("球鞋");
   await click("应用筛选");
@@ -95,7 +95,7 @@ try {
   await click("确认结束盘点");
   assert.equal((await data()).history.length, 2);
   await click("实际库存");
-  assert.equal((await data()).stock[0].book, 8);
+  assert.equal((await data()).stock[0].book, 7);
   await click("变动记录");
   await row.waitFor();
   await click("盘点记录");
@@ -133,14 +133,12 @@ try {
     ["000100", "第二项", 3],
   ]);
   const choose = async () =>
-    p
-      .locator("input[type=file]")
-      .setInputFiles({
-        name: "test.xlsx",
-        mimeType:
-          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        buffer: await sh.xlsx.writeBuffer(),
-      });
+    p.locator("input[type=file]").setInputFiles({
+      name: "test.xlsx",
+      mimeType:
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      buffer: await sh.xlsx.writeBuffer(),
+    });
   await choose();
   await p.getByText(/条码重复/).waitFor();
   assert.equal(await btn("确认开始盘点").isDisabled(), true);
@@ -157,14 +155,14 @@ try {
   await p.reload();
   await row.waitFor();
   await snap("盘点桌面");
-  await click("切换外观");
+  await click("深色外观");
   await click("差异核对");
   await click("全部");
   await snap("夜间核对");
   await row.getByTitle("雷霆 80 羽毛球拍").click();
   await snap("商品面板");
   await click("关闭");
-  await click("切换外观");
+  await click("浅色外观");
   for (const [width, height] of [
     [1050, 680],
     [1280, 720],

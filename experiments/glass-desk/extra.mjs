@@ -25,7 +25,7 @@ const click = async (name) => {
   await btn(name).click();
 };
 const data = () =>
-  p.evaluate(() => JSON.parse(localStorage.getItem("yl-desk-3")));
+  p.evaluate(() => JSON.parse(localStorage.getItem("yl-prism-1")));
 const scan = async (c) => {
   const input = p.getByLabel("扫描条码");
   await input.fill(c);

@@ -4,28 +4,14 @@ import { createRoot } from "react-dom/client";
 import { Theme } from "@astryxdesign/core/theme";
 import { neutralTheme } from "@astryxdesign/theme-neutral/built";
 import { Button } from "@astryxdesign/core/Button";
-import {
-  Table,
-  TableHeader,
-  TableHeaderCell,
-  TableBody,
-  TableRow,
-  TableCell,
-} from "@astryxdesign/core/Table";
+import { Rail, Overview, ScanCursor } from "./Crystal";
+import { Focus, Maximize2 } from "lucide-react";
 import "@astryxdesign/core/reset.css";
 import "@astryxdesign/core/astryx.css";
 import "@astryxdesign/theme-neutral/theme.css";
 import { motion, AnimatePresence, MotionConfig } from "motion/react";
 import {
   ScanBarcode,
-  Layers,
-  Box,
-  History,
-  BookOpen,
-  ClipboardCheck,
-  Sun,
-  Moon,
-  Keyboard,
   ChevronDown,
   Search,
   SlidersHorizontal,
@@ -72,14 +58,13 @@ import {
   type Row,
 } from "./model";
 import "./style.css";
-const icons = [ScanBarcode, Layers, BookOpen, Box, History, ClipboardCheck];
+import "./prism.css";
 const spring = {
   type: "spring",
   stiffness: 490,
   damping: 32,
   mass: 0.9,
 } as const;
-const labels = ["盘点", "核对", "账面", "库存", "记录", "复核"];
 const tones: Record<string, string> = {
   相符: "equal",
   盘盈: "good",
@@ -92,22 +77,23 @@ const tones: Record<string, string> = {
   一致: "good",
 };
 const widths: Record<string, number> = {
-  序号: 46,
-  品名: 180,
-  款号: 92,
-  条码: 132,
-  品类: 84,
-  零售价: 74,
-  会员价: 76,
-  进货价: 74,
-  账面数量: 76,
-  本次数量: 94,
-  同码累计: 76,
-  当前差异: 76,
-  状态: 86,
-  时间: 84,
-  操作: 80,
-  备注: 112,
+  序号: 42,
+  品名: 163,
+  款号: 89,
+  条码: 117,
+  品类: 77,
+  零售价: 70,
+  会员价: 69,
+  进货价: 69,
+  账面数量: 68,
+  实盘数量: 68,
+  本次数量: 90,
+  同码累计: 68,
+  当前差异: 68,
+  状态: 72,
+  时间: 78,
+  操作: 67,
+  备注: 69,
   核对: 96,
   盘点名称: 176,
   盘点日期: 135,
@@ -206,6 +192,77 @@ function App() {
   const [db, set] = useState<DB>(read),
     dbRef = useRef(db),
     [dark, theme] = useState(localStorage.theme === "dark");
+  const [folded, fold] = useState(() =>
+    localStorage.rail ? localStorage.rail === "1" : window.innerWidth < 1380,
+  );
+  const [immersive, max] = useState(false);
+  const [serial, tick] = useState(0);
+  const previousRows = useRef<Map<string, number>>(new Map());
+  // Measure only visible rows. If the next scan interrupts an animation, take
+  // its current screen position rather than waiting for it to finish.
+  function beforeInsert() {
+    const el = grid.current;
+    const previous = previousRows.current;
+    previous.clear();
+    if (
+      !el ||
+      el.scrollTop > 0 ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      return;
+    const bottom = el.getBoundingClientRect().bottom;
+    for (const row of el.querySelectorAll<HTMLElement>("tbody tr")) {
+      const y = row.getBoundingClientRect().top;
+      if (y >= bottom) break;
+      previous.set(row.dataset.row!, y);
+    }
+  }
+  React.useLayoutEffect(() => {
+    const el = grid.current,
+      previous = previousRows.current;
+    if (!el || !serial || !previous.size) return;
+    const rows = [...el.querySelectorAll<HTMLElement>("tbody tr")].slice(
+      1,
+      previous.size + 1,
+    );
+    rows.forEach((row) =>
+      row
+        .getAnimations()
+        .filter((a) => a.id === "make-room")
+        .forEach((a) => a.cancel()),
+    );
+    const ys = rows.map((row) => row.getBoundingClientRect().top);
+    rows.forEach((row, i) => {
+      const delta = (previous.get(row.dataset.row!) ?? ys[i]) - ys[i];
+      if (delta < 0 && delta > -160)
+        row.animate(
+          [{ transform: "translateY(" + delta + "px)" }, { transform: "none" }],
+          {
+            duration: 270,
+            easing: "cubic-bezier(.22,.78,.21,1)",
+            id: "make-room",
+          },
+        );
+    });
+    previous.clear();
+  }, [serial]);
+  const origin = useRef({ x: 0, y: 0, scale: 0.08 });
+  function toggle() {
+    localStorage.rail = folded ? "0" : "1";
+    fold(!folded);
+  }
+  function setTheme(v: boolean) {
+    const update = () => {
+      theme(v);
+      localStorage.theme = v ? "dark" : "light";
+    };
+    if (
+      document.startViewTransition &&
+      !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      document.startViewTransition(update);
+    else update();
+  }
   const [page, view] = useState(0),
     [archive, hist] = useState(0),
     [dialog, show] = useState(""),
@@ -288,7 +345,14 @@ function App() {
   function close() {
     show("");
     error("");
-    if (page === 0 && !locked) setTimeout(() => input.current?.focus(), 60);
+    if (page === 0 && !locked)
+      setTimeout(() => {
+        if (
+          !panelRef.current &&
+          !document.activeElement?.matches("input,select,textarea")
+        )
+          input.current?.focus();
+      }, 310);
   }
   function reset() {
     query("");
@@ -300,6 +364,7 @@ function App() {
   }
   function go(i: number, h = 0) {
     canUndo([]);
+    max(false);
     reset();
     hist(h);
     view(i);
@@ -318,6 +383,7 @@ function App() {
     let fn = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         if (dialog) close();
+        else if (immersive) max(false);
         else {
           reset();
           focus();
@@ -387,6 +453,7 @@ function App() {
       return;
     }
     if (locked) return;
+    beforeInsert();
     if (
       save((d, t) => {
         const p = t.goods.find((p) => p.code === c);
@@ -410,8 +477,8 @@ function App() {
       if (input.current) input.current.value = "";
       focus();
       say("");
-      const viewport =
-        grid.current?.querySelector("table")?.parentElement?.parentElement;
+      tick((n) => n + 1);
+      const viewport = grid.current;
       viewport?.scrollTo(0, 0);
     }
   }
@@ -666,9 +733,7 @@ function App() {
     lastPage = Math.max(Math.ceil(list.length / limit) - 1, 0),
     pos = Math.min(lastPage, offset);
   useEffect(() => {
-    grid.current
-      ?.querySelector("table")
-      ?.parentElement?.parentElement?.scrollTo(0, 0);
+    grid.current?.scrollTo(0, 0);
   }, [pos, category, filter, q]);
   const cols =
     old && page === 2
@@ -689,10 +754,27 @@ function App() {
       detail = () => open("商品详情", p.code, e?.id);
     if (c === "品名")
       return (
-        <button className="product" title={p.name} onClick={detail}>
-          <Pic p={p} />
-          <span>{p.name}</span>
-        </button>
+        <>
+          <button
+            className="thumbnail"
+            aria-label={"放大图片 " + p.name}
+            onClick={(event) => {
+              const box = event.currentTarget.getBoundingClientRect();
+              origin.current = {
+                x: box.left + box.width / 2 - innerWidth / 2,
+                y: box.top + box.height / 2 - innerHeight / 2,
+                scale: box.width / Math.min(380, innerHeight * 0.55),
+              };
+              open("商品图片", p.code, e?.id);
+            }}
+          >
+            <Pic p={p} />
+            <Maximize2 />
+          </button>
+          <button className="product" title={p.name} onClick={detail}>
+            <span>{p.name}</span>
+          </button>
+        </>
       );
     if (c === "条码")
       return (
@@ -1112,104 +1194,58 @@ function App() {
   }
 
   const tab = page === 6 ? 3 : page;
+  const currentStats = useMemo(
+    () => (source === r ? st : stats(r)),
+    [source, r, st],
+  );
+  const totalWidth = cols.reduce((a, c) => a + width(c), 0);
+  const initialStage = source.stage === "进行中";
+
   return (
     <Theme theme={neutralTheme} mode={dark ? "dark" : "light"}>
       <MotionConfig reducedMotion="user" transition={spring}>
-        <main data-dark={dark} className={dense ? "dense" : ""}>
-          <header>
-            <div className="brand">
-              <svg viewBox="0 0 40 40">
-                <defs>
-                  <linearGradient id="brand" x2=".8" y2="1">
-                    <stop stopColor="#82b9ff" />
-                    <stop offset="1" stopColor="#2754af" />
-                  </linearGradient>
-                </defs>
-                <rect width="40" height="40" rx="13" fill="url(#brand)" />
-                <path
-                  fill="white"
-                  d="M7 26Q12 10 32 8Q29 15 16 22L27 17Q24 25 12 27L8 32H6L11 24L22 15Z"
-                />
-                <path
-                  fill="white"
-                  d="M28 21L29.7 26L35 28L29.7 29.5L28 35L26.3 29.5L21 28L26.3 26Z"
-                />
-              </svg>
-              羽落星城
-            </div>
-            <nav
-              className="glass"
-              onPointerMove={(e) =>
-                e.currentTarget.style.setProperty(
-                  "--x",
-                  e.clientX -
-                    e.currentTarget.getBoundingClientRect().left +
-                    "px",
-                )
-              }
-            >
-              {icons.map((Icon, i) => (
-                <motion.button
-                  layout="position"
-                  aria-label={pages[i]}
-                  aria-current={tab === i ? "page" : undefined}
-                  key={i}
-                  onClick={() => go(i)}
-                >
-                  {tab === i && (
-                    <motion.i
-                      className="lens"
-                      layoutId="capsule"
-                      transition={spring}
-                    />
-                  )}
-                  <Icon />
-                  <span>{labels[i]}</span>
-                  <motion.span
-                    animate={{
-                      width: tab === i ? "auto" : 0,
-                      opacity: tab === i ? 1 : 0,
-                    }}
-                    initial={false}
-                  >
-                    {["录入", "差异", "库存", "明细", "归档", "更正"][i]}
-                  </motion.span>
-                </motion.button>
-              ))}
-            </nav>
-            <aside>
-              <span className="sandbox">体验版</span>
-              <button title="快捷键与设置" onClick={() => open("偏好设置")}>
-                <Keyboard />
-              </button>
-              <button
-                title="切换外观"
-                onClick={() => {
-                  theme(!dark);
-                  localStorage.theme = dark ? "light" : "dark";
-                }}
-              >
-                {dark ? <Sun /> : <Moon />}
-              </button>
-            </aside>
-          </header>
-          <section className="workspace">
+        <main
+          data-dark={dark}
+          className={dense ? "dense" : ""}
+          data-focus={immersive}
+        >
+          <Rail
+            tab={tab}
+            collapsed={folded}
+            toggle={toggle}
+            dark={dark}
+            theme={setTheme}
+            settings={() => open("偏好设置")}
+            go={go}
+            openCount={currentStats.open.length}
+          />
+          <section className="workspace" data-page={page} data-folded={folded}>
             <div className="heading">
-              <h1>{pages[page]}</h1>
-              {page !== 4 && page !== 6 && (
-                <>
-                  {page < 3 && (
-                    <span className="stage">
-                      <i />
-                      {source.stage}
-                    </span>
-                  )}
-                  <button className="batch" onClick={() => open("盘点批次")}>
-                    <CalendarDays />
-                    {page === 3 ? db.history[0].title : source.title}
-                    <ChevronDown />
-                  </button>
-                </>
+              <motion.h1
+                key={page}
+                transition={{ duration: 0.31, ease: [0.2, 0.86, 0.3, 1] }}
+                initial={{ opacity: 0, x: 12 }}
+                animate={{ opacity: 1, x: 0 }}
+              >
+                {pages[page]}
+              </motion.h1>
+              {page < 3 && (
+                <span className="stage" data-active={initialStage}>
+                  <i />
+                  {source.stage}
+                </span>
+              )}
+              {page >= 2 && page !== 4 && page !== 6 && (
+                <button className="batch" onClick={() => open("盘点批次")}>
+                  <CalendarDays />
+                  {page === 3 ? db.history[0].title : source.title}
+                  <ChevronDown />
+                </button>
+              )}
+              {page < 2 && (
+                <span className="date">
+                  {source.date.replaceAll("-", " / ")}
+                </span>
               )}
               <div className="tools">
                 {old && (
@@ -1278,84 +1314,147 @@ function App() {
                   ))}
               </div>
             </div>
-            {page < 2 && (
-              <div className="deck glass">
-                {!page && !locked ? (
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      scan(input.current!.value);
-                    }}
-                  >
-                    <div className="scanner">
-                      <ScanBarcode />
-                      <input
-                        aria-label="扫描条码"
-                        autoComplete="off"
-                        ref={input}
-                        placeholder="扫描或输入商品条码"
-                      />
-                      <kbd>F2</kbd>
-                      <button>录入</button>
-                    </div>
-                    <button
-                      type="button"
-                      className="simulate"
-                      title="模拟扫码"
-                      onClick={() =>
-                        scan(
-                          r.goods.find((p) => p.attr === "实物")?.code ||
-                            "6901082010001",
-                        )
-                      }
+            <AnimatePresence initial={false}>
+              {page < 2 && (
+                <motion.div
+                  className="deck"
+                  key="controls"
+                  initial={{ height: 0, opacity: 0, overflow: "hidden" }}
+                  animate={{
+                    height: "auto",
+                    opacity: 1,
+                    transitionEnd: { overflow: "visible" },
+                  }}
+                  exit={{ height: 0, opacity: 0, overflow: "hidden" }}
+                  transition={{ duration: 0.28, ease: [0.16, 0.78, 0.32, 1] }}
+                >
+                  {!immersive && (
+                    <Overview
+                      info={st}
+                      round={source}
+                      progress={progress}
+                      select={() => open("盘点批次")}
+                      review={() => go(1, archive)}
+                    />
+                  )}
+                  {!page && !locked ? (
+                    <form
+                      className="intake glass"
+                      key="scan"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        scan(input.current!.value);
+                      }}
                     >
-                      <Play />
-                      模拟扫码
-                    </button>
-                  </form>
-                ) : (
-                  <div className="summary">
-                    <span>
-                      差异金额
-                      <NumberText n={"¥ " + money(st.money)} />
-                    </span>
-                    <span>
-                      差异成本
-                      <NumberText n={"¥ " + money(st.cost)} />
-                    </span>
-                  </div>
-                )}
-                <div className="metrics">
-                  <div className="progress">
-                    <svg viewBox="0 0 44 44">
-                      <circle cx="22" cy="22" r="18" />
-                      <motion.circle
-                        cx="22"
-                        cy="22"
-                        r="18"
-                        animate={{ pathLength: progress / 100 }}
-                      />
-                    </svg>
-                    <span>
-                      盘点进度
-                      <NumberText n={progress + "%"} />
-                    </span>
-                  </div>
-                  <span>
-                    账面件数
-                    <NumberText n={st.book} />
-                  </span>
-                  <span>
-                    实盘件数
-                    <NumberText n={st.qty} />
-                  </span>
-                  <button title="查看差异" onClick={() => go(1, archive)}>
-                    差异商品
-                    <NumberText n={st.issues} />
-                  </button>
-                </div>
-              </div>
-            )}
+                      <div className="scan-head">
+                        <strong>
+                          <ScanBarcode />
+                          扫码录入
+                        </strong>
+                        <button
+                          className="simulate"
+                          type="button"
+                          title="模拟扫码"
+                          onClick={() => {
+                            const next =
+                              data.find((x) => !x.ignored && x.state === "未扫")
+                                ?.p || r.goods.find((p) => p.attr === "实物");
+                            scan(next?.code || "6901082010001");
+                          }}
+                        >
+                          <Play />
+                          模拟扫码
+                        </button>
+                      </div>
+                      <div className="scanner">
+                        <input
+                          aria-label="扫描条码"
+                          autoComplete="off"
+                          ref={input}
+                          placeholder="扫描或输入商品条码"
+                        />
+                        <kbd>F2</kbd>
+                        <button type="submit">录入</button>
+                        <ScanCursor serial={serial} />
+                      </div>
+                      <div className="scan-tail">
+                        <AnimatePresence initial={false} mode="popLayout">
+                          <motion.span
+                            role="status"
+                            key={serial}
+                            initial={{ opacity: 0, y: 9 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: -8 }}
+                            transition={{ duration: 0.18 }}
+                          >
+                            {(() => {
+                              const e = r.entries.find((e) => !e.del);
+                              const x = e && bookMap.get(e.code);
+                              return x && e ? (
+                                <>
+                                  <span>最近录入</span>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      open("商品详情", e.code, e.id)
+                                    }
+                                  >
+                                    {x.p.name}
+                                  </button>
+                                  <b>× {e.qty}</b>
+                                </>
+                              ) : (
+                                "等待首次扫码"
+                              );
+                            })()}
+                          </motion.span>
+                        </AnimatePresence>
+                        <button
+                          title={immersive ? "退出专注" : "专注扫码"}
+                          type="button"
+                          onClick={() => {
+                            max(!immersive);
+                            focus();
+                          }}
+                        >
+                          <Focus />
+                          {immersive ? "退出专注" : "专注扫码"}
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
+                    <div className="glass breakdown" key="audit">
+                      <div className="scan-head">
+                        <strong>
+                          <ChartPie />
+                          差异汇总
+                        </strong>
+                        <button
+                          className="simulate"
+                          onClick={() => open("差异汇总")}
+                        >
+                          查看明细
+                        </button>
+                      </div>
+                      <div className="audit-numbers">
+                        <span>
+                          差异金额
+                          <NumberText n={"¥ " + money(st.money)} />
+                        </span>
+                        <span>
+                          差异成本
+                          <NumberText n={"¥ " + money(st.cost)} />
+                        </span>
+                        <span>
+                          待核对
+                          <NumberText n={st.open.length} />
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                </motion.div>
+              )}
+            </AnimatePresence>
             <section className="sheet" key={page + ":" + archive}>
               <div className="bar">
                 {page === 4 ? (
@@ -1378,6 +1477,8 @@ function App() {
                       .map((v) => (
                         <button
                           key={v}
+                          aria-label={v}
+                          aria-pressed={filter === v}
                           className={filter === v ? "on" : ""}
                           onClick={() => {
                             filterBy(v);
@@ -1388,6 +1489,27 @@ function App() {
                             <motion.i layoutId="selected" className="lens" />
                           )}
                           <span>{v}</span>
+                          {page < 2 && (
+                            <motion.em
+                              className="selection-count"
+                              initial={false}
+                              aria-hidden={filter !== v}
+                              animate={{
+                                width:
+                                  filter === v
+                                    ? String(list.length).length * 8 + 2
+                                    : 0,
+                                marginLeft: filter === v ? 6 : 0,
+                                opacity: filter === v ? 1 : 0,
+                              }}
+                              transition={{
+                                duration: 0.28,
+                                ease: [0.2, 0.83, 0.3, 1],
+                              }}
+                            >
+                              {list.length}
+                            </motion.em>
+                          )}
                         </button>
                       ))}
                   </div>
@@ -1442,7 +1564,11 @@ function App() {
                       <ChevronDown />
                     </button>
                   )}
-                  <button title="表格密度" onClick={() => density(!dense)}>
+                  <button
+                    title="表格密度"
+                    aria-pressed={dense}
+                    onClick={() => density(!dense)}
+                  >
                     <Settings2 />
                   </button>
                 </div>
@@ -1452,17 +1578,25 @@ function App() {
                 ref={grid}
                 style={
                   {
-                    "--min": cols.reduce((a, c) => a + width(c), 0) + "px",
+                    "--min": totalWidth + "px",
                   } as React.CSSProperties
                 }
               >
-                <Table density="compact" aria-label={pages[page]}>
-                  <TableHeader>
-                    <TableRow>
+                <table aria-label={pages[page]}>
+                  <colgroup>
+                    {cols.map((c) => (
+                      <col
+                        key={c}
+                        style={{ width: (100 * width(c)) / totalWidth + "%" }}
+                      />
+                    ))}
+                  </colgroup>
+                  <thead>
+                    <tr>
                       {cols.map((c) => (
-                        <TableHeaderCell key={c}>
+                        <th key={c}>
                           <button
-                            style={{ width: width(c) - 12 }}
+                            title={"按" + c + "排序"}
                             onClick={() => {
                               direction(c !== sort || !asc);
                               order(c);
@@ -1472,30 +1606,39 @@ function App() {
                             {c}
                             {sort === c ? (asc ? " ↑" : " ↓") : ""}
                           </button>
-                        </TableHeaderCell>
+                        </th>
                       ))}
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
+                    </tr>
+                  </thead>
+                  <tbody key={filter + category + sub}>
                     {list.slice(pos * limit, (pos + 1) * limit).map((x) => {
                       const v = values(x);
                       return (
-                        <TableRow key={x.idx + "-" + x.p.code}>
+                        <tr
+                          data-row={x.idx}
+                          key={x.idx + "-" + x.p.code}
+                          className={
+                            serial > 0 &&
+                            !page &&
+                            x.e?.id === source.entries[0]?.id
+                              ? "fresh"
+                              : ""
+                          }
+                        >
                           {cols.map((c) => (
-                            <TableCell key={c}>
+                            <td key={c} data-col={c}>
                               <div
                                 className={"val " + (x.e?.del ? "deleted" : "")}
-                                style={{ maxWidth: width(c) + 14 }}
                               >
                                 {cell(x, c, v[c])}
                               </div>
-                            </TableCell>
+                            </td>
                           ))}
-                        </TableRow>
+                        </tr>
                       );
                     })}
-                  </TableBody>
-                </Table>
+                  </tbody>
+                </table>
                 {!list.length && (
                   <div className="empty">
                     <PackageOpen />
@@ -1519,11 +1662,16 @@ function App() {
                   </button>
                 )}
                 <div className="tools">
-                  <button disabled={!pos} onClick={() => flip(pos - 1)}>
+                  <button
+                    aria-label="上一页"
+                    disabled={!pos}
+                    onClick={() => flip(pos - 1)}
+                  >
                     <ChevronLeft />
                   </button>
                   {pos + 1} / {lastPage + 1}
                   <button
+                    aria-label="下一页"
                     disabled={pos === lastPage}
                     onClick={() => flip(pos + 1)}
                   >
@@ -1534,13 +1682,13 @@ function App() {
             </section>
           </section>
           <AnimatePresence>
-            {dialog && (
+            {dialog && dialog !== "商品图片" && (
               <motion.div
                 className="veil"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                transition={{ duration: 0.16 }}
+                transition={{ duration: 0.21 }}
                 onMouseDown={(e) => {
                   if (e.target === e.currentTarget) close();
                 }}
@@ -1560,11 +1708,18 @@ function App() {
                   }
                   initial={
                     dialog === "商品详情" || dialog === "核对商品"
-                      ? { x: "100%" }
+                      ? { x: "108%" }
                       : { scale: 0.96, y: 14 }
                   }
                   animate={{ scale: 1, y: 0, x: 0 }}
-                  exit={{ opacity: 0, y: 8 }}
+                  exit={
+                    dialog === "商品详情" || dialog === "核对商品"
+                      ? {
+                          x: "105%",
+                          transition: { duration: 0.21, ease: "easeIn" },
+                        }
+                      : { opacity: 0, scale: 0.94, y: 9 }
+                  }
                 >
                   <div className="paneltitle">
                     <h2>{dialog}</h2>
@@ -1575,6 +1730,69 @@ function App() {
                   {panel()}
                   {err && <p className="bad">{err}</p>}
                 </motion.section>
+              </motion.div>
+            )}
+          </AnimatePresence>
+          <AnimatePresence>
+            {dialog === "商品图片" && product && (
+              <motion.div
+                role="dialog"
+                aria-modal="true"
+                aria-label="商品图片"
+                className="veil zoom"
+                ref={panelRef as React.RefObject<HTMLDivElement>}
+                onMouseDown={(e) => {
+                  if (e.target === e.currentTarget) close();
+                }}
+                initial={{
+                  backgroundColor: "rgba(14,26,46,0)",
+                  backdropFilter: "blur(0px)",
+                }}
+                animate={{
+                  backgroundColor: "rgba(14,26,46,.35)",
+                  backdropFilter: "blur(14px)",
+                }}
+                exit={{
+                  backgroundColor: "rgba(14,26,46,0)",
+                  backdropFilter: "blur(0px)",
+                }}
+                transition={{ duration: 0.27 }}
+              >
+                <motion.button
+                  aria-label="关闭"
+                  className="enlarged"
+                  onClick={close}
+                  initial={origin.current}
+                  animate={{ x: 0, y: 0, scale: 1 }}
+                  exit={origin.current}
+                  transition={{
+                    type: "spring",
+                    damping: 31,
+                    stiffness: 310,
+                    mass: 0.9,
+                  }}
+                >
+                  <Pic p={product} />
+                </motion.button>
+                <motion.div
+                  className="caption glass"
+                  initial={{ y: 18, opacity: 0 }}
+                  animate={{ y: 0, opacity: 1 }}
+                  exit={{ y: 12, opacity: 0 }}
+                >
+                  <div>
+                    <b>{product.name}</b>
+                    <small>
+                      {product.sku}　{product.code}
+                    </small>
+                  </div>
+                  <button onClick={() => open("商品详情", product.code, eid)}>
+                    商品详情
+                  </button>
+                  <button title="关闭图片" onClick={close}>
+                    <X />
+                  </button>
+                </motion.div>
               </motion.div>
             )}
           </AnimatePresence>
@@ -1926,7 +2144,7 @@ function App() {
                     ))}
                   </tr>
                 </thead>
-                <tbody>
+                <tbody key={filter + category + sub}>
                   {totals.map((r, i) => (
                     <tr key={i}>
                       {r.map((c, j) => (

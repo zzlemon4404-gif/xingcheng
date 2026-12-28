@@ -281,7 +281,7 @@ export const money = (n: number | null) =>
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
       });
-export const key = "yl-desk-3";
+export const key = "yl-prism-1";
 export function read(): DB {
   try {
     return JSON.parse(localStorage.getItem(key) || "null") || seed();
