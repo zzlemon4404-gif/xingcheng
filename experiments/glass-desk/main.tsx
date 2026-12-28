@@ -5,7 +5,18 @@ import { Theme } from "@astryxdesign/core/theme";
 import { neutralTheme } from "@astryxdesign/theme-neutral/built";
 import { Button } from "@astryxdesign/core/Button";
 import { Rail, Overview, ScanCursor } from "./Crystal";
-import { PanelLeftOpen, Focus, Maximize2 } from "lucide-react";
+import {
+  PanelLeftOpen,
+  Focus,
+  Maximize2,
+  PencilLine,
+  Copy,
+  Hash,
+  Check,
+  Image,
+  FileDown,
+  TriangleAlert,
+} from "lucide-react";
 import "@astryxdesign/core/reset.css";
 import "@astryxdesign/core/astryx.css";
 import "@astryxdesign/theme-neutral/theme.css";
@@ -62,6 +73,17 @@ import "./prism.css";
 import "./silver.css";
 import "./frost.css";
 import { SkinPicker, saved, swatch, skins } from "./Skins";
+import {
+  Surface,
+  Quantity,
+  Recap,
+  Preferences,
+  PhotoStage,
+  Segments,
+  anchored,
+  type Origin,
+} from "./Layers";
+import "./layers.css";
 const spring = {
   type: "spring",
   stiffness: 490,
@@ -194,8 +216,10 @@ type Item = Row & {
 function App() {
   const [db, set] = useState<DB>(read),
     dbRef = useRef(db),
-    [currentSkin, setSkin] = useState(() => saved(localStorage.theme === "dark"));
-  const [trial, previewSkin] = useState<typeof skins[number] | null>(null);
+    [currentSkin, setSkin] = useState(() =>
+      saved(localStorage.theme === "dark"),
+    );
+  const [trial, previewSkin] = useState<(typeof skins)[number] | null>(null);
   const skin = trial ?? currentSkin;
   const dark = skin.dark;
   const [folded, fold] = useState(() =>
@@ -279,10 +303,15 @@ function App() {
     [sub, subcat] = useState(""),
     [filter, filterBy] = useState("全部"),
     [offset, flip] = useState(0),
-    [dense, density] = useState(false),
+    [dense, density] = useState(
+      () => localStorage.getItem("yl-row-density") === "compact",
+    ),
     [fin, finance] = useState(false),
     [sort, order] = useState(""),
     [asc, direction] = useState(true);
+  useEffect(() => {
+    localStorage.setItem("yl-row-density", dense ? "compact" : "normal");
+  }, [dense]);
   const [toast, say] = useState(""),
     [undo, canUndo] = useState<number[]>([]),
     [err, error] = useState(""),
@@ -341,11 +370,59 @@ function App() {
       return false;
     }
   }
-  const anchor=useRef({x:0,y:0})
+  const anchor = useRef<Origin>({ trigger: null, thumb: null });
+  const pointer = useRef<HTMLElement | null>(null);
+  const [dirty, edit] = useState(false);
+  const [discard, confirmDiscard] = useState(false);
+  const deferred = useRef<(() => void) | null>(null);
+  const [copied, copyStatus] = useState("");
+  const [pane, selectPane] = useState(0);
+  const [qtyDraft, setDraftQty] = useState("");
+  function tryLeave(action: () => void) {
+    if (dialog === "商品详情" && (dirty || image)) {
+      deferred.current = action;
+      confirmDiscard(true);
+    } else action();
+  }
+  function dismiss() {
+    if (discard) {
+      confirmDiscard(false);
+      return;
+    }
+    tryLeave(close);
+  }
   function open(s: string, c = "", id = 0) {
-    const btn=document.activeElement?.closest("button")?.getBoundingClientRect()
-    anchor.current=btn?{x:btn.left+btn.width/2-innerWidth/2,y:btn.top+btn.height/2-innerHeight/2}:{x:0,y:12}
-
+    if (!dialog) {
+      const el = pointer.current?.isConnected
+        ? pointer.current
+        : (document.activeElement as HTMLElement | null);
+      anchor.current = {
+        trigger: el,
+        thumb:
+          el?.closest("tr")?.querySelector<HTMLElement>(".thumbnail .pic") ||
+          null,
+      };
+    } else if (dialog === "商品图片" && s === "商品详情") {
+      anchor.current = {
+        ...anchor.current,
+        thumb:
+          panelRef.current?.querySelector<HTMLElement>(".enlarged .pic") ||
+          null,
+      };
+    }
+    if (s === "修改本次数量") {
+      const qty = anchor.current.trigger
+        ?.closest("tr")
+        ?.querySelector<HTMLElement>(".step input");
+      if (qty) anchor.current = { ...anchor.current, trigger: qty };
+    }
+    if (s === "商品详情") {
+      selectPane(page === 3 || page === 2 ? 1 : 0);
+      setDraftQty(String(db.stock.find((a) => a.code === c)?.book ?? 0));
+    }
+    edit(false);
+    confirmDiscard(false);
+    copyStatus("");
     prepare(s);
     error("");
     pick(c);
@@ -353,9 +430,23 @@ function App() {
     show(s);
   }
   function close() {
+    generation.current++;
+    confirmDiscard(false);
+    edit(false);
     previewSkin(null);
     show("");
     error("");
+    if (dialog && (page !== 0 || locked)) {
+      const node = anchor.current.trigger;
+      setTimeout(() => {
+        if (
+          !panelRef.current &&
+          node?.isConnected &&
+          document.activeElement === document.body
+        )
+          node.focus({ preventScroll: true });
+      }, 255);
+    }
     if (page === 0 && !locked)
       setTimeout(() => {
         if (
@@ -393,7 +484,7 @@ function App() {
   useEffect(() => {
     let fn = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        if (dialog) close();
+        if (dialog) dismiss();
         else if (immersive) max(false);
         else {
           reset();
@@ -404,9 +495,9 @@ function App() {
         if (e.key === "Tab") {
           const ns = Array.from(
             panelRef.current?.querySelectorAll<HTMLElement>(
-              "button:not(:disabled),input:not(:disabled),select:not(:disabled)",
+              "button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled)",
             ) || [],
-          );
+          ).filter((el) => el.getClientRects().length > 0);
           if (
             ns.length &&
             ((e.shiftKey && document.activeElement === ns[0]) ||
@@ -711,7 +802,7 @@ function App() {
       "原因/备注": m?.why,
     };
   }
-  const list = items.filter((x) => {
+  const matches = (x: Item, category: string, sub: string, filter: string) => {
     const { p, e, h } = x;
     return (
       (!q ||
@@ -730,7 +821,8 @@ function App() {
             ? !x.mark && !x.ignored && x.state !== "相符"
             : [x.state, x.mark, p.type, p.attr].includes(filter)))
     );
-  });
+  };
+  const list = items.filter((x) => matches(x, category, sub, filter));
   if (sort)
     list.sort(
       (x, y) =>
@@ -822,8 +914,12 @@ function App() {
             aria-label={"数量 " + e.id}
             defaultValue={v}
             onFocus={(a) => a.currentTarget.select()}
+            onClick={() => open("修改本次数量", p.code, e.id)}
             onKeyDown={(a) => {
-              if (a.key === "Escape") a.currentTarget.value = String(v);
+              if (a.key === "Escape") {
+                a.currentTarget.value = String(v);
+                a.stopPropagation();
+              }
               if (["Enter", "Escape"].includes(a.key)) a.currentTarget.blur();
             }}
             onBlur={(a) => {
@@ -854,7 +950,11 @@ function App() {
         </button>
       ) : (
         <div className="actions">
-          <button title="更多操作" onClick={detail}>
+          <button
+            title="更多操作"
+            aria-label="更多操作"
+            onClick={() => open("更多操作", p.code, e?.id)}
+          >
             <Ellipsis />
           </button>
           {e && !locked && (
@@ -901,7 +1001,10 @@ function App() {
   useEffect(() => {
     if (!dialog) return;
     const n = requestAnimationFrame(() =>
-      panelRef.current?.querySelector<HTMLElement>("button")?.focus(),
+      (
+        panelRef.current?.querySelector<HTMLElement>("[data-first]") ??
+        panelRef.current?.querySelector<HTMLElement>("button")
+      )?.focus({ preventScroll: true }),
     );
     return () => cancelAnimationFrame(n);
   }, [dialog]);
@@ -1204,7 +1307,7 @@ function App() {
     reader.readAsDataURL(f);
   }
 
-  const [railHidden,hideRail]=useState(false)
+  const [railHidden, hideRail] = useState(false);
   const tab = page === 6 ? 3 : page;
   const currentStats = useMemo(
     () => (source === r ? st : stats(r)),
@@ -1218,21 +1321,36 @@ function App() {
       <MotionConfig reducedMotion="user" transition={spring}>
         <main
           data-dark={dark}
-          data-skin={skin.id} style={swatch(skin)}
+          data-skin={skin.id}
+          style={swatch(skin)}
           className={dense ? "dense" : ""}
           data-focus={immersive}
-          data-depth={!!dialog} data-hidden={railHidden}
-          onPointerMove={(e)=>{
-            if(window.matchMedia("(prefers-reduced-motion: reduce)").matches)return
-            const tile=(e.target as HTMLElement).closest<HTMLElement>(".overview,.intake,.breakdown,.rail")
-            if(!tile)return
-            const rect=tile.getBoundingClientRect()
-            tile.style.setProperty("--shine", e.clientX-rect.left+"px")
-            tile.style.setProperty("--beam", e.clientY-rect.top+"px")
+          data-depth={!!dialog && !anchored(dialog)}
+          data-hidden={railHidden}
+          onPointerDownCapture={(e) => {
+            pointer.current = (e.target as HTMLElement).closest<HTMLElement>(
+              "button,input",
+            );
+          }}
+          onKeyDownCapture={() => {
+            pointer.current = null;
+          }}
+          onPointerMove={(e) => {
+            if (window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+              return;
+            const tile = (e.target as HTMLElement).closest<HTMLElement>(
+              ".overview,.intake,.breakdown,.rail",
+            );
+            if (!tile) return;
+            const rect = tile.getBoundingClientRect();
+            tile.style.setProperty("--shine", e.clientX - rect.left + "px");
+            tile.style.setProperty("--beam", e.clientY - rect.top + "px");
           }}
         >
           <Rail
-            hide={()=>hideRail(true)} hidden={railHidden}
+            hide={() => hideRail(true)}
+            hidden={railHidden}
+            inactive={!!dialog}
             tab={tab}
             collapsed={folded}
             toggle={toggle}
@@ -1243,9 +1361,23 @@ function App() {
             go={go}
             openCount={currentStats.open.length}
           />
-          <section className="workspace" data-page={page} data-folded={folded}>
+          <section
+            className="workspace"
+            inert={!!dialog}
+            data-page={page}
+            data-folded={folded}
+          >
             <div className="heading">
-              {railHidden&&<button className="restore-rail" aria-label="显示工作台" title="显示工作台" onClick={()=>hideRail(false)}><PanelLeftOpen/></button>}
+              {railHidden && (
+                <button
+                  className="restore-rail"
+                  aria-label="显示工作台"
+                  title="显示工作台"
+                  onClick={() => hideRail(false)}
+                >
+                  <PanelLeftOpen />
+                </button>
+              )}
               <motion.h1
                 key={page}
                 transition={{ duration: 0.31, ease: [0.2, 0.86, 0.3, 1] }}
@@ -1353,16 +1485,7 @@ function App() {
                   exit={{ height: 0, opacity: 0, overflow: "hidden" }}
                   transition={{ duration: 0.28, ease: [0.16, 0.78, 0.32, 1] }}
                 >
-                  {!immersive && (
-                    <Overview
-                      info={st}
-                      round={source}
-                      progress={progress}
-                      select={() => open("盘点批次")}
-                      review={() => go(1, archive)}
-                    />
-                  )}
-                  {!page && !locked ? (
+                  {!page && !locked && (
                     <form
                       className="intake glass"
                       key="scan"
@@ -1447,7 +1570,17 @@ function App() {
                         </button>
                       </div>
                     </form>
-                  ) : (
+                  )}
+                  {!immersive && (
+                    <Overview
+                      info={st}
+                      round={source}
+                      progress={progress}
+                      select={() => open("盘点批次")}
+                      review={() => go(1, archive)}
+                    />
+                  )}
+                  {(page !== 0 || locked) && (
                     <div className="glass breakdown" key="audit">
                       <div className="scan-head">
                         <strong>
@@ -1709,53 +1842,32 @@ function App() {
           <AnimatePresence>
             {dialog && dialog !== "商品图片" && (
               <motion.div
-                className={dialog === "切换外观" ? "veil skin-veil" : "veil"}
+                className={
+                  "veil " +
+                  (dialog === "切换外观"
+                    ? "skin-veil"
+                    : anchored(dialog)
+                      ? "local-veil"
+                      : "depth-veil")
+                }
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                transition={{ duration: 0.21 }}
+                transition={{ duration: dialog === "商品详情" ? 0.24 : 0.15 }}
                 onMouseDown={(e) => {
-                  if (e.target === e.currentTarget) close();
+                  if (e.target === e.currentTarget) dismiss();
                 }}
               >
-                <motion.section
+                <Surface
                   key={dialog}
-                  ref={panelRef}
-                  role="dialog"
-                  aria-label={dialog}
-                  aria-modal="true"
-                  className={
-                    "panel glass " +
-                    (dialog === "差异汇总" ? "widepanel " : "") +
-                    (dialog === "商品详情" || dialog === "核对商品"
-                      ? "drawer"
-                      : "")
-                  }
-                  initial={
-                    dialog === "商品详情" || dialog === "核对商品"
-                      ? { x: 92, y: 0, scale:.96, opacity:0 }
-                      : {scale:.72,opacity:0,x:anchor.current.x*.45,y:anchor.current.y*.45}
-                  }
-                  animate={{ scale: 1, y: 0, x: 0,opacity:1 }}
-                  transition={{type:"spring",stiffness:395,damping:34,mass:.91,opacity:{duration:.16}}}
-                  exit={
-                    dialog === "商品详情" || dialog === "核对商品"
-                      ? {
-                          x: 95,opacity:0,scale:.96,
-                          transition: { duration: 0.21, ease: "easeIn" },
-                        }
-                      : {opacity:0,scale:.82,x:anchor.current.x*.36,y:anchor.current.y*.36,transition:{duration:.19}}
-                  }
+                  panelRef={panelRef}
+                  title={dialog}
+                  origin={anchor.current}
+                  close={dismiss}
+                  error={err}
                 >
-                  <div className="paneltitle">
-                    <h2>{dialog}</h2>
-                    <button aria-label="关闭" onClick={close}>
-                      <X />
-                    </button>
-                  </div>
                   {panel()}
-                  {err && <p className="bad">{err}</p>}
-                </motion.section>
+                </Surface>
               </motion.div>
             )}
           </AnimatePresence>
@@ -1885,36 +1997,99 @@ function App() {
     );
     switch (dialog) {
       case "切换外观":
-        return <SkinPicker active={skin} preview={previewSkin} cancel={close} apply={()=>{
-          localStorage.setItem("skin-"+dark,skin.id);
-          localStorage.theme=dark?"dark":"light";
-          setSkin(skin);
-          close();
-        }}/>;
+        return (
+          <SkinPicker
+            active={skin}
+            preview={previewSkin}
+            cancel={close}
+            apply={() => {
+              localStorage.setItem("skin-" + dark, skin.id);
+              localStorage.theme = dark ? "dark" : "light";
+              setSkin(skin);
+              close();
+            }}
+          />
+        );
+      case "更多操作": {
+        if (!product) return null;
+        return (
+          <div className="option-menu">
+            <div className="menu-head">
+              <Pic p={product} />
+              <div>
+                <strong>{product.name}</strong>
+                <small>{product.sku || code}</small>
+              </div>
+            </div>
+            <button onClick={() => open("商品详情", code, eid)}>
+              <PencilLine />
+              商品详情
+            </button>
+            {ent && !locked && (
+              <button
+                aria-label="修改本次数量"
+                onClick={() => open("修改本次数量", code, eid)}
+              >
+                <Hash />
+                修改本次数量<b>{ent.qty}</b>
+              </button>
+            )}
+            <button
+              onClick={() => {
+                const rc = anchor.current.thumb?.getBoundingClientRect();
+                if (rc)
+                  origin.current = {
+                    x: rc.left + rc.width / 2 - innerWidth / 2,
+                    y: rc.top + rc.height / 2 - innerHeight / 2,
+                    scale: rc.width / Math.min(380, innerHeight * 0.55),
+                  };
+                open("商品图片", code, eid);
+              }}
+            >
+              <Image />
+              查看大图
+            </button>
+            <button
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(code);
+                  copyStatus("已复制");
+                } catch {
+                  copyStatus(code);
+                }
+              }}
+            >
+              {copied === "已复制" ? <Check /> : <Copy />}
+              {copied || "复制条码"}
+            </button>
+            {ent && !locked && (
+              <button
+                className="danger"
+                onClick={() => open("删除扫码", code, eid)}
+              >
+                <Trash2 />
+                删除该笔扫码
+              </button>
+            )}
+          </div>
+        );
+      }
+      case "修改本次数量":
+        return ent && selected && !locked ? (
+          <Quantity
+            entry={ent}
+            item={selected}
+            apply={(n) => change([eid], n)}
+          />
+        ) : null;
       case "偏好设置":
         return (
-          <>
-            <p>
-              本机体验数据仅保存在当前浏览器。请使用测试表格，勿导入真实门店资料。
-            </p>
-            {contents(
-              "聚焦扫码框",
-              "F2",
-              "提交扫码",
-              "Enter",
-              "搜索当前表",
-              "Ctrl / ⌘ K",
-              "关闭浮层或清除筛选",
-              "Esc",
-            )}
-            <div className="row">
-              <A click={() => open("切换外观")}>切换外观</A>
-              <A click={() => density(!dense)}>
-                {dense ? "标准行高" : "紧凑行高"}
-              </A>
-              <A click={() => open("恢复演示数据")}>恢复演示数据</A>
-            </div>
-          </>
+          <Preferences
+            skin={skin}
+            dense={dense}
+            density={density}
+            open={open}
+          />
         );
       case "恢复演示数据":
         return (
@@ -1960,10 +2135,22 @@ function App() {
       case "筛选商品":
         return (
           <>
-            <h3>状态</h3>
-            <div className="chips">
+            <div className="filter-label">
+              <h3>状态</h3>
+              <small>
+                匹配{" "}
+                <NumberText
+                  n={
+                    items.filter((x) => matches(x, draft, leaf, status)).length
+                  }
+                />{" "}
+                条
+              </small>
+            </div>
+            <div className="chips status-chips">
               {options.map((v) => (
                 <button
+                  aria-pressed={status === v}
                   className={status === v ? "chosen" : ""}
                   key={v}
                   onClick={() => setStatus(v)}
@@ -1973,10 +2160,11 @@ function App() {
               ))}
             </div>
             <h3>品类</h3>
-            <div className="chips">
+            <div className="chips category-chips">
               {["", ...cats].map((v) => (
                 <button
                   key={v}
+                  aria-pressed={draft === v}
                   className={draft === v ? "chosen" : ""}
                   onClick={() => {
                     choose(v);
@@ -1991,12 +2179,14 @@ function App() {
               <motion.div
                 initial={{ opacity: 0, y: -5 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="chips"
+                className="chips leaf-chips"
               >
+                <span>二级品类</span>
                 {uniq(
                   items.filter((x) => x.p.cat === draft).map((x) => x.p.sub),
                 ).map((v) => (
                   <button
+                    aria-pressed={v === leaf}
                     className={v === leaf ? "chosen" : ""}
                     key={v}
                     onClick={() => child(v === leaf ? "" : v)}
@@ -2088,7 +2278,23 @@ function App() {
         return (
           <>
             {source.log.length ? (
-              source.log.map((s, i) => <p key={i}>{s}</p>)
+              <ol className="event-log">
+                {source.log.map((s, i) => {
+                  const split = s.indexOf(" · ");
+                  return (
+                    <li key={i}>
+                      {split >= 0 ? (
+                        <>
+                          <time>{s.slice(0, split)}</time>
+                          {s.slice(split + 3)}
+                        </>
+                      ) : (
+                        s
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
             ) : (
               <p>本轮暂无变更记录</p>
             )}
@@ -2161,6 +2367,7 @@ function App() {
       case "差异汇总":
         return (
           <>
+            <Recap st={st} source={source} />
             <div className="sum">
               <table>
                 <thead>
@@ -2174,32 +2381,37 @@ function App() {
                   {totals.map((r, i) => (
                     <tr key={i}>
                       {r.map((c, j) => (
-                        <td key={j}>{c}</td>
+                        <td
+                          key={j}
+                          className={
+                            j >= 4
+                              ? Number(c) < 0
+                                ? "bad"
+                                : Number(c) > 0
+                                  ? "good"
+                                  : ""
+                              : ""
+                          }
+                        >
+                          {j >= 5
+                            ? money(Number(c))
+                            : j === 4
+                              ? signed(Number(c))
+                              : c}
+                        </td>
                       ))}
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            {contents(
-              "可比实盘款数",
-              st.done,
-              "盘盈件数",
-              st.rows.reduce((s, x) => s + Math.max(0, x.diff || 0), 0),
-              "盘亏件数",
-              st.rows.reduce((s, x) => s + Math.min(0, x.diff || 0), 0),
-              "未扫",
-              st.total - st.done,
-              "陌生商品",
-              st.rows.filter((x) => x.book === null).length,
-              "差异金额",
-              money(st.money),
-              "差异成本",
-              money(st.cost),
-            )}
-            <p>
-              仅计算可比商品。未扫、陌生商品和非实物不计入差额，缺失单价的项目不计入对应金额。
-            </p>
+            <div className="summary-tail">
+              <p>未扫、陌生商品和非实物不计入差额，缺价项不计入对应金额。</p>
+              <button className="soft" onClick={() => exportData("本轮")}>
+                <FileDown />
+                导出本轮完整报告
+              </button>
+            </div>
           </>
         );
       case "批量核对": {
@@ -2260,13 +2472,21 @@ function App() {
         return (
           <>
             {heading}
+            <div className="stat-ribbon">
+              <div>
+                <span>账面数量</span>
+                <b>{a.book ?? "未匹配"}</b>
+              </div>
+              <div>
+                <span>实盘数量</span>
+                <b>{a.actual ?? "未核实"}</b>
+              </div>
+              <div>
+                <span>当前差异</span>
+                <b className={tones[a.state]}>{signed(a.diff)}</b>
+              </div>
+            </div>
             {contents(
-              "账面数量",
-              a.book ?? "未匹配",
-              "实盘数量",
-              a.actual ?? "未核实",
-              "差异",
-              signed(a.diff),
               "差异金额",
               money(values({ ...a, idx: 0 }).差异金额),
               "异常标注",
@@ -2315,140 +2535,327 @@ function App() {
         const allow =
           page === 3 ||
           (!frozen && page <= 2 && !ent?.del && (!locked || page === 1));
+        const stockMode = page === 3,
+          recheck = page === 5;
+        const receipt = checks?.find((x) => x.code === code);
+        const valid =
+          qtyDraft !== "" && Number.isSafeInteger(+qtyDraft) && +qtyDraft >= 0;
+        const delta = stockMode
+          ? valid
+            ? +qtyDraft - (p.book || 0)
+            : null
+          : recheck
+            ? receipt?.book == null || selected?.actual == null
+              ? null
+              : receipt.book - selected.actual
+            : (selected?.diff ?? null);
         return (
           <>
-            <div className="focusproduct">
-              <Pic p={image ? { ...p, img: image } : p} />
-              <div>
-                <h2>{p.name}</h2>
-                <Code code={p.code} />
-              </div>
-            </div>
-            {page < 3 &&
-              selected &&
-              contents(
-                "账面 / 实盘",
-                (selected.book ?? "—") + " / " + (selected.actual ?? "—"),
-                "状态",
-                selected.state + " " + selected.mark,
-              )}
-            <form className="editor" onSubmit={submitProduct}>
-              {(
-                [
-                  ["name", "品名"],
-                  ["sku", "款号"],
-                  ["cat", "品类"],
-                  ["sub", "二级品类"],
-                  ["price", "零售价"],
-                  ["cost", "进货价"],
-                  ["member", "会员价"],
-                  ["loc", "货位"],
-                  ["note", "商品备注"],
-                  ["flag", "异常标注"],
-                ] as const
-              ).map(([k, v]) => (
-                <label key={k}>
-                  {v}
-                  <input
-                    disabled={!allow}
-                    maxLength={70}
-                    name={k}
-                    defaultValue={p[k] ?? ""}
-                    required={k === "name" || k === "cat"}
-                    {...(["price", "cost", "member"].includes(k)
-                      ? { type: "number", min: 0, step: 0.01 }
-                      : {})}
-                  />
-                </label>
-              ))}
-              {(["type", "attr"] as const).map((k) => (
-                <label key={k}>
-                  {k === "type" ? "商品类型" : "属性"}
-                  <select disabled={!allow} name={k} defaultValue={p[k]}>
-                    {uniq([
-                      p[k],
-                      ...(k === "type"
-                        ? ["标品", "非标品"]
-                        : ["实物", "服务", "课程", "其他"]),
-                      "待确认",
-                    ]).map((s) => (
-                      <option key={s}>{s}</option>
-                    ))}
-                  </select>
-                </label>
-              ))}
-              {page === 2 && (
-                <label>
-                  账面数量
-                  <input
-                    name="book"
-                    type="number"
-                    required
-                    disabled={!allow}
-                    defaultValue={p.book ?? ""}
-                  />
-                </label>
-              )}
-              {ent && (
-                <label>
-                  流水备注
-                  <input
-                    name="entry"
-                    disabled={!allow}
-                    defaultValue={ent.note}
-                  />
-                </label>
-              )}
-              {page === 3 && (
-                <>
-                  <label>
-                    实际库存
-                    <input
-                      name="qty"
-                      type="number"
-                      min={0}
-                      required
-                      defaultValue={p.book ?? 0}
-                    />
-                  </label>
-                  <label>
-                    调整原因
-                    <input required name="why" />
-                  </label>
-                </>
-              )}
-              {allow && (
-                <>
-                  <label className="wide file">
-                    商品图片 ·{" "}
-                    {image ? "已选择，可保存" : "点击上传 PNG / JPG / WebP"}
-                    <input
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp"
-                      onChange={(e) => setPic(e.target.files?.[0])}
-                    />
-                  </label>
-                  <button className="submit wide">保存修改</button>
-                </>
-              )}
-            </form>
-            {page === 2 && (
-              <p>
-                导入原值 ·{" "}
-                {source.original.find((a) => a.code === p.code)?.book ?? "—"} 件
-              </p>
-            )}
-            {page === 1 && !frozen && (
-              <A click={() => open("核对商品", code)}>核对商品</A>
-            )}
-            {page === 0 && !locked && !ent?.del && (
-              <button
-                className="bad"
-                onClick={() => open("删除扫码", code, eid)}
+            <div className="inspector">
+              <PhotoStage
+                origin={anchor.current}
+                category={[p.cat, p.sub].filter(Boolean).join(" / ")}
+                upload={allow ? setPic : undefined}
+                changed={!!image}
+                code={p.code}
+                barcode={<Code code={p.code} />}
+                caption={
+                  <>
+                    <h3>{p.name}</h3>
+                    <p>
+                      {p.sku || "款号待补充"} {p.loc && "　·　" + p.loc}
+                    </p>
+                  </>
+                }
               >
-                删除该笔扫码
-              </button>
-            )}
+                <Pic p={image ? { ...p, img: image } : p} />
+              </PhotoStage>
+              <form
+                id="product-form"
+                className="detail-form"
+                onSubmit={submitProduct}
+                onChange={() => edit(true)}
+                onInvalid={(e) => {
+                  const el = e.target as HTMLInputElement,
+                    group = el.closest<HTMLElement>("[data-pane]");
+                  if (group?.hidden) {
+                    e.preventDefault();
+                    selectPane(Number(group.dataset.pane));
+                    requestAnimationFrame(() => {
+                      el.focus();
+                      el.reportValidity();
+                    });
+                  }
+                }}
+              >
+                {page !== 6 && (
+                  <div className="stat-ribbon">
+                    <div>
+                      <span>
+                        {stockMode
+                          ? "调整前"
+                          : recheck
+                            ? "冻结实盘"
+                            : "账面数量"}
+                      </span>
+                      <b>
+                        {(stockMode
+                          ? p.book
+                          : recheck
+                            ? selected?.actual
+                            : selected?.book) ?? "—"}
+                      </b>
+                    </div>
+                    <div>
+                      <span>
+                        {stockMode
+                          ? "调整后"
+                          : recheck
+                            ? "收银库存"
+                            : "实盘数量"}
+                      </span>
+                      <NumberText
+                        n={
+                          (stockMode
+                            ? valid
+                              ? +qtyDraft
+                              : null
+                            : recheck
+                              ? receipt?.book
+                              : selected?.actual) ?? "—"
+                        }
+                      />
+                    </div>
+                    <div>
+                      <span>
+                        {stockMode
+                          ? "本次调整"
+                          : recheck
+                            ? "剩余差异"
+                            : "当前差异"}
+                      </span>
+                      <b className={delta ? (delta > 0 ? "good" : "bad") : ""}>
+                        {signed(delta)}
+                      </b>
+                      {page < 3 && selected && (
+                        <small className={tones[selected.state]}>
+                          {selected.state}
+                        </small>
+                      )}
+                    </div>
+                  </div>
+                )}
+                <Segments
+                  id="商品字段"
+                  tabs={[
+                    "基本资料",
+                    stockMode ? "库存调整" : "价格与库存",
+                    "备注与标注",
+                  ]}
+                  index={pane}
+                  select={selectPane}
+                />
+                <div className="form-panes">
+                  {[0, 1, 2].map((i) => (
+                    <section
+                      className="editor"
+                      key={i}
+                      data-pane={i}
+                      hidden={pane !== i}
+                    >
+                      {(
+                        [
+                          ["name", "品名"],
+                          ["sku", "款号"],
+                          ["cat", "品类"],
+                          ["sub", "二级品类"],
+                          ["price", "零售价"],
+                          ["cost", "进货价"],
+                          ["member", "会员价"],
+                          ["loc", "货位"],
+                          ["note", "商品备注"],
+                          ["flag", "异常标注"],
+                        ] as const
+                      )
+                        .filter((_, idx) => Math.floor(idx / 4) === i)
+                        .map(([k, v]) => (
+                          <label key={k}>
+                            {v}
+                            <input
+                              disabled={!allow}
+                              maxLength={70}
+                              name={k}
+                              defaultValue={p[k] ?? ""}
+                              required={k === "name" || k === "cat"}
+                              {...(["price", "cost", "member"].includes(k)
+                                ? { type: "number", min: 0, step: 0.01 }
+                                : {})}
+                            />
+                          </label>
+                        ))}
+                      {i === 0 &&
+                        (["type", "attr"] as const).map((k) => (
+                          <label key={k}>
+                            {k === "type" ? "商品类型" : "属性"}
+                            <select
+                              disabled={!allow}
+                              name={k}
+                              defaultValue={p[k]}
+                            >
+                              {uniq([
+                                p[k],
+                                ...(k === "type"
+                                  ? ["标品", "非标品"]
+                                  : ["实物", "服务", "课程", "其他"]),
+                                "待确认",
+                              ]).map((s) => (
+                                <option key={s}>{s}</option>
+                              ))}
+                            </select>
+                          </label>
+                        ))}
+                      {i === 1 && page === 2 && (
+                        <label>
+                          账面数量
+                          <input
+                            name="book"
+                            type="number"
+                            required
+                            disabled={!allow}
+                            defaultValue={p.book ?? ""}
+                          />
+                        </label>
+                      )}
+                      {i === 2 && ent && (
+                        <label>
+                          流水备注
+                          <input
+                            name="entry"
+                            disabled={!allow}
+                            defaultValue={ent.note}
+                          />
+                        </label>
+                      )}
+                      {i === 1 && page === 3 && (
+                        <>
+                          <label>
+                            实际库存
+                            <input
+                              name="qty"
+                              type="number"
+                              min={0}
+                              required
+                              value={qtyDraft}
+                              onChange={(e) => setDraftQty(e.target.value)}
+                            />
+                          </label>
+                          <label>
+                            调整原因
+                            <input required name="why" />
+                          </label>
+                        </>
+                      )}
+                      {i === 1 && page === 2 && (
+                        <label>
+                          导入原值
+                          <input
+                            disabled
+                            value={
+                              (source.original.find((a) => a.code === code)
+                                ?.book ?? "—") + " 件"
+                            }
+                          />
+                        </label>
+                      )}
+                      {i === 1 && page < 2 && (
+                        <div className="wide detail-footnote">
+                          差异金额　
+                          {selected?.diff == null || p.price === null
+                            ? "—"
+                            : "¥ " +
+                              money(
+                                (selected.diff * Math.round(p.price * 100)) /
+                                  100,
+                              )}
+                          　·　按已保存的零售价计算
+                        </div>
+                      )}
+                    </section>
+                  ))}
+                </div>
+                <div className="detail-footnote">
+                  {!allow
+                    ? "只读记录"
+                    : dirty || image
+                      ? "有未保存的修改"
+                      : stockMode
+                        ? "调整后将记录库存变动"
+                        : ent
+                          ? "第 " +
+                            ent.id +
+                            " 笔扫码　·　" +
+                            ent.time +
+                            "　·　" +
+                            ent.qty +
+                            " 件"
+                          : "商品资料"}{" "}
+                  {page < 3 && selected?.mark && "　·　" + selected.mark}
+                </div>
+              </form>
+            </div>
+            <div className="inspector-actions">
+              {discard ? (
+                <>
+                  <span role="alert">
+                    <TriangleAlert />
+                    放弃未保存的修改？
+                  </span>
+                  <button
+                    className="soft"
+                    onClick={() => confirmDiscard(false)}
+                  >
+                    继续编辑
+                  </button>
+                  <button
+                    className="solid destructive"
+                    onClick={() => deferred.current?.()}
+                  >
+                    放弃修改
+                  </button>
+                </>
+              ) : (
+                <>
+                  {!page && !locked && ent && !ent.del && (
+                    <button
+                      className="delete-link"
+                      onClick={() =>
+                        tryLeave(() => open("删除扫码", code, eid))
+                      }
+                    >
+                      <Trash2 />
+                      删除该笔扫码
+                    </button>
+                  )}
+                  <i />
+                  {page === 1 && !frozen && (
+                    <button
+                      className="soft"
+                      onClick={() => tryLeave(() => open("核对商品", code))}
+                    >
+                      核对商品
+                    </button>
+                  )}
+                  <button className="soft" onClick={dismiss}>
+                    {allow ? "取消" : "返回列表"}
+                  </button>
+                  {allow && (
+                    <button type="submit" form="product-form" className="solid">
+                      保存修改
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
           </>
         );
       }
@@ -2524,16 +2931,35 @@ function App() {
       case "导出表格":
         return (
           <>
-            <p>
-              导出本地 Excel
-              文件，保留文本条码。当前列表包含所有符合筛选条件的行。
-            </p>
-            <A primary click={() => exportData("表格")}>
-              {"导出当前列表 · " + list.length + " 行"}
-            </A>
+            <button
+              className="export-option"
+              onClick={() => exportData("表格")}
+              aria-label={"导出当前列表 · " + list.length + " 行"}
+            >
+              <FileSpreadsheet />
+              <span>
+                <b>当前列表 · {list.length} 行</b>
+                <small>按现有筛选导出全部页</small>
+              </span>
+              <Download />
+            </button>
             {[0, 1, 2, 5].includes(page) && (
-              <A click={() => exportData("本轮")}>导出本轮完整报告</A>
+              <button
+                className="export-option"
+                aria-label="导出本轮完整报告"
+                onClick={() => exportData("本轮")}
+              >
+                <FileDown />
+                <span>
+                  <b>本轮完整报告</b>
+                  <small>含库存、扫码和差异等 6 张表</small>
+                </span>
+                <Download />
+              </button>
             )}
+            <small className="detail-footnote">
+              Excel 工作簿 · 条码以文本格式保留
+            </small>
           </>
         );
       case "导入账面":

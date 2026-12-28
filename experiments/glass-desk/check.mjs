@@ -66,6 +66,7 @@ try {
   await scan("00101001");
   assert.match(await txt(), /陌生商品/);
   await row.getByTitle("更多操作").click();
+  await click("商品详情");
   await p.getByRole("dialog").locator("[name=name]").fill("试用护腕");
   await click("保存修改");
   assert.match(await txt(), /试用护腕/);

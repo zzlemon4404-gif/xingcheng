@@ -17,8 +17,10 @@ import {
   ClipboardCheck,
   Sun,
   Moon,
-  PanelLeft, PanelLeftClose,
-  Settings2, Palette,
+  PanelLeft,
+  PanelLeftClose,
+  Settings2,
+  Palette,
   ChevronDown,
 } from "lucide-react";
 import { pages, stats, type Round } from "./model";
@@ -71,23 +73,31 @@ export function feather() {
   );
 }
 
-export function Rail({ hide, hidden,
+export function Rail({
+  hide,
+  hidden,
+  inactive,
   tab,
   go,
   collapsed,
   toggle,
   dark,
   theme,
-  settings, skins,
+  settings,
+  skins,
   openCount,
 }: {
-  hide:()=>void; hidden:boolean; tab: number;
+  hide: () => void;
+  hidden: boolean;
+  inactive: boolean;
+  tab: number;
   go: (i: number) => void;
   collapsed: boolean;
   toggle: () => void;
   dark: boolean;
   theme: (v: boolean) => void;
-  settings: () => void; skins: () => void;
+  settings: () => void;
+  skins: () => void;
   openCount: number;
 }) {
   const [hot, setHot] = useState(-1);
@@ -134,7 +144,8 @@ export function Rail({ hide, hidden,
     );
   };
   return (
-    <motion.aside inert={hidden}
+    <motion.aside
+      inert={hidden || inactive}
       initial={false}
       animate={{ width: collapsed ? 68 : 186 }}
       transition={
@@ -158,7 +169,16 @@ export function Rail({ hide, hidden,
           <PanelLeft />
         </button>
         <span className="rail-copy">工作台</span>
-        {!collapsed && <button className="hide-rail rail-copy" title="隐藏工作台" aria-label="隐藏工作台" onClick={hide}><PanelLeftClose/></button>}
+        {!collapsed && (
+          <button
+            className="hide-rail rail-copy"
+            title="隐藏工作台"
+            aria-label="隐藏工作台"
+            onClick={hide}
+          >
+            <PanelLeftClose />
+          </button>
+        )}
       </div>
       <nav className="rail-nav" aria-label="工作台">
         {[0, 1, 2, 3].map(button)}
@@ -166,10 +186,17 @@ export function Rail({ hide, hidden,
         {[4, 5].map(button)}
       </nav>
       <div className="rail-bottom">
-        <button className="rail-item setup" title="切换外观" aria-label="切换外观" onClick={skins}>
-          <span className="icon-holder"><Palette /></span>
+        <button
+          className="rail-item setup"
+          title="切换外观"
+          aria-label="切换外观"
+          onClick={skins}
+        >
+          <span className="icon-holder">
+            <Palette />
+          </span>
           <span className="rail-copy">切换外观</span>
-          <i className="rail-copy skin-dot"/>
+          <i className="rail-copy skin-dot" />
         </button>
         <button
           className="rail-item setup"
