@@ -376,7 +376,7 @@ function App() {
     input.current?.focus();
     input.current?.select();
   }
-  useEffect(() => {
+  React.useLayoutEffect(() => {
     if (!page && !locked) focus();
   }, [page, locked]);
   useEffect(() => {
@@ -410,7 +410,7 @@ function App() {
       if (e.key === "F2") {
         e.preventDefault();
         go(0);
-        requestAnimationFrame(focus);
+        if (!page && !locked) focus();
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
