@@ -1439,7 +1439,7 @@ function App() {
             collapsed={folded}
             toggle={toggle}
             dark={dark}
-            skinId={skin.id}
+            fishTone={skin.dark ? skin.tint : skin.pane}
             theme={setTheme}
             skins={() => open("切换外观")}
             settings={() => open("偏好设置")}

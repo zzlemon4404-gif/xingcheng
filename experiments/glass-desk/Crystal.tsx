@@ -34,18 +34,8 @@ const glide = {
   mass: 0.84,
 } as const;
 const timing = [0.2, 0.86, 0.23, 1] as const;
-// Contrast colors are intentionally softened for the small brand mark.
-// They only tint the original artwork, never the theme or the badge surface.
-const fishTones: Record<string, string> = {
-  pearl: "#FFE4BE", prism: "#FFD6AE", silver: "#FFE0A8",
-  neutral: "#C8F5E2", carbon: "#CDE9FF", ocean: "#FFDEB1",
-  slate: "#FFDCED", mono: "#C9F5DF", teal: "#F1E3FF",
-  midnight: "#FFE2B4", ember: "#CAFFF1", rose: "#D4F8E8",
-  signal: "#BCEEF7", vermillion: "#B9F6EC", skyline: "#FFCDBC",
-  lagoon: "#FFD0EA", sapphire: "#FFE6AE",
-};
-function FishMark({ skinId }: { skinId: string }) {
-  const tone = fishTones[skinId] ?? "#FFFFFF";
+// Use only the active theme's existing palette for the fish artwork.
+function FishMark({ tone }: { tone: string }) {
   const [r, g, b] = [1, 3, 5].map(i => parseInt(tone.slice(i, i + 2), 16) / 255);
   const matrix = `${r} 0 0 0 0  0 ${g} 0 0 0  0 0 ${b} 0 0  0 0 0 1 0`;
   return (
@@ -71,7 +61,7 @@ export function Rail({
   collapsed,
   toggle,
   dark,
-  skinId,
+  fishTone,
   theme,
   settings,
   skins,
@@ -85,7 +75,7 @@ export function Rail({
   collapsed: boolean;
   toggle: () => void;
   dark: boolean;
-  skinId: string;
+  fishTone: string;
   theme: (v: boolean) => void;
   settings: () => void;
   skins: () => void;
@@ -148,7 +138,7 @@ export function Rail({
       data-folded={collapsed}
     >
       <div className="wordmark">
-        <FishMark skinId={skinId} />
+        <FishMark tone={fishTone} />
         <span className="rail-copy">羽落星城</span>
       </div>
       <div className="rail-toggle">
