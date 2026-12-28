@@ -1243,3 +1243,141 @@
     transform: scale(1.95);
   }
 }
+
+/* Transmitted color, reflected light, and edge thickness are independent.
+   Keep tabular data on paper and apply material only to its surround. */
+#root main:where(:not([data-glass="1"]))[data-dark] {
+  --cast-color: color-mix(in srgb, var(--sw-tint) 64%, #1e415f);
+  --sky: #ffffffa3;
+  --glint: #ffffffc7;
+  --light-strip: #ffffff36;
+  --soft-strip: #ffffff18;
+  --edge-shadow: #203c5d2e;
+  --pane: color-mix(in srgb, var(--base) var(--density,55%), transparent);
+  --edge: inset 0 1px 1px var(--glint), inset 1px 0 1px var(--light-strip),
+      inset -1px -2px 3px var(--edge-shadow), inset 0 -1px 0 var(--sky);
+  --panel-depth: var(--edge),0 2px 3px var(--edge-shadow),0 12px 30px -14px var(--cast);
+  --window-depth: 0 24px 64px -15px #0c243e5c;
+  --inner-surface: linear-gradient(122deg,var(--pane),var(--soft-strip) 75%,var(--light-strip));
+  --ambient: linear-gradient(118deg,var(--light-strip),transparent 35% 63%,var(--soft-strip) 63.6%,transparent 86%);
+}
+#root main:where(:not([data-glass="1"]))[data-dark=true] {
+  --cast-color: color-mix(in srgb, var(--sw-pane) 78%, var(--sw-tint));
+  --sky: #fff9eb29;
+  --glint: #fff9f071;
+  --light-strip: #fff8eb15;
+  --soft-strip: #fffef509;
+  --edge-shadow: #0004;
+  --pane: color-mix(in srgb, var(--base) var(--density,63%), transparent);
+  --window-depth: 0 32px 80px -16px #0009;
+}
+/* Indirect illumination behind the desktop. */
+#root main:where(:not([data-glass="1"]))[data-dark]::before {
+  background:
+    radial-gradient(ellipse 55% 86% at 72% -19%, var(--daylight) 3%, transparent 69%),
+    radial-gradient(ellipse 40% 65% at 92% 60%,var(--pool),transparent 74%),
+    radial-gradient(ellipse 34% 65% at 7% 84%,var(--shade),transparent 79%),
+    linear-gradient(119deg,transparent 9%,var(--cast-color) 16%,var(--daylight) 19%,transparent 39%,var(--cast-color) 44%,var(--daylight) 48%,transparent 56% 76%,var(--cast-color) 90%,var(--daylight) 91%);
+  filter: blur(var(--defocus,22px));
+  opacity:var(--light-power,.81);
+}
+#root main:where(:not([data-glass="1"]))[data-dark=true]::before { opacity:var(--night-power,.5) }
+#root main:where(:not([data-glass="1"]))[data-dark] .workspace {
+  background:linear-gradient(119deg,var(--light-strip),transparent 31%,var(--soft-strip));
+  backdrop-filter:blur(15px) saturate(120%);
+  box-shadow:var(--panel-depth);
+}
+#root main:where(:not([data-glass="1"]))[data-dark] .rail {
+  background: var(--ambient),linear-gradient(155deg,var(--pane),color-mix(in srgb,var(--surface) 38%,transparent) 68%,var(--pane));
+  box-shadow:var(--panel-depth);
+}
+#root main:where(:not([data-glass="1"]))[data-dark] :is(.intake,.breakdown,.sheet) {
+  background: var(--ambient), linear-gradient(115deg,var(--pane),color-mix(in srgb,var(--surface) 33%,transparent));
+  box-shadow:var(--panel-depth);
+}
+#root main:where(:not([data-glass="1"]))[data-dark] .overview {
+  background: var(--ambient),var(--hero);
+  box-shadow:var(--panel-depth);
+}
+#root main:where(:not([data-glass="1"]))[data-dark] :is(.bar,.sheet footer) {
+  background:linear-gradient(122deg,var(--soft-strip),var(--pane));
+  box-shadow:inset 0 1px 0 var(--light-strip);
+}
+#root main:where(:not([data-glass="1"]))[data-dark] .rail .selectedGlass {
+  background:linear-gradient(145deg,var(--glint),var(--soft-strip)),var(--pane);
+  box-shadow:var(--edge),0 4px 12px -4px var(--cast);
+}
+/* The surround retains silhouettes. The foreground diffuses them further. */
+#root main:where(:not([data-glass="1"])) .depth-veil {
+  backdrop-filter:none;
+  background:none;
+}
+#root main:where(:not([data-glass="1"])) .depth-veil::before {
+  content:"";
+  pointer-events:none;
+  position:absolute;
+  inset:0;
+  z-index:-1;
+  backdrop-filter:blur(var(--veil-blur,5px)) saturate(113%);
+  background:radial-gradient(ellipse at 45% 40%,var(--vignette),#07132448);
+}
+#root main:where(:not([data-glass="1"])) .panel.layer {
+  --surface-light: radial-gradient(ellipse 75% 100% at 98% -17%,color-mix(in srgb,var(--cast-color) 34%,transparent),transparent 83%);
+  --film:linear-gradient(121deg,var(--sky) -8%,var(--soft-strip) 29%,transparent 29.3% 59%,var(--light-strip) 94%,var(--sky) 115%);
+  background:var(--film),var(--surface-light),var(--pane);
+  border-color:var(--sky);
+  border-top-color:var(--glint);
+  box-shadow:var(--edge),inset 0 0 12px var(--light-strip),0 0 0 1px var(--edge-shadow),
+    0 5px 13px -3px var(--cast),var(--window-depth);
+  -webkit-backdrop-filter:blur(var(--diffusion,28px)) saturate(147%);
+  backdrop-filter:blur(var(--diffusion,28px)) saturate(147%);
+}
+#root main:where(:not([data-glass="1"])) :is(.local-veil,.skin-veil) .panel.layer {
+  background-color:color-mix(in srgb,var(--surface) var(--density,62%),transparent);
+  --window-depth:0 18px 45px -9px #06162854;
+}
+#root main:where(:not([data-glass="1"])) .panel.layer:hover {
+  background-image:radial-gradient(ellipse 235px 170px at var(--shine,-240px) var(--beam,-175px),var(--light-strip),transparent),var(--film),var(--surface-light);
+}
+#root main:where(:not([data-glass="1"])) .layer .paneltitle, #root main:where(:not([data-glass="1"])) .layer .inspector-actions {
+  background:linear-gradient(115deg,var(--light-strip),var(--soft-strip) 65%,var(--light-strip));
+  backdrop-filter:blur(24px);
+  box-shadow:inset 0 1px 1px var(--sky),0 1px var(--soft-strip);
+}
+#root main:where(:not([data-glass="1"])) .layer :is(.stat-ribbon,.presentation,.focusproduct,.listbtn,.facts) {
+  box-shadow:var(--edge),0 4px 10px -6px var(--cast);
+  border-color:var(--sky);
+}
+#root main:where(:not([data-glass="1"])) .layer .titlemark {
+  background:var(--pane);
+  box-shadow:var(--edge),0 1px 3px var(--edge-shadow);
+}
+#root main:where(:not([data-glass="1"])) .layer .segments i {
+  background:linear-gradient(156deg,var(--light-strip),transparent),var(--pane);
+  box-shadow:var(--edge),0 2px 4px var(--edge-shadow);
+}
+#root main[data-glass="2"] {
+  --density:75%;
+  --defocus:32px;
+  --light-power:.66;
+  --night-power:.36;
+  --veil-blur:8px;
+  --diffusion:35px;
+}
+#root main[data-glass="4"] {
+  --density:34%;
+  --defocus:14px;
+  --light-power:.91;
+  --night-power:.63;
+  --veil-blur:3px;
+  --diffusion:17px;
+}
+#root main[data-glass="4"][data-dark=true] { --density:44% }
+@media (prefers-reduced-transparency:reduce) {
+  #root main[data-dark] .veil .panel.layer,
+  #root main:where(:not([data-glass="1"]))[data-dark] .layer :is(.paneltitle,.inspector-actions),
+  #root main:where(:not([data-glass="1"]))[data-dark] :is(.rail,.workspace,.intake,.breakdown,.sheet) {
+    background:var(--base);
+    backdrop-filter:none;
+  }
+}

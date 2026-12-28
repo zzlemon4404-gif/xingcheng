@@ -63,3 +63,52 @@
 @media(prefers-reduced-motion:reduce){.skin-art{transition:none}}
 #root .skin-grid .skin-option{width:100%;grid-template-columns:minmax(0,1fr);justify-content:stretch}
 #root .skin-grid .skin-art{width:100%;min-width:0}
+
+/* The range and the named stops share a preview and an Apply action. */
+#root .glass-setting {
+  border-top:1px solid var(--wire);
+  padding-top:15px;
+}
+#root .glass-setting h3 {
+  display:flex;align-items:center;gap:7px;
+  font-weight:500;font-size:14px;color:var(--dim);
+}
+#root .glass-setting svg {width:16px;height:16px}
+#root .glass-setting h3 span {margin-left:auto;color:var(--accent);font-size:12px}
+#root .glass-setting input {
+  display:block;appearance:none;cursor:pointer;width:calc(75% + 18px);
+  height:28px;margin:4px auto 0;padding:0;
+  border:0;background:transparent;box-shadow:none;
+}
+#root .glass-setting input::-webkit-slider-runnable-track {
+  border-radius:8px;height:6px;box-shadow:var(--inset);
+  background:linear-gradient(to right,var(--ring) var(--fill),var(--tray) var(--fill));
+}
+#root .glass-setting input::-webkit-slider-thumb {
+  appearance:none;margin-top:-6px;width:18px;height:18px;border-radius:50%;
+  background:var(--key-fill);border:1px solid var(--key-line);
+  box-shadow:var(--outset),0 0 0 2px var(--light);
+}
+#root .glass-setting input::-moz-range-track {
+  height:6px;border-radius:8px;background:var(--tray);
+}
+#root .glass-setting input::-moz-range-progress {background:var(--ring);height:6px}
+#root .glass-setting input::-moz-range-thumb {
+  width:18px;height:18px;border-radius:50%;background:var(--key-fill);
+  border:1px solid var(--key-line);box-shadow:var(--outset);
+}
+#root .glass-setting input:focus-visible {outline:2px solid var(--ring);outline-offset:1px}
+#root .glass-setting div {display:flex}
+#root .glass-setting button {width:25%;font-size:13px;color:var(--dim);padding:3px;border-radius:10px}
+#root .glass-setting button[aria-pressed=true] {color:var(--accent);font-weight:650;background:var(--glass);box-shadow:var(--bevel)}
+#root .glass-setting button:hover {color:var(--accent);background:var(--glass)}
+#root .skin-veil .panel.layer {gap:clamp(10px,calc(6vh - 33px),19px)}
+#root .skin-veil .skin-art {height:clamp(42px,calc(13vh - 45px),77px)}
+@media(max-height:790px) {
+  #root .skin-veil .paneltitle {padding-block:11px}
+  #root .skin-veil .skin-grid {row-gap:7px}
+  #root .skin-veil .skin-section h3 {margin-bottom:6px}
+  #root .skin-veil .skin-option {gap:4px}
+  #root .skin-veil :is(.glass-setting,.skin-actions) {padding-top:9px}
+  #root .skin-veil .skin-art {padding:5%}
+}

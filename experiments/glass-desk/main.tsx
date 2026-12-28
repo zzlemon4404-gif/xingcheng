@@ -220,6 +220,12 @@ function App() {
       saved(localStorage.theme === "dark"),
     );
   const [trial, previewSkin] = useState<(typeof skins)[number] | null>(null);
+  const [glass, setGlass] = useState(() => {
+    const v = Number(localStorage.getItem("yl-glass"));
+    return Number.isInteger(v) && v >= 1 && v <= 4 ? v : 3;
+  });
+  const [glassTrial, previewGlass] = useState<number | null>(null);
+  const level = glassTrial ?? glass;
   const skin = trial ?? currentSkin;
   const dark = skin.dark;
   const [folded, fold] = useState(() =>
@@ -434,6 +440,7 @@ function App() {
     confirmDiscard(false);
     edit(false);
     previewSkin(null);
+    previewGlass(null);
     show("");
     error("");
     if (dialog && (page !== 0 || locked)) {
@@ -1322,6 +1329,7 @@ function App() {
         <main
           data-dark={dark}
           data-skin={skin.id}
+          data-glass={level}
           style={swatch(skin)}
           className={dense ? "dense" : ""}
           data-focus={immersive}
@@ -1339,7 +1347,7 @@ function App() {
             if (window.matchMedia("(prefers-reduced-motion: reduce)").matches)
               return;
             const tile = (e.target as HTMLElement).closest<HTMLElement>(
-              ".overview,.intake,.breakdown,.rail",
+              ".overview,.intake,.breakdown,.rail,.panel.layer",
             );
             if (!tile) return;
             const rect = tile.getBoundingClientRect();
@@ -2001,10 +2009,14 @@ function App() {
           <SkinPicker
             active={skin}
             preview={previewSkin}
+            level={level}
+            previewGlass={previewGlass}
             cancel={close}
             apply={() => {
               localStorage.setItem("skin-" + dark, skin.id);
               localStorage.theme = dark ? "dark" : "light";
+              localStorage.setItem("yl-glass", String(level));
+              setGlass(level);
               setSkin(skin);
               close();
             }}

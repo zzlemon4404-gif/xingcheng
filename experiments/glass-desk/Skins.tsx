@@ -1,5 +1,5 @@
 import React from "react";
-import { Check, Sun, Moon } from "lucide-react";
+import { Check, Sun, Moon, Layers } from "lucide-react";
 import "./skins.css";
 
 type Skin = { id:string; label:string; dark:boolean; base:string; pane:string; tint:string; ink:string };
@@ -26,7 +26,9 @@ export function saved(dark:boolean){
 export function swatch(s:Skin){
   return {"--sw-base":s.base,"--sw-pane":s.pane,"--sw-tint":s.tint,"--sw-ink":s.ink} as React.CSSProperties;
 }
-export function SkinPicker({active,preview,apply,cancel}:{
+const glassNames = ["轻雾", "柔透", "晶透", "清澈"];
+export function SkinPicker({active,preview,apply,cancel,level,previewGlass}:{
+  level:number; previewGlass:(value:number)=>void;
   active:Skin;preview:(skin:Skin)=>void;apply:()=>void;cancel:()=>void
 }){
   return <>
@@ -42,6 +44,17 @@ export function SkinPicker({active,preview,apply,cancel}:{
           <span>{s.label}</span>
         </button>)}</div>
     </section>)}
+    <section className="glass-setting">
+      <h3><Layers/>玻璃质感<span>{level === 1 ? "原版" : level === 3 ? "推荐" : ""}</span></h3>
+      <input type="range" aria-label="玻璃质感" min="1" max="4" step="1"
+        aria-valuetext={glassNames[level-1]} value={level}
+        onChange={e=>previewGlass(e.currentTarget.valueAsNumber)}
+        style={{"--fill": ((level-1)*100/3)+"%"} as React.CSSProperties} />
+      <div>{glassNames.map((name,i)=>
+        <button type="button" key={name} aria-pressed={level===i+1}
+          onClick={()=>previewGlass(i+1)}>{name}</button>
+      )}</div>
+    </section>
     <div className="skin-actions"><span aria-live="polite">{active.label}</span>
       <button onClick={cancel}>取消</button><button onClick={apply}>应用外观</button>
     </div>
