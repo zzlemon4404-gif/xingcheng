@@ -84,10 +84,18 @@
 #root main .rail{background:var(--rail-fill)}
 #root main[data-focus=true] .workspace{padding-top:var(--g)}
 #root .stage{background:var(--glass);border:1px solid var(--light);box-shadow:var(--bevel)}
-#root .rail .feather{filter:drop-shadow(0 3px 4px var(--key-shadow))}
-#root .rail .feather rect{fill:var(--logo);stroke:var(--light)}
-#root .rail .feather path{fill:var(--logo-mark)}
-#root .rail .feather path:first-of-type{fill:white}
+/* Keep the original fish artwork and match the material to the active skin. */
+#root .rail .fish-mark{
+ width:38px;height:38px;flex:0 0 38px;display:grid;place-items:center;
+ border-radius:12px;padding:4px;
+ background:linear-gradient(155deg,color-mix(in srgb,var(--accent) 48%,#203044),color-mix(in srgb,var(--accent) 18%,#101a28));
+ border:1px solid var(--light);
+ box-shadow:inset 0 1px 1px #ffffff38,0 3px 9px var(--key-shadow);
+}
+#root .rail .fish-mark img{
+ width:100%;height:100%;object-fit:contain;display:block;
+ filter:drop-shadow(0 1px 1px #0005);pointer-events:none;
+}
 #root main .rail .rail-item{color:var(--text);border-radius:14px;font-weight:500}
 #root .rail .rail-item[aria-current]{color:var(--nav-focus);font-weight:620}
 #root .rail .rail-item[aria-current] svg{color:var(--accent)}

@@ -34,43 +34,11 @@ const glide = {
   mass: 0.84,
 } as const;
 const timing = [0.2, 0.86, 0.23, 1] as const;
-export function feather() {
+function FishMark() {
   return (
-    <svg viewBox="0 0 44 44" className="feather" aria-hidden="true">
-      <defs>
-        <linearGradient id="b" x1="0" y1="0" x2=".74" y2="1">
-          <stop stopColor="#91dbff" />
-          <stop offset=".46" stopColor="#458cff" />
-          <stop offset="1" stopColor="#1746c3" />
-        </linearGradient>
-        <linearGradient id="w" x1=".7" y1="0" x2=".3" y2="1">
-          <stop stopColor="white" />
-          <stop offset="1" stopColor="#b9e7ff" />
-        </linearGradient>
-      </defs>
-      <rect
-        x="1"
-        y="1"
-        width="42"
-        height="42"
-        fill="url(#b)"
-        rx="13"
-        stroke="#ffffffaa"
-      />
-      <path
-        fill="#fff"
-        opacity=".18"
-        d="M1 25C16 12 32 29 43 10Q42 2 31 1H14Q1 1 1 15Z"
-      />
-      <path
-        fill="url(#w)"
-        d="M6 34C13 26 11 12 35 8C30 15 26 17 18 22L29 17Q26 22 16 26L24 24Q22 29 12 30L7 35Z"
-      />
-      <path
-        fill="#fff"
-        d="M31 22Q32 29 38 30Q32 31 31 37Q30 31 24 30Q30 29 31 22"
-      />
-    </svg>
+    <span className="fish-mark" aria-hidden="true">
+      <img src="/fish-mark.png" alt="" draggable={false} />
+    </span>
   );
 }
 
@@ -158,7 +126,7 @@ export function Rail({
       data-folded={collapsed}
     >
       <div className="wordmark">
-        {feather()}
+        <FishMark />
         <span className="rail-copy">羽落星城</span>
       </div>
       <div className="rail-toggle">
