@@ -1271,16 +1271,8 @@
   --pane: color-mix(in srgb, var(--base) var(--density,63%), transparent);
   --window-depth: 0 32px 80px -16px #0009;
 }
-/* Restrained diffuse color on the desktop, with no diagonal light bands.
-   Glass intensity still controls the foreground surfaces and dialog blur. */
-#root main:where(:not([data-glass="1"]))[data-dark]::before {
-  background:
-    radial-gradient(ellipse 68% 76% at 86% 0%,color-mix(in srgb,var(--sw-pane) 47%,transparent),transparent 82%),
-    radial-gradient(ellipse 58% 61% at 1% 100%,color-mix(in srgb,var(--sw-tint) 20%,transparent),transparent 78%);
-  filter:none;
-  opacity:0.72;
-}
-#root main:where(:not([data-glass="1"]))[data-dark=true]::before { opacity:0.56 }
+/* The bottom canvas lives in frost.css; glass intensity only affects
+   foreground material and blur, never introduces separate light bands. */
 #root main:where(:not([data-glass="1"]))[data-dark] .workspace {
   background:linear-gradient(119deg,var(--light-strip),transparent 31%,var(--soft-strip));
   backdrop-filter:blur(15px) saturate(120%);

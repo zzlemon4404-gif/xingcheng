@@ -54,19 +54,23 @@
  --outset:inset 0 1px 1px var(--key-highlight),inset 0 -1px 1px var(--key-back),0 1px 2px var(--key-shadow),0 5px 10px -5px var(--key-shadow);
  --inset:inset 0 1px 3px var(--recess),0 1px 1px var(--rim);
  --floating:inset 0 1px 1px var(--key-highlight),inset 0 -1px 1px var(--key-back),0 2px 3px var(--key-shadow),0 8px 14px -5px var(--key-shadow);
- --canvas-base:color-mix(in srgb,var(--sw-base) 72%,var(--sw-pane));
- background:var(--canvas-base);
-}
-#root main:before,#root main:after {content:"";position:absolute;pointer-events:none;z-index:-2;inset:-7%}
-#root main:before{
+ /* Mica Alt-inspired base layer. A single color family, widely diffused
+    rather than specular stripes; the glass panes pick up this color. */
+ --canvas-base:color-mix(in srgb,var(--sw-pane) 80%,var(--sw-tint));
+ --canvas-soft:color-mix(in srgb,var(--sw-base) 83%,transparent);
+ --canvas-depth:color-mix(in srgb,var(--sw-tint) 22%,transparent);
  background:
-   radial-gradient(ellipse 74% 78% at 88% 0%,color-mix(in srgb,var(--sw-pane) 47%,transparent),transparent 77%),
-   radial-gradient(ellipse 58% 58% at 3% 100%,color-mix(in srgb,var(--sw-tint) 20%,transparent),transparent 78%);
- filter:none;opacity:.68;
+   radial-gradient(ellipse 86% 90% at 8% 4%,var(--canvas-soft),transparent 84%),
+   radial-gradient(ellipse 85% 90% at 97% 96%,var(--canvas-depth),transparent 78%),
+   var(--canvas-base);
 }
-#root main[data-dark=true]{--canvas-base:color-mix(in srgb,var(--sw-base) 80%,var(--sw-pane))}
-#root main[data-dark=true]:before{opacity:.55}
-#root main:after{background:none;opacity:0}
+#root main[data-dark=true] {
+ --canvas-base:color-mix(in srgb,var(--sw-base) 71%,var(--sw-pane));
+ --canvas-soft:color-mix(in srgb,var(--sw-pane) 56%,transparent);
+ --canvas-depth:color-mix(in srgb,var(--sw-tint) 12%,transparent);
+}
+/* The backing canvas paints directly on the root, not on glass surfaces. */
+#root main:before,#root main:after{content:none;background:none;opacity:0}
 #root main .workspace,#root main .rail{
  border:1px solid var(--light);border-radius:26px;box-shadow:var(--shadow),0 20px 48px -22px var(--cast);
  backdrop-filter:blur(24px) saturate(108%);-webkit-backdrop-filter:blur(24px) saturate(108%);

@@ -78,3 +78,5 @@
 二次精修：保留素净的卡片底色，用柔和投影、内侧高光以及进度环的局部玻璃层次提升立体感，避免恢复装饰线或锐利反光条。
 
 桌面底板精修：移除全局斜向反光和条纹，将环境改为主题衍生的素净底色与轻微弥散渐变，降低前景颗粒纹理。仍保留四档玻璃、交互反射及弹层的材质区别。
+
+底层画布增强：参考 Microsoft Mica Alt 的主题着色基础层（https://learn.microsoft.com/en-us/windows/apps/design/style/mica）与 Apple 材质分层（https://developer.apple.com/design/human-interface-guidelines/materials）。Web 中以单色系大范围径向渐变模拟，而非宣称接入原生 Mica；只调整根背景，前景玻璃、表格、卡片、主题偏好不变。
