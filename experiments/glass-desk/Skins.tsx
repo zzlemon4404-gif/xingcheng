@@ -2,9 +2,9 @@ import React from "react";
 import { Check, Sun, Moon, Layers } from "lucide-react";
 import "./skins.css";
 
-type Skin = { id:string; label:string; dark:boolean; base:string; pane:string; tint:string; ink:string };
-const make = (id:string,label:string,dark:boolean,base:string,pane:string,tint:string,ink:string):Skin =>
-  ({id,label,dark,base,pane,tint,ink});
+type Skin = { id:string; label:string; dark:boolean; base:string; pane:string; tint:string; ink:string; spark?:string; secondary?:string };
+const make = (id:string,label:string,dark:boolean,base:string,pane:string,tint:string,ink:string,spark?:string,secondary?:string):Skin =>
+  ({id,label,dark,base,pane,tint,ink,spark,secondary});
 
 export const skins = [
   make("pearl","冰川雾蓝",false,"#F5F5F3","#DCE3E9","#52728D","#192d3c"),
@@ -19,6 +19,12 @@ export const skins = [
   make("midnight","午夜鸢尾",true,"#121225","#2b2a4b","#bdb4ff","#eeefff"),
   make("ember","余烬",true,"#211315","#46272a","#efb184","#faece4"),
   make("rose","夜蔷薇",true,"#1a0f15","#422433","#ffd4e1","#fbedf1"),
+  // Reference palettes: vivid colors stay in highlights, not the data surface.
+  make("signal","冷白绯红",false,"#F2F3F0","#e3e4e0","#b91e36","#1A1C1E","#FF2E43","#1A1C1E"),
+  make("vermillion","雪白橙红",false,"#FDFDFF","#f1e0d7","#b72e0d","#30231f","#F42902","#F42902"),
+  make("skyline","晴空暖红",false,"#FDFDFE","#d4e8f6","#0064af","#173249","#0099FF","#F42902"),
+  make("lagoon","湖蓝玫红",false,"#FCFFFF","#cee8ed","#076985","#193440","#D83995","#0593C6"),
+  make("sapphire","宝石蓝电光",true,"#10192c","#19345b","#00D3FB","#f0f7ff","#83FD80","#0042AC"),
 ];
 export function saved(dark:boolean){
   const chosen = localStorage.getItem("skin-"+dark);
@@ -26,7 +32,7 @@ export function saved(dark:boolean){
   return skins.find(s=>s.dark===dark && s.id===chosen) ?? skins.find(s=>s.id===fallback)!;
 }
 export function swatch(s:Skin){
-  return {"--sw-base":s.base,"--sw-pane":s.pane,"--sw-tint":s.tint,"--sw-ink":s.ink} as React.CSSProperties;
+  return {"--sw-base":s.base,"--sw-pane":s.pane,"--sw-tint":s.tint,"--sw-ink":s.ink,"--sw-spark":s.spark??s.tint,"--sw-secondary":s.secondary??s.pane} as React.CSSProperties;
 }
 const glassNames = ["轻雾", "柔透", "晶透", "清澈"];
 export function SkinPicker({active,preview,apply,cancel,level,previewGlass}:{
@@ -37,7 +43,7 @@ export function SkinPicker({active,preview,apply,cancel,level,previewGlass}:{
     {[false,true].map(d=><section className="skin-section" key={String(d)}>
       <h3>{d?<Moon/>:<Sun/>}{d?"深色":"浅色"}</h3>
       <div className="skin-grid">{skins.filter(s=>s.dark===d).map(s=>
-        <button key={s.id} className="skin-option" style={swatch(s)} aria-pressed={active===s}
+        <button key={s.id} className="skin-option" data-reference={s.spark ? "true" : undefined} style={swatch(s)} aria-pressed={active===s}
           onClick={()=>preview(s)} aria-label={s.label}>
           <span className="skin-art" aria-hidden="true">
             <i/><i/><i/><i/>

@@ -48,18 +48,29 @@ try{
  await p.emulateMedia({reducedMotion:"reduce"})
  await click("切换外观")
  const buttons=p.locator(".skin-option")
- assert.equal(await buttons.count(),12)
- for(let i=0;i<12;i++){
+ assert.equal(await buttons.count(),17)
+ for(let i=0;i<17;i++){
    await buttons.nth(i).click()
    assert.equal(await buttons.nth(i).getAttribute("aria-pressed"),"true")
    assert.equal(await p.locator("th").count(),15)
  }
  await p.keyboard.press("Escape")
  await skin("teal")
+ for (const [name,id] of [["冷白绯红","signal"],["雪白橙红","vermillion"],["晴空暖红","skyline"],["湖蓝玫红","lagoon"],["宝石蓝电光","sapphire"]]) {
+   await click("切换外观")
+   await click(name);await skin(id)
+   await click("应用外观")
+   await p.getByRole("dialog").waitFor({state:"detached"})
+   await skin(id)
+   assert.equal(await p.locator("th").count(),15)
+   await snap(id)
+ }
+ await p.reload();await skin("sapphire")
+ await click("切换外观");await click("翡翠夜");await click("应用外观");await skin("teal")
  await click("切换外观");await click("柔透");await click("棱镜蓝白");await click("应用外观")
  await click("深色外观");await skin("teal")
  await click("浅色外观");await skin("prism")
- console.log("12 themes, rollback, saved light and dark OK")
+ console.log("17 themes, rollback, saved light and dark OK")
  await p.setViewportSize({width:1050,height:680})
  await click("收起侧栏");await click("切换外观");await click("午夜鸢尾")
  assert.equal(await level(),"2")

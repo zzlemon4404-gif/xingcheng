@@ -112,3 +112,34 @@
   #root .skin-veil :is(.glass-setting,.skin-actions) {padding-top:9px}
   #root .skin-veil .skin-art {padding:5%}
 }
+
+
+/* Five reference-inspired skins. Keep saturated color away from table text,
+   preserve semantic state colors, and keep all four glass levels available. */
+#root main[data-dark=false][data-skin=signal] {
+ --hero:radial-gradient(ellipse at 95% 0%,#FF2E433f,transparent 55%),linear-gradient(125deg,#1A1C1E,#34343a);
+ --hero-mark:#ffa4b0;--hero-dim:#e6e6e5;--daylight:#fff;--pool:#b5b9be;--shade:#777d84;--cast-color:#9da3ac;--etched:#8a9094;
+}
+#root main[data-dark=false][data-skin=vermillion] {
+ --hero:radial-gradient(ellipse at 98% 0%,#F42902a1,transparent 67%),linear-gradient(125deg,#843016,#a54024);
+ --hero-mark:#ffe5c9;--hero-dim:#ffeadf;--daylight:#fffdfb;--pool:#eed2c2;--shade:#9c8473;--cast-color:#c8a18e;--etched:#9b8a82;
+}
+#root main[data-dark=false][data-skin=skyline] {
+ --hero:radial-gradient(ellipse at 95% 0%,#F429025a,transparent 45%),linear-gradient(125deg,#004a84,#0074c2 70%,#0099FF);
+ --hero-mark:#e6faff;--hero-dim:#eaf6ff;--daylight:#f9fdff;--pool:#a9cfee;--shade:#809bb5;--cast-color:#84b8df;--primary-fill:linear-gradient(160deg,#cf3412,#b92e10);--primary-text:#fff;
+}
+#root main[data-dark=false][data-skin=lagoon] {
+ --hero:radial-gradient(ellipse at 94% 12%,#D83995a0,transparent 60%),linear-gradient(125deg,#064962,#086987 66%,#0593C6);
+ --hero-mark:#ffe3f2;--hero-dim:#ecfaff;--daylight:#edfdff;--pool:#b5d7e1;--shade:#759ba8;--cast-color:#89bfc9;
+}
+#root main[data-dark=true][data-skin=sapphire]:not([data-skin=carbon]) {
+ --hero:radial-gradient(ellipse at 97% 10%,#00D3FB35,transparent 58%),linear-gradient(125deg,#0c1a34,#0042AC);
+ --hero-mark:#83FD80;--hero-dim:#edf7ff;--daylight:#0085c7;--pool:#0042AC;--shade:#0b102b;--cast-color:#123e83;
+}
+#root .skin-option[data-reference=true] .skin-art i:nth-child(2) {
+ background:linear-gradient(125deg,var(--sw-secondary),var(--sw-spark));
+}
+/* Extra swatches stay within the appearance panel's own scroll area. */
+#root .skin-veil .panel.layer { overflow-y:auto; }
+#root .skin-veil .skin-section { flex-shrink:0; }
+#root .skin-veil :is(.glass-setting,.skin-actions) { flex-shrink:0; }
