@@ -1275,8 +1275,8 @@
    Glass intensity still controls the foreground surfaces and dialog blur. */
 #root main:where(:not([data-glass="1"]))[data-dark]::before {
   background:
-    radial-gradient(ellipse 68% 76% at 86% 0%,color-mix(in srgb,var(--sw-pane) 33%,transparent),transparent 82%),
-    radial-gradient(ellipse 58% 61% at 1% 100%,color-mix(in srgb,var(--sw-tint) 10%,transparent),transparent 78%);
+    radial-gradient(ellipse 68% 76% at 86% 0%,color-mix(in srgb,var(--sw-pane) 47%,transparent),transparent 82%),
+    radial-gradient(ellipse 58% 61% at 1% 100%,color-mix(in srgb,var(--sw-tint) 20%,transparent),transparent 78%);
   filter:none;
   opacity:0.72;
 }

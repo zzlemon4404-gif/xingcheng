@@ -54,16 +54,17 @@
  --outset:inset 0 1px 1px var(--key-highlight),inset 0 -1px 1px var(--key-back),0 1px 2px var(--key-shadow),0 5px 10px -5px var(--key-shadow);
  --inset:inset 0 1px 3px var(--recess),0 1px 1px var(--rim);
  --floating:inset 0 1px 1px var(--key-highlight),inset 0 -1px 1px var(--key-back),0 2px 3px var(--key-shadow),0 8px 14px -5px var(--key-shadow);
- --canvas-base:color-mix(in srgb,var(--sw-base) 88%,var(--sw-pane));
+ --canvas-base:color-mix(in srgb,var(--sw-base) 72%,var(--sw-pane));
  background:var(--canvas-base);
 }
 #root main:before,#root main:after {content:"";position:absolute;pointer-events:none;z-index:-2;inset:-7%}
 #root main:before{
  background:
-   radial-gradient(ellipse 74% 78% at 88% 0%,color-mix(in srgb,var(--sw-pane) 36%,transparent),transparent 77%),
-   radial-gradient(ellipse 58% 58% at 3% 100%,color-mix(in srgb,var(--sw-tint) 12%,transparent),transparent 78%);
+   radial-gradient(ellipse 74% 78% at 88% 0%,color-mix(in srgb,var(--sw-pane) 47%,transparent),transparent 77%),
+   radial-gradient(ellipse 58% 58% at 3% 100%,color-mix(in srgb,var(--sw-tint) 20%,transparent),transparent 78%);
  filter:none;opacity:.68;
 }
+#root main[data-dark=true]{--canvas-base:color-mix(in srgb,var(--sw-base) 80%,var(--sw-pane))}
 #root main[data-dark=true]:before{opacity:.55}
 #root main:after{background:none;opacity:0}
 #root main .workspace,#root main .rail{
