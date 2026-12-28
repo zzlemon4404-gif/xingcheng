@@ -1,0 +1,48 @@
+import {chromium} from "playwright-core";
+import assert from "node:assert/strict";
+const b=await chromium.launch({executablePath:process.env.BROWSER})
+try{
+ const p=await b.newPage({viewport:{width:1500,height:900}})
+ p.setDefaultTimeout(15000)
+ const errors=[]
+ p.on("pageerror",e=>errors.push(e.message))
+ await p.route("http://localhost/**",r=>r.fulfill({path:"dist"+(new URL(r.request().url()).pathname==="/"?"/index.html":new URL(r.request().url()).pathname)}))
+ await p.goto("http://localhost/")
+ const click=name=>p.getByRole("button",{name,exact:true}).first().click()
+ const skin=id=>p.locator("main[data-skin="+id+"]").waitFor()
+ const snap=async name=>{await p.mouse.move(670,30);await p.waitForTimeout(1200);await p.screenshot({path:(process.env.SHOTS||"/tmp")+"/"+name+".png"})}
+ await skin("pearl")
+ const data=()=>p.evaluate(()=>localStorage.getItem("yl-prism-1"))
+ const initial=await data()
+ await click("切换外观")
+ await click("翡翠夜")
+ await skin("teal")
+ await snap("外观面板")
+ await click("应用外观")
+ await p.getByRole("dialog").waitFor({state:"detached"})
+ await snap("翡翠夜")
+ await p.reload()
+ await skin("teal")
+ await p.emulateMedia({reducedMotion:"reduce"})
+ await click("切换外观")
+ const buttons=p.locator(".skin-option")
+ assert.equal(await buttons.count(),12)
+ for(let i=0;i<12;i++){
+   await buttons.nth(i).click()
+   assert.equal(await buttons.nth(i).getAttribute("aria-pressed"),"true")
+   assert.equal(await p.locator("th").count(),15)
+ }
+ await p.keyboard.press("Escape")
+ await skin("teal")
+ await click("切换外观");await click("棱镜蓝白");await click("应用外观")
+ await click("深色外观");await skin("teal")
+ await click("浅色外观");await skin("prism")
+ console.log("12 themes, rollback, saved light and dark OK")
+ await p.setViewportSize({width:1050,height:680})
+ await click("收起侧栏");await click("切换外观");await click("午夜鸢尾")
+ await snap("午夜鸢尾")
+ await click("取消");await skin("prism")
+ assert.equal(await data(),initial)
+ assert.deepEqual(errors,[])
+ console.log("compact controls, unchanged inventory OK")
+}finally{await b.close()}

@@ -18,7 +18,7 @@ import {
   Sun,
   Moon,
   PanelLeft, PanelLeftClose,
-  Settings2,
+  Settings2, Palette,
   ChevronDown,
 } from "lucide-react";
 import { pages, stats, type Round } from "./model";
@@ -78,7 +78,7 @@ export function Rail({ hide, hidden,
   toggle,
   dark,
   theme,
-  settings,
+  settings, skins,
   openCount,
 }: {
   hide:()=>void; hidden:boolean; tab: number;
@@ -87,7 +87,7 @@ export function Rail({ hide, hidden,
   toggle: () => void;
   dark: boolean;
   theme: (v: boolean) => void;
-  settings: () => void;
+  settings: () => void; skins: () => void;
   openCount: number;
 }) {
   const [hot, setHot] = useState(-1);
@@ -166,6 +166,11 @@ export function Rail({ hide, hidden,
         {[4, 5].map(button)}
       </nav>
       <div className="rail-bottom">
+        <button className="rail-item setup" title="切换外观" aria-label="切换外观" onClick={skins}>
+          <span className="icon-holder"><Palette /></span>
+          <span className="rail-copy">切换外观</span>
+          <i className="rail-copy skin-dot"/>
+        </button>
         <button
           className="rail-item setup"
           title="快捷键与设置"

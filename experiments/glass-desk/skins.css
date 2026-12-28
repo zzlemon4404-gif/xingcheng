@@ -1,0 +1,65 @@
+#root main[data-skin]:not([data-skin=pearl],[data-skin=carbon]){
+ --text:var(--sw-ink);--accent:var(--sw-tint);--ring:var(--accent);
+ --dim:color-mix(in srgb,var(--text) 76%,var(--sw-base));
+ --base:color-mix(in srgb,var(--sw-base) 86%,var(--sw-pane));
+ --glass:color-mix(in srgb,var(--base) 54%,transparent);
+ --surface:color-mix(in srgb,var(--base) 49%,var(--sw-pane));
+ --paper:color-mix(in srgb,var(--base) 91%,transparent);
+ --well:var(--sw-pane);--ice:color-mix(in srgb,var(--base) 88%,var(--accent));
+ --back:linear-gradient(127deg,var(--sw-base),var(--sw-pane) 46%,var(--sw-base) 76%,var(--sw-pane));
+ --pool:var(--sw-pane);--shade:color-mix(in srgb,var(--sw-pane),black 36%);
+ --daylight:color-mix(in srgb,var(--sw-pane),var(--accent) 45%);
+ --haze:linear-gradient(138deg,var(--glass),transparent,var(--glass));
+ --panel:linear-gradient(136deg,var(--glass),color-mix(in srgb,var(--sw-pane) 68%,transparent));
+ --rail-fill:linear-gradient(164deg,var(--paper),var(--glass) 72%,var(--paper));
+ --edit-surface:linear-gradient(125deg,var(--paper),color-mix(in srgb,var(--surface) 92%,transparent));
+ --frost:color-mix(in srgb,var(--surface) 86%,transparent);
+ --key-fill:linear-gradient(163deg,color-mix(in srgb,var(--surface) 91%,white),var(--surface));
+ --primary-fill:linear-gradient(160deg,color-mix(in srgb,var(--accent) 92%,white),var(--accent));
+ --hero:linear-gradient(119deg,color-mix(in srgb,var(--accent) 68%,black),var(--accent));
+ --logo:var(--accent);--nav-focus:var(--accent);
+}
+#root main[data-dark=true][data-skin]:not([data-skin=carbon]){
+ --hero:linear-gradient(116deg,var(--sw-base),var(--sw-pane) 65%,color-mix(in srgb,var(--sw-pane) 82%,var(--accent)));
+ --hero-dim:var(--dim);--hero-mark:var(--accent);--logo:var(--sw-base);--logo-mark:var(--accent);
+ --primary-text:var(--sw-base);--field:color-mix(in srgb,var(--sw-base) 74%,transparent);
+ --orb:linear-gradient(145deg,#ffffff15,#0002);
+}
+#root main[data-skin=prism] .prism{background:url(/prism.svg) center right/cover no-repeat}
+#root main[data-skin=teal] .prism,#root main[data-skin=midnight] .prism{
+ background:radial-gradient(circle at 65% 60%,#ffffff54 .8px,transparent 1px) 0 0/17px 17px,radial-gradient(ellipse at 86% 100%,var(--reflection),transparent 65%);
+ mask-image:linear-gradient(116deg,transparent 26%,black 69%,transparent 95%);opacity:.72
+}
+#root .skin-dot{margin-left:auto;width:13px;height:13px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 3px var(--glass),0 0 0 4px var(--wire)}
+#root .skin-veil{background:linear-gradient(90deg,transparent 36%,#09152235);backdrop-filter:none}
+#root .skin-veil .panel{justify-self:end;margin-right:24px;width:min(480px,47vw);gap:20px;max-height:calc(100dvh - 48px);box-shadow:var(--bevel),0 24px 84px #0713224a,0 4px 12px #07132220}
+#root .skin-section h3{display:flex;align-items:center;gap:7px;color:var(--dim);font-size:14px;font-weight:500;margin:0 0 12px}
+#root .skin-section h3 svg{width:16px;height:16px}
+#root .skin-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px 12px}
+#root .skin-option{display:grid;gap:8px;color:var(--dim);font-size:13px;justify-items:stretch;position:relative;padding:0}
+#root .skin-option[aria-pressed=true]{color:var(--accent);font-weight:650}
+.skin-art{height:clamp(53px,8.8vh,80px);position:relative;display:grid;grid-template-columns:21% 1fr 1fr;grid-template-rows:40% 1fr;gap:4px;padding:8%;border-radius:12px;background:linear-gradient(135deg,var(--sw-base),var(--sw-pane),var(--sw-base));box-shadow:inset 0 0 0 1px #85859833,0 2px 4px #12172214;transition:transform .22s,box-shadow .22s}
+.skin-art i{background:color-mix(in srgb,var(--sw-base) 76%,var(--sw-ink));border-radius:4px;box-shadow:inset 0 1px 0 #fff2}
+.skin-art i:first-child{grid-row:span 2;background:linear-gradient(var(--sw-tint),var(--sw-tint)) center 22%/74% 12% no-repeat,var(--sw-base)}
+.skin-art i:nth-child(2){background:linear-gradient(126deg,var(--sw-tint),color-mix(in srgb,var(--sw-tint) 50%,var(--sw-pane)))}
+.skin-art i:last-of-type{grid-column:span 2;background:repeating-linear-gradient(transparent 0 6px,#7772 6px 7px),var(--sw-base)}
+.skin-art b{position:absolute;right:-5px;top:-5px;border-radius:50%;display:grid;place-items:center;width:20px;height:20px;color:var(--sw-base);background:var(--sw-tint);box-shadow:0 0 0 2px var(--base)}
+.skin-option:hover .skin-art{transform:translateY(-3px);box-shadow:0 6px 12px #09112126}
+.skin-option:active .skin-art{transform:scale(.96)}
+.skin-option[aria-pressed=true] .skin-art{outline:2px solid var(--accent);outline-offset:2px}
+#root .skin-actions{display:flex;align-items:center;gap:10px;border-top:1px solid var(--wire);padding-top:16px}
+#root .skin-actions span{margin-right:auto;font-size:14px;font-weight:600}
+#root .skin-actions button{border-radius:12px;padding:10px 18px;background:var(--key-fill);box-shadow:var(--outset);font-size:14px}
+#root .skin-actions button:last-child{background:var(--primary-fill);color:var(--primary-text)}
+#root .skin-actions button:hover{translate:0 -1px;box-shadow:var(--floating)}
+#root .skin-actions button:active{translate:0 1px;box-shadow:var(--inset)}
+@media(max-height:720px){
+ #root .rail-bottom{gap:3px;padding-bottom:6px}
+ #root .rail .rail-item{height:36px}
+ #root .rail-toggle{margin-bottom:5px}
+ #root .skin-veil .panel{gap:13px}
+ #root .skin-grid{row-gap:10px}
+}
+@media(prefers-reduced-motion:reduce){.skin-art{transition:none}}
+#root .skin-grid .skin-option{width:100%;grid-template-columns:minmax(0,1fr);justify-content:stretch}
+#root .skin-grid .skin-art{width:100%;min-width:0}

@@ -61,6 +61,7 @@ import "./style.css";
 import "./prism.css";
 import "./silver.css";
 import "./frost.css";
+import { SkinPicker, saved, swatch, skins } from "./Skins";
 const spring = {
   type: "spring",
   stiffness: 490,
@@ -193,7 +194,10 @@ type Item = Row & {
 function App() {
   const [db, set] = useState<DB>(read),
     dbRef = useRef(db),
-    [dark, theme] = useState(localStorage.theme === "dark");
+    [currentSkin, setSkin] = useState(() => saved(localStorage.theme === "dark"));
+  const [trial, previewSkin] = useState<typeof skins[number] | null>(null);
+  const skin = trial ?? currentSkin;
+  const dark = skin.dark;
   const [folded, fold] = useState(() =>
     localStorage.rail ? localStorage.rail === "1" : window.innerWidth < 1380,
   );
@@ -255,7 +259,7 @@ function App() {
   }
   function setTheme(v: boolean) {
     const update = () => {
-      theme(v);
+      setSkin(saved(v));
       localStorage.theme = v ? "dark" : "light";
     };
     if (
@@ -349,6 +353,7 @@ function App() {
     show(s);
   }
   function close() {
+    previewSkin(null);
     show("");
     error("");
     if (page === 0 && !locked)
@@ -1213,6 +1218,7 @@ function App() {
       <MotionConfig reducedMotion="user" transition={spring}>
         <main
           data-dark={dark}
+          data-skin={skin.id} style={swatch(skin)}
           className={dense ? "dense" : ""}
           data-focus={immersive}
           data-depth={!!dialog} data-hidden={railHidden}
@@ -1232,6 +1238,7 @@ function App() {
             toggle={toggle}
             dark={dark}
             theme={setTheme}
+            skins={() => open("切换外观")}
             settings={() => open("偏好设置")}
             go={go}
             openCount={currentStats.open.length}
@@ -1702,7 +1709,7 @@ function App() {
           <AnimatePresence>
             {dialog && dialog !== "商品图片" && (
               <motion.div
-                className="veil"
+                className={dialog === "切换外观" ? "veil skin-veil" : "veil"}
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
@@ -1877,6 +1884,13 @@ function App() {
       </div>
     );
     switch (dialog) {
+      case "切换外观":
+        return <SkinPicker active={skin} preview={previewSkin} cancel={close} apply={()=>{
+          localStorage.setItem("skin-"+dark,skin.id);
+          localStorage.theme=dark?"dark":"light";
+          setSkin(skin);
+          close();
+        }}/>;
       case "偏好设置":
         return (
           <>
@@ -1894,14 +1908,7 @@ function App() {
               "Esc",
             )}
             <div className="row">
-              <A
-                click={() => {
-                  theme(!dark);
-                  localStorage.theme = dark ? "light" : "dark";
-                }}
-              >
-                {dark ? "浅色模式" : "深色模式"}
-              </A>
+              <A click={() => open("切换外观")}>切换外观</A>
               <A click={() => density(!dense)}>
                 {dense ? "标准行高" : "紧凑行高"}
               </A>
