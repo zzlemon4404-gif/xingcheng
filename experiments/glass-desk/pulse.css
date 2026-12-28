@@ -197,22 +197,36 @@
    bands. The dial is the only circular graphic; meaningful hover feedback
    comes from the existing reflection and buttons. */
 #root main[data-dark] .overview {
-  background: var(--hero);
+  background: linear-gradient(155deg, #ffffff09, #09111c18 95%), var(--hero);
+  box-shadow:
+    inset 0 1px 1px #ffffff38,
+    inset 0 -1px 2px #09111c29,
+    0 3px 7px -3px #09111c36,
+    0 14px 27px -16px #09111c75;
 }
 #root main[data-dark] .overview::before {
   pointer-events: none;
-  background:
-    radial-gradient(ellipse 48% 112% at 83% 48%,
-      color-mix(in srgb, var(--hero-mark) 15%, transparent), transparent 73%),
-    radial-gradient(ellipse 66% 120% at 4% 0%,
-      color-mix(in srgb, var(--hero-type) 10%, transparent), transparent 75%),
-    radial-gradient(ellipse 70% 120% at 48% 125%, var(--bottom), transparent 76%);
+  background: radial-gradient(ellipse 42% 105% at 83% 47%,
+    color-mix(in srgb, var(--hero-mark) 8%, transparent), transparent 78%);
 }
 #root .overview .digits {
   font-variant-numeric: tabular-nums;
 }
 #root .overview .orbit {
-  filter: drop-shadow(0 4px 11px color-mix(in srgb, var(--hero-mark) 13%, transparent));
+  filter: none;
+}
+#root .overview .orbit::before {
+  background:
+    radial-gradient(ellipse 78% 66% at 30% 12%,#ffffff24,transparent 72%),
+    linear-gradient(145deg,#ffffff0e,#09111c1a),var(--orb);
+  box-shadow:
+    inset 0 1px 1px #ffffff4d,
+    inset 0 -2px 3px #09111c33,
+    0 5px 8px -2px #09111c40,
+    0 16px 25px -12px #07132180;
+}
+#root .overview .orbit svg {
+  filter: drop-shadow(0 2px 3px #09111c40);
 }
 #root .overview .ov-left {
   justify-content: flex-start;
