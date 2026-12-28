@@ -1,0 +1,194 @@
+/* Daylight · pearl, ice and mist. */
+#root main[data-dark=false] {
+ --pearl:#F5F5F3; --silver:#DCE3E9; --mist:#52728D;
+ --text:#192d3c; --dim:#465a6b; --accent:#395f7e; --ring:var(--mist);
+ --surface:#e9eef2; --well:#dbe3e9; --base:#fbfbfa; --paper:#fbfcfbd9; --ice:#e3edf4;
+ --glass:#fafbf980; --frost:#f5f8f9c9; --light:#ffffffc9; --line:#344d691c; --wire:#4a5e7129;
+ --back:linear-gradient(112deg,var(--mist) -9%,#a6bac8 18%,var(--silver) 53%,var(--pearl) 82%,#90a9bb);
+ --shade:#426381; --daylight:#fffefa; --pool:#7191ac;
+ --haze:linear-gradient(139deg,#ffffff52,#ecf1f531 53%,#e8eff55e);
+ --panel:linear-gradient(140deg,#fcfcfac2,#edf2f580 62%,#eff4f7b0);
+ --rail-fill:linear-gradient(148deg,#fefefcd4,#e5eef485 64%,#fdfdfbb0);
+ --hero:linear-gradient(119deg,#365a79e6,#52728dd6 53%,#86a5beaa);
+ --hero-type:#fff; --hero-dim:#f3f7fa; --hero-mark:#fff; --hero-track:#fcfcfd4a;
+ --orb:linear-gradient(150deg,#eff6ff24,#203f5c5c);
+ --key-fill:linear-gradient(165deg,#fffefcf2,#f0f5f7dd 75%,#e1e9f0d9);
+ --key-line:#47627e36; --key-highlight:#fff; --key-back:#324c6724; --key-shadow:#2f47582e;
+ --primary-fill:linear-gradient(165deg,#63819b 0%,var(--mist) 45%,#395a77 100%);
+ --primary-text:white; --primary-line:#304b6680; --primary-under:#1e3c5b50; --primary-top:#fff7;
+ --field:#f9fbfadc; --tray:#59758e15; --recess:#31435618;
+ --cast:#37536c36; --rim:#fff9; --bottom:#2f4b651c; --reflection:#ffffff30;
+ --logo:#466781; --logo-mark:#fff; --nav-focus:var(--text);
+ --edit-surface:linear-gradient(128deg,#f5f5f3f0,#edf3f7cc);
+ --vignette:#182c422e; --noise:.036;
+}
+/* Evening · warm graphite. Champagne is reserved for selection and highlights. */
+#root main[data-dark=true] {
+ --carbon:#1C1B19; --smoke:#353431; --champagne:#C2AA83;
+ --text:#f3f1eb; --dim:#c3c0b9; --accent:var(--champagne); --ring:var(--champagne);
+ --base:#262523; --surface:#302f2c; --well:#393833; --paper:#22211fd9; --ice:#403d37;
+ --glass:#55534e61; --frost:#3e3d39ba; --light:#fefbf627; --line:#fffbef1b; --wire:#fffcf026;
+ --back:linear-gradient(123deg,#121210 5%,var(--smoke) 38%,var(--carbon) 70%,#514c45 110%);
+ --shade:#0c0b09; --daylight:#b6a995; --pool:#625e56;
+ --haze:linear-gradient(140deg,#4a474140,#25241f50 67%,#39363362);
+ --panel:linear-gradient(122deg,#484742a6,#34332f75 58%,#353431b3);
+ --rail-fill:linear-gradient(150deg,#383631b8,#1c1b1991 63%,#2e2c27ac);
+ --hero:linear-gradient(128deg,#4b4944bb,#353431cc 54%,#4b473d80);
+ --hero-type:var(--text); --hero-dim:#d6d3cb; --hero-mark:var(--champagne); --hero-track:#fffeee23;
+ --orb:linear-gradient(155deg,#ebe4d415,#1918138c);
+ --key-fill:linear-gradient(158deg,#585651bd,#3b3936dc 80%,#36342fe0);
+ --key-line:#fffaef23; --key-highlight:#fff9eb21; --key-back:#11100e86; --key-shadow:#0005;
+ --primary-fill:linear-gradient(170deg,#fcfaf6,#e4e1db 80%,#d2cfc9);
+ --primary-text:var(--carbon); --primary-line:#ffffff54; --primary-under:#0006; --primary-top:#fff;
+ --field:#1919178c; --tray:#0c0b093d; --recess:#0004;
+ --cast:#0006; --rim:#fff6e717; --bottom:#09080647; --reflection:#fff6e815;
+ --logo:#292825; --logo-mark:var(--champagne); --nav-focus:#dfc9a6;
+ --edit-surface:linear-gradient(125deg,#353431ea,#252422e6);
+ --vignette:#08080660; --noise:.043;
+}
+/* Broad, defocused studio reflections sit behind both panes. */
+#root main[data-dark] {
+ --g:clamp(12px,1.05vw,21px);
+ --bevel:inset 0 1px 1px var(--rim),inset 1px 0 1px var(--rim),inset 0 -1px 1px var(--bottom);
+ --shadow:var(--bevel),0 1px 2px var(--bottom),0 9px 26px -12px var(--cast);
+ --outset:inset 0 1px 1px var(--key-highlight),inset 0 -1px 1px var(--key-back),0 1px 2px var(--key-shadow),0 5px 10px -5px var(--key-shadow);
+ --inset:inset 0 1px 3px var(--recess),0 1px 1px var(--rim);
+ --floating:inset 0 1px 1px var(--key-highlight),inset 0 -1px 1px var(--key-back),0 2px 3px var(--key-shadow),0 8px 14px -5px var(--key-shadow);
+ background:var(--back);
+}
+#root main:before,#root main:after {content:"";position:absolute;pointer-events:none;z-index:-2;inset:-7%}
+#root main:before{
+ background:
+   radial-gradient(ellipse 40% 78% at 84% -9%,var(--daylight),transparent 68%),
+   radial-gradient(ellipse 32% 55% at 38% 24%,var(--daylight),transparent 77%),
+   radial-gradient(ellipse 35% 42% at 95% 71%,var(--pool),transparent 85%),
+   linear-gradient(112deg,transparent 10%,var(--shade) 16%,transparent 18% 31%,var(--daylight) 32% 35%,transparent 35.5% 50%,var(--pool) 50% 58%,transparent 59% 68%,var(--daylight) 69% 76%,transparent 76%),
+   linear-gradient(175deg,transparent 55%,var(--shade) 64%,var(--pool) 69%,transparent 78%);
+ filter:blur(30px);opacity:.86
+}
+#root main[data-dark=true]:before{opacity:.46}
+#root main:after{
+ background:linear-gradient(102deg,transparent 5%,var(--daylight) 6% 6.8%,transparent 8% 88%,var(--daylight) 89% 90%,transparent 91%);
+ opacity:.21;filter:blur(11px);
+}
+#root main .workspace,#root main .rail{
+ border:1px solid var(--light);border-radius:26px;box-shadow:var(--shadow),0 20px 48px -22px var(--cast);
+ backdrop-filter:blur(24px) saturate(108%);-webkit-backdrop-filter:blur(24px) saturate(108%);
+}
+#root main .workspace{isolation:isolate;position:relative;background:var(--haze);padding:0 var(--g) var(--g)}
+#root main .workspace:before,#root main .rail:before{
+ content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;z-index:-1;
+ background:url(/grain.png);opacity:var(--noise)
+}
+#root .workspace .heading{height:calc(45px + var(--g)*2);padding:0 5px}
+#root main .rail{background:var(--rail-fill)}
+#root main[data-focus=true] .workspace{padding-top:var(--g)}
+#root .stage{background:var(--glass);border:1px solid var(--light);box-shadow:var(--bevel)}
+#root .rail .feather{filter:drop-shadow(0 3px 4px var(--key-shadow))}
+#root .rail .feather rect{fill:var(--logo);stroke:var(--light)}
+#root .rail .feather path{fill:var(--logo-mark)}
+#root .rail .feather path:first-of-type{fill:white}
+#root main .rail .rail-item{color:var(--text);border-radius:14px;font-weight:500}
+#root .rail .rail-item[aria-current]{color:var(--nav-focus);font-weight:620}
+#root .rail .rail-item[aria-current] svg{color:var(--accent)}
+#root .rail .bubble{color:var(--dim);background:var(--tray)}
+#root .rail .rail-item[aria-current] .bubble{color:var(--accent)}
+#root .rail-toggle button:hover,#root .mini-mode:hover,#root .rail .setup:hover{background:var(--glass);color:var(--text)}
+#root .rail .modes,#root .bar .switch{
+ background:var(--tray);box-shadow:var(--inset);border:1px solid var(--line);
+}
+#root .rail .selectedGlass,#root .rail .modes .lens,#root .bar .switch .lens{
+ background:var(--key-fill);box-shadow:var(--outset);border:1px solid var(--light);
+}
+#root .rail .modes button[aria-pressed=true],#root .switch button.on{color:var(--nav-focus)}
+#root .rail .hotspot{background:var(--glass);box-shadow:var(--bevel)}
+#root main .intake,#root main .breakdown,#root main .overview{
+ backdrop-filter:blur(19px) saturate(112%);-webkit-backdrop-filter:blur(19px) saturate(112%);
+ background:var(--panel);border-radius:20px;border:1px solid var(--light);box-shadow:var(--shadow)
+}
+#root main .overview{background:var(--hero);color:var(--hero-type);border-color:var(--rim)}
+#root .overview:before{background:radial-gradient(ellipse 55% 150% at 55% 117%,var(--bottom),transparent)}
+#root .overview:after,#root .intake:after,#root .breakdown:after,#root .rail:after{
+ content:"";position:absolute;pointer-events:none;inset:0;border-radius:inherit;
+ background:radial-gradient(ellipse 235px 145px at var(--shine,-240px) var(--beam,-150px),var(--reflection),transparent);
+ box-shadow:none
+}
+#root .prism{background:
+  radial-gradient(ellipse 66% 190% at 84% -40%,var(--reflection) 0%,transparent 42%,#ffffff17 49.9%,#fff5 50%,transparent 50.6%),
+  linear-gradient(116deg,transparent 46%,#ffffff0d 60%,transparent 66%,#ffffff14 78%,transparent);
+ opacity:.85;mask-image:linear-gradient(110deg,transparent 36%,black 85%)}
+#root .overview .counters>*>span,#root .overview .orbit small{color:var(--hero-dim)}
+#root .overview .orbit{color:var(--hero-type);filter:none}
+#root .overview .orbit:before{
+ background:var(--orb);backdrop-filter:blur(12px);box-shadow:inset 0 2px 3px var(--rim),0 8px 24px #0002;inset:7%}
+#root .overview .orbit svg{filter:drop-shadow(0 1px 2px #0002)}
+#root .overview .orbit svg>circle:first-child{stroke:var(--hero-track);stroke-width:5}
+#root .overview .orbit svg>circle:nth-child(2){stroke:var(--hero-mark);stroke-width:5}
+#root .overview .orbit svg g circle{fill:var(--hero-mark)}
+#root .overview .orbit svg g circle:last-child{fill:var(--hero-mark);stroke:#ffffff89;stroke-width:1.5px}
+#root .roundname{gap:8px}
+#root .roundname svg{width:27px;height:27px;border-radius:50%;padding:5px;background:#ffffff21;box-shadow:inset 0 1px 1px #ffffff47,0 1px 3px #0001;margin-left:0}
+#root .roundname:hover svg{background:#fff4}
+#root .counters>button:hover{color:var(--hero-mark)}
+#root main .sheet{border-radius:20px;background:var(--panel);border:1px solid var(--light);box-shadow:var(--shadow);backdrop-filter:none}
+#root main .bar{background:var(--glass);border-color:var(--wire)}
+#root main .grid{background:var(--paper)}
+#root .grid th,#root .grid td:first-child{color:var(--dim)}
+#root .grid table tr:not(:hover) td:last-child,#root .pin tbody tr:not(:hover)>:nth-child(2){background:var(--base)}
+#root .grid :is(td,th):last-child{box-shadow:-1px 0 var(--line)}
+#root .grid th{background:var(--surface)!important}
+#root .grid .badge.equal{background:var(--well);color:var(--dim)}
+#root .grid .badge{border-radius:9px}
+#root .sheet footer{background:var(--glass)}
+#root .scanner,#root .bar .find,#root .panel .editor :is(input,select){
+ background:var(--field);border-color:var(--wire);box-shadow:var(--inset);border-radius:12px}
+#root .scanner{border-radius:17px}
+#root .scanner:focus-within,#root .bar .find:focus-within,#root .panel .editor :is(input,select):focus{
+ border-color:color-mix(in srgb,var(--ring) 67%,transparent);
+ box-shadow:var(--inset),0 0 0 3px color-mix(in srgb,var(--ring) 14%,transparent)}
+#root .sweep{background:linear-gradient(90deg,transparent,var(--reflection));border-color:var(--ring)}
+/* Raised, recessed, and press states. */
+#root main button{transition:translate .18s cubic-bezier(.2,.75,.26,1),scale .18s,box-shadow .18s,color .15s,background-color .18s,filter .18s}
+#root main :is(.tools,.row,.panel,.bar,.scan-head) button:not(:disabled):active,#root main .scanner button:active{translate:0 1px;scale:.975;transition-duration:.075s}
+#root main :is(.heading .tools>button,.batch,.restore-rail,.ax:not(.primary) button,.bar .tools>button,.bar>button,.paneltitle button,.chips button,.row button:not(.link),.caption button,.scan-head .simulate){
+ background:var(--key-fill);border:1px solid var(--key-line);box-shadow:var(--outset);border-radius:12px;color:var(--text)
+}
+#root main .ax button{border-radius:12px!important}
+#root main .paneltitle button,#root main .caption button:last-child{border-radius:50%}
+#root .scan-head .simulate{height:30px;padding:0 12px;border-radius:15px;font-size:13px}
+#root main :is(.bar button.chosen,.chips button.chosen,.heading .tools button.chosen,.bar button[aria-pressed=true]:not(.on)){
+ background:var(--ice);border-color:color-mix(in srgb,var(--ring) 45%,transparent);box-shadow:var(--inset);color:var(--accent)}
+#root main[data-dark] :is(.tools .primary button,.ax.primary button,.editor button.submit,.scanner button){
+ background:var(--primary-fill)!important;color:var(--primary-text)!important;
+ border:1px solid var(--primary-line)!important;
+ box-shadow:inset 0 1px 1px var(--primary-top),inset 0 -1px 1px var(--primary-under),0 2px 3px var(--key-shadow),0 6px 13px -6px var(--cast)!important;
+}
+#root main :is(.heading .tools>button,.bar .tools>button,.bar>button,.batch,.restore-rail,.ax:not(.primary) button,.paneltitle button,.chips button,.scan-head .simulate,.caption button):not(:disabled):hover{
+ box-shadow:var(--floating);translate:0 -1px;color:var(--accent)}
+#root main :is(.primary button,.scanner button,.editor button.submit):not(:disabled):hover{translate:0 -1px;filter:brightness(1.065)}
+#root main[data-dark] :is(.tools>button,.bar>button,.batch,.ax button,.scanner button,.editor button.submit,.paneltitle button,.chips button,.scan-head .simulate,.caption button):not(:disabled):active{
+ translate:0 1px;box-shadow:inset 0 2px 4px var(--key-shadow),0 1px 1px var(--rim)!important;filter:brightness(.96)}
+#root .step{border-radius:11px;background:var(--tray);border-color:var(--wire);box-shadow:var(--inset);padding:2px}
+#root .step button{background:var(--key-fill);box-shadow:0 1px 2px var(--key-shadow),inset 0 1px 1px var(--key-highlight);border-radius:8px;color:var(--text)}
+#root .step button:not(:disabled):hover{box-shadow:var(--outset);color:var(--accent)}
+#root .step button:not(:disabled):active{box-shadow:var(--inset);translate:0 1px;scale:.93}
+#root .grid .actions button:hover,#root .sheet footer button:not(:disabled):hover{background:var(--key-fill);box-shadow:var(--outset);border-radius:8px}
+#root .sheet footer button{min-width:26px}
+#root .panel.glass,#root .caption.glass{background:var(--edit-surface);border-radius:24px;border-color:var(--light);backdrop-filter:blur(29px) saturate(107%);box-shadow:var(--bevel),0 3px 10px var(--cast),0 24px 78px #0003}
+#root .veil{background:var(--vignette);backdrop-filter:blur(7px)}
+#root .paneltitle{background:var(--frost);backdrop-filter:blur(22px)}
+#root .panel .focusproduct,#root .panel .facts,#root .panel .listbtn{background:var(--glass);box-shadow:var(--bevel);border-color:var(--light)}
+#root .panel .focusproduct .pic{box-shadow:var(--outset)}
+#root .toast{background:#262624f7}
+#root .toast button{color:#eeeae0}
+@media(max-width:1250px){
+ #root main .workspace{padding-inline:9px;padding-bottom:9px}
+ #root .workspace .heading{height:59px}
+ #root .heading .tools>button{padding-inline:9px}
+}
+@media(max-height:780px){
+ #root main[data-dark]{--g:11px}
+ #root .workspace .heading{height:57px}
+ #root .scan-head .simulate{height:26px}
+}
+@media(prefers-reduced-motion:reduce){#root main button{transition:none!important}}

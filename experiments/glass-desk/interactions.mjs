@@ -7,7 +7,7 @@ try {
   const p = await b.newPage({ viewport: { width: 1500, height: 900 } });
   const errors = [];
   p.on("pageerror", (e) => errors.push(e.message));
-  p.setDefaultTimeout(7000);
+  p.setDefaultTimeout(15000);
   await p.route("http://localhost/**", (r) =>
     r.fulfill({
       path: resolve(
@@ -35,16 +35,18 @@ try {
     ),
   );
   const old = await box(".sheet");
-  await click("隐藏工作台"); await p.waitForTimeout(580);
-  assert((await box(".sheet")).width > old.width+175);
-  await click("显示工作台"); await p.waitForTimeout(580);
-  assert(Math.abs((await box(".sheet")).width-old.width)<1);
-  await click("收起侧栏");
-  await p.waitForTimeout(580);
-  assert((await box(".sheet")).width > old.width + 105);
-  await click("展开侧栏");
-  await p.waitForTimeout(540);
-  assert(Math.abs((await box(".sheet")).width - old.width) < 1);
+  // Wait for geometry instead of assuming every renderer presents at 60 Hz.
+  async function railWidth(name, min, max) {
+    await click(name);
+    await p.waitForFunction(([lo, hi]) => {
+      const width = document.querySelector(".sheet").getBoundingClientRect().width;
+      return width > lo && width < hi;
+    }, [min, max]);
+  }
+  await railWidth("隐藏工作台", old.width + 175, 1500);
+  await railWidth("显示工作台", old.width - 1, old.width + 1);
+  await railWidth("收起侧栏", old.width + 105, 1500);
+  await railWidth("展开侧栏", old.width - 1, old.width + 1);
   console.log("rail width, scan columns OK");
   await click("模拟扫码");
   assert.equal((await db()).round.entries.length, 20);
@@ -62,7 +64,10 @@ try {
   await p.keyboard.press("Escape");
   await el(".rail").waitFor();
   await el(".thumbnail").click();
-  await p.waitForTimeout(550);
+  await p.waitForFunction(() => {
+    const rc = document.querySelector(".enlarged")?.getBoundingClientRect();
+    return rc && rc.width > 340 && Math.abs(rc.x + rc.width / 2 - innerWidth / 2) < 2;
+  });
   const enlarged = await box(".enlarged");
   assert(
     enlarged.width > 340 && Math.abs(enlarged.x + enlarged.width / 2 - 750) < 2,
@@ -74,6 +79,22 @@ try {
   await click("全部");
   assert.equal(await p.locator("tbody tr").count(), 21);
   console.log("progress, duplicate code, focus, zoom and filters OK");
+  const beforeTheme = await db();
+  const headers = await p.locator("th").allInnerTexts();
+  for (const dark of [true, false]) {
+    await click(dark ? "深色外观" : "浅色外观");
+    await p.locator(`main[data-dark="${dark}"]`).waitFor();
+    await p.evaluate(async () => {
+      const animations = document.getAnimations().filter(a =>
+        a.effect?.pseudoElement?.startsWith("::view-transition"));
+      await Promise.allSettled(animations.map(a => a.finished));
+    });
+    assert.deepEqual(await db(), beforeTheme);
+    assert.deepEqual(await p.locator("th").allInnerTexts(), headers);
+    assert.deepEqual(await box(".sheet"), old);
+    assert.equal(await p.evaluate(() => localStorage.theme), dark ? "dark" : "light");
+  }
+  console.log("theme persistence, geometry, headers and data OK");
   await p.emulateMedia({ reducedMotion: "reduce" });
   for (const w of [1050, 1280, 1440, 1920]) {
     await p.setViewportSize({ width: w, height: w > 1300 ? 900 : 680 });
